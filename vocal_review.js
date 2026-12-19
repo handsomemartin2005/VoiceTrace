@@ -15,10 +15,15 @@ const VocalReview=(()=>{
  const db=n=>n.toFixed(1)+' dB';
  const round=t=>+t.toFixed(3);
  const gesture=/^(pitch\.(vibrato|delayed_vibrato|trill|slide_up|slide_down|portamento|scoop|run|bend|drop|grace)|effect\.|phrasing\.breath|boundary\.|dynamics\.(crescendo|decrescendo|messa))/;
- function scan(frames=[],{mode='dry',events=[],words=[],baseDb}={}){
+ function scan(frames=[],{mode='dry',events=[],words=[],baseDb,review}={}){
   const mix=mode==='mix',issues=[],checks=[],step=4;
   const N=frames.length;
   const blocked=new Uint8Array(N);
+  // Unscoped calls are local evidence probes, not independent selections.
+  if(review){
+   blocked.fill(1);
+   for(const r of review.referenceRanges)blocked.fill(0,Math.round(r.start*100),Math.ceil(r.end*100-1e-7));
+  }
   const block=(s,e)=>{
     if(finite(s)&&finite(e)&&e>0&&s<N/100)blocked.fill(1,Math.max(0,Math.floor(s*100)),Math.min(N,Math.ceil(e*100)));
   };
@@ -155,7 +160,8 @@ const VocalReview=(()=>{
    const masked=kind==='breath'&&maskedDips>=2;
    const state=flagged?'flag':total&&!masked?'clear':'unknown';
    let reason;
-   if(flagged)reason=flagged+' 处需要复听。'+(kind==='breath'?'长音中多次变轻后恢复。':'同音内加重时，谱形变化与周期性下降同时出现。');
+   if(review?.reason)reason=review.reason;
+   else if(flagged)reason=flagged+' 处需要复听。'+(kind==='breath'?'长音中多次变轻后恢复。':'同音内加重时，谱形变化与周期性下降同时出现。');
    else if(masked)reason='混音中可见电平回落，但主唱的音高和周期性证据不足。请用清唱或分离人声核对。';
    else if(!total){
     if(N<minTime*100)reason='选段较短，至少保留 '+minTime.toFixed(2)+' 秒同一元音。';
