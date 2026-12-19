@@ -21,20 +21,24 @@
  <div class="flex spread charttop"><div class="group" id="views"><button data-view="pitch" class="on">音高</button><button data-view="spec">频谱</button><button data-view="db">响度</button></div>
  <div class="flex slim"><button id="score" class="plain"><i data-i="note"></i>参考谱</button><button id="lyrics" class="plain"><i data-i="type"></i>歌词</button><em></em><button id="minus" class="icon" title="缩小"><i data-i="minus"></i></button><button id="plus" class="icon" title="放大"><i data-i="plus"></i></button><button id="fit" class="icon" title="适应全曲"><i data-i="fit"></i></button></div></div>
  <div id="wavebox"><canvas id="wave" aria-label="全曲波形，点击定位"></canvas></div>
- <div class="chartbox" id="plotbox"><canvas id="plot" aria-label="拖动选区，单击定位"></canvas><div id="guide"></div><div id="hover" hidden></div></div>
- <div class="flex spread legend"><div id="legend"></div><span>拖选后自动重算 · 单击定位</span></div>
+ <div class="chartbox" id="plotbox"><canvas id="plot" aria-label="拖动选区，单击定位"></canvas><div id="guide"></div><div id="hover" hidden></div>
+  <button id="startGrip" class="edgeGrip" type="button" role="slider" aria-label="选区起点" aria-describedby="rangeHelp" hidden>起</button>
+  <button id="endGrip" class="edgeGrip" type="button" role="slider" aria-label="选区终点" aria-describedby="rangeHelp" hidden>止</button>
+ </div>
+ <div class="rangeTools"><span id="rangeReadout"></span><button type="button" id="zoomRange" class="small" title="放大选区或播放位置，再按一次返回原视图">局部放大</button></div>
+ <div class="flex spread legend"><div id="legend"></div><span id="rangeHelp">拖动起止手柄，方向键微调 10 毫秒，按住 Shift 微调 1 个样本</span></div>
  <div class="flex spread transport"><div class="flex slim"><button class="icon" id="back" title="回到开头"><i data-i="back"></i></button><button id="play" aria-label="播放或暂停"><i data-i="play"></i></button><button id="repeat" class="icon" title="循环选区或全曲"><i data-i="loop"></i></button><div class="time"><b id="now">00:00.0</b> <span id="total"></span></div></div>
  <div class="flex slim"><button id="isolate" title="用主旋律谐波掩膜减弱伴奏"><i data-i="voice"></i>人声增强</button>
  <select id="speed" aria-label="回放速度"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option selected value="1">1.0×</option><option value="1.25">1.25×</option></select></div></div>
  </section>
- <section class="panel events"><div class="flex spread eventtop"><div class="tabs" id="tabs"><button data-tab="events" class="on">技巧片段</button><button data-tab="highs">高音与混声</button><button data-tab="flags">重点复听</button><button data-tab="words">逐字</button><button data-tab="score">对谱</button><button data-tab="marks">我的标注</button></div>
- <select id="filter" aria-label="技巧类别"></select></div><div id="rows"></div></section>
-</div>
-<div class="stack side">
- <section class="panel summary"><div class="flex spread"><h2>全曲概览</h2><button id="tempo" class="plain small">校准节拍</button></div><div id="stats"></div><div id="quality"></div></section>
  <section class="panel detail"><div class="flex spread"><h2>选区解析</h2><button id="allsel" class="plain small">全曲</button></div><div class="range"><input type="number" id="sa" min="0" step=".01" aria-label="起点秒">–<input type="number" id="sb" min="0" step=".01" aria-label="终点秒"><button id="playSel" class="primary">听选区</button></div>
   <div class="scopeActions"><button id="rescan" class="small">重新分析选区</button><button id="contextPlay" class="plain small">听前后各一秒</button></div>
   <div id="scopeStatus" role="status" aria-live="polite"></div><div id="details"></div></section>
+</div>
+<div class="stack side">
+ <section class="panel summary"><div class="flex spread"><h2>全曲概览</h2><button id="tempo" class="plain small">校准节拍</button></div><div id="stats"></div><div id="quality"></div></section>
+ <section class="panel events"><div class="flex spread eventtop"><div class="tabs" id="tabs"><button data-tab="events" class="on">技巧片段</button><button data-tab="highs">高音与混声</button><button data-tab="flags">重点复听</button><button data-tab="words">逐字</button><button data-tab="score">对谱</button><button data-tab="marks">我的标注</button></div>
+ <select id="filter" aria-label="技巧类别"></select></div><div id="rows"></div></section>
 </div></div>
 </section>
 <section id="review" class="page" hidden></section><section id="lab" class="page" hidden></section><section id="dict" class="page" hidden></section><section id="history" class="page" hidden></section>

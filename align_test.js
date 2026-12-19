@@ -75,3 +75,200 @@ if(process.argv[2]){
  const b=c.execFileSync('ffmpeg',['-v','error','-i',process.argv[2],'-vn','-ar','16000','-ac','1','-f','f32le','-'],{maxBuffer:1e8});
  console.log('Input beat grid',estimateBeat(new Float32Array(b.buffer,b.byteOffset,b.length/4),16000));
 }
+
+{
+const {alignMelody}=require('./align.js');
+// Synthetic melody controls only. Anchors below are authored note times,
+// not independent human labels, and do not measure singer accuracy.
+const line=[62,65,63,67,69,72,68,70,65,62,60,67,64,69,66,61,64,71,68,63,66,60];
+function phrase(notes,start,rate=1,shift=0){
+ let t=start;
+ return notes.map((pitch,i)=>{
+   const span=[.48,.60,.72,.54,.66][i%5]/rate;
+   const point={start:t,end:t+span-.06/rate,midi:pitch+shift};t+=span;return point;
+ });
+}
+function asFrames(notes,hz=100){
+ const size=Math.ceil((notes.at(-1).end+.8)*hz);
+ let k=0;
+ return Array.from({length:size},(_,i)=>{
+   const t=i/hz;
+   while(notes[k]&&notes[k].end<t+1e-8)k++;
+   const n=notes[k],active=n&&t>=n.start-1e-8;
+   return {t,f:active?440*2**((n.midi-69+.11*Math.sin(31*t))/12):0,conf:active?.95:0};
+ });
+}
+const lead=phrase([70,64,60,61,68,66,63,58,63,62],.25);
+const target=phrase(line,8.303),guide=asFrames(lead.concat(target),91);
+const cases=[];
+for(const shift of [-5,-2,2,5])for(const rate of [.8,1.2]){
+ const track=phrase(line,.73,rate,shift),input=asFrames(track,rate<1?100:80);
+ const all=alignMelody(input,guide);
+ cases.push({track,rate,shift,all});
+}
+const clip=phrase(line,.35),audio=asFrames(clip);
+const repeated=asFrames(lead.concat(target,phrase(line,26.303)));
+const skip=asFrames(clip.filter((_,i)=>i<9||i>=14).map((n,i)=>{
+ const d=i>=9?clip[14].start-clip[9].start:0;
+ return {...n,start:n.start-d,end:n.end-d};
+}));
+const late=asFrames(clip.map((n,i)=>i===8?{...n,start:n.start+.16}:n));
+const muted=asFrames(clip.filter((_,i)=>i<9||i>=14));
+const errors=[],clockErrors=[];
+function monotone(m){
+ assert(m.coverage>0&&m.coverage<=1&&m.confidence>0&&m.confidence<=1);
+ for(let i=1;i<m.path.length;i++){
+   assert(m.path[i].recording>m.path[i-1].recording);
+   assert(m.path[i].reference>m.path[i-1].reference);
+ }
+ for(let i=0;i<m.intervals.length;i++){
+   const z=m.intervals[i],p=m.intervals[i-1];
+   assert(z.recordingStart<z.recordingEnd&&z.referenceStart<z.referenceEnd);
+   if(p)assert(z.recordingStart>=p.recordingEnd&&z.referenceStart>=p.referenceEnd);
+ }
+}
+for(const {shift,rate,track,all} of cases){
+ assert.equal(all.length,1);
+ const m=all[0];monotone(m);
+ assert(!m.ambiguous);assert.equal(m.transpose,shift);
+ near(m.rate,rate,.01);near(m.offset,target[0].start-rate*track[0].start,.015);
+ assert(m.coverage>.95&&m.confidence>.8);assert.equal(m.path.length,track.length);
+ for(const [i,p] of m.path.entries()){
+   near(p.recording,track[i].start,.013);near(p.reference,target[i].start,.012);
+   near(p.expectedReference,p.recording*m.rate+m.offset,.00002);
+   assert(Math.abs(p.cents)<20);
+   errors.push(Math.abs(1000*(p.reference-target[i].start)));
+   clockErrors.push(Math.abs(1000*(p.expectedReference-target[i].start)));
+ }
+}
+function summary(values){
+ const sorted=values.slice().sort((a,b)=>a-b);
+ return [.5,.9].map(p=>Number(sorted[Math.ceil(sorted.length*p)-1].toFixed(2)));
+}
+console.log('Synthetic anchors',errors.length,'median/P90 ms: path',summary(errors),'coarse clock',summary(clockErrors));
+for(const n of [8,22]){
+ const partial=n===22?audio:asFrames(phrase(line.slice(0,n),.35));
+ const copies=n===22?repeated:asFrames(phrase(line.slice(0,n),1).concat(phrase(line.slice(0,n),7)));
+ const ties=alignMelody(partial,copies);
+ assert.equal(ties.length,2);
+ assert(ties.every(m=>m.ambiguous&&m.confidence<=.65));
+ assert(Math.abs(ties[0].offset-ties[1].offset)>5);
+ ties.forEach(monotone);
+}
+const before=JSON.stringify([late,guide]);
+const delayed=alignMelody(late,guide)[0];
+monotone(delayed);near(delayed.path[8].timingMs,160,15);
+assert.equal(JSON.stringify([late,guide]),before);
+console.log('Synthetic 160 ms late entry retained',delayed.path[8].timingMs,'ms');
+for(const s of [skip,muted]){
+ const m=alignMelody(s,guide)[0];monotone(m);
+ assert.equal(m.intervals.length,2);assert.equal(m.path.length,line.length-5);
+ assert(m.unmatched.reference.some(z=>z.start<target[10].start&&z.end>target[13].end));
+ if(s===muted)assert(m.unmatched.recording.some(z=>z.start<clip[10].start&&z.end>clip[13].end));
+}
+const interlude=asFrames(target.map((n,i)=>i<11?n:{...n,start:n.start+4,end:n.end+4}));
+const [joined]=alignMelody(audio,interlude);monotone(joined);
+assert.equal(joined.intervals.length,2);assert(joined.unmatched.reference.some(z=>z.start>8&&z.end-z.start>4));
+for(const bad of [[],audio.slice(0,95),audio.slice().reverse(),audio.map(v=>({...v,t:0})),
+ audio.map(v=>({...v,f:440})),audio.map(v=>({...v,f:0})),audio.map(v=>({...v,valid:false})),
+ audio.map(v=>({...v,conf:.1})),audio.map(v=>({...v,octaveUncertain:true})),
+ asFrames(phrase(line.slice().reverse(),.35)),asFrames(phrase(line,.35,1.8))]){
+ assert.deepEqual(alignMelody(bad,guide),[]);
+}
+assert.deepEqual(alignMelody(audio,[]),[]);
+// A local start near the end of a long track must not require a full frame grid.
+const prefix=Array.from({length:900},(_,i)=>50+Math.floor((Math.sin(i*.819)+1)*12));
+const fullGuide=asFrames(phrase(prefix,.25).concat(phrase(line,566)));
+const [far]=alignMelody(audio,fullGuide);
+near(far.path[0].reference,566,.011);assert(!far.ambiguous);
+console.log('PASS bounded subsequence alignment: transposition, tempo, skips, late entry and ambiguous repeats.');
+}
+
+{
+const {alignMelody,compareMelody}=require('./align.js');
+const pitches=[60,64,62,67,63,69,66,62,65,70,65,61,66,68,63,71];
+function melody(rate=1,lead=.8,shift=0,edits={},fps=100){
+ const steps=pitches.map((pitch,i)=>{
+   const {late=0,extra=0,bend=0,skip=false}=edits[i]||{};
+   const start=lead+i*.84/rate+late;
+   return {start,end:start+.49/rate+extra-late,hz:skip?0:440*2**((pitch+shift+bend-69)/12)};
+ });
+ return Array.from({length:Math.ceil((steps.at(-1).end+.8)*fps)},(_,i)=>{
+   const t=i/fps,n=steps.find(n=>t>=n.start-1e-8&&t<n.end-1e-8);
+   return {t,f:n?.hz||0,conf:n?.hz ? .95 : 0};
+ });
+}
+const guide37=melody(1,2.3),take37=melody(1.2,.58,5);
+const compare=(input,ref=guide37,settings={})=>compareMelody(input,ref,alignMelody(input,ref)[0],settings);
+const base=compare(take37);
+assert.equal(base.status,'ok');assert.equal(base.rows.length,pitches.length);
+for(const rate of [.8,1.2])for(const lead of [.58,1.16])for(const shift of [-2,5]){
+ const input=melody(rate,lead,shift);
+ const candidate=alignMelody(input,guide37)[0],snapshot=JSON.stringify(candidate);
+ const absolute=compareMelody(input,guide37,candidate,{mode:'original'});
+ const relative=compareMelody(input,guide37,candidate);
+ assert.equal(relative.status,'ok');assert.equal(relative.transpose,shift);
+ near(relative.rate,rate,.001);near(relative.offset,2.3-rate*lead,.01);
+ assert.equal(relative.mode,'relative');assert.equal(absolute.mode,'original');
+ assert.equal(relative.coverage,absolute.coverage);
+ near(relative.comparedSeconds+relative.uncomparedSeconds,relative.totalSeconds);
+ near(relative.unmatched.reduce((s,r)=>s+r.end-r.start,0),relative.uncomparedSeconds,.00003);
+ assert(absolute.rows.every(r=>r.cents===100*shift&&r.relativeCents===0));
+ assert(relative.rows.every(r=>r.cents===0&&r.originalCents===100*shift&&r.onsetMs===0));
+ assert.equal(relative.summary.medianAbsCents,0);
+ assert(!('score' in relative));assert.equal(JSON.stringify(candidate),snapshot);
+}
+// Retrieval uses i * step while a caller may reconstruct the same frame
+// as i / fps. Exercise both clocks and both conversions at the first onset.
+const byStep=guide37.map((v,i)=>({...v,t:i*.01}));
+assert(byStep[230].t>guide37[230].t);
+for(const key of ['recordingStart','referenceStart']){
+ const pair=g=>key==='recordingStart'?[g,take37]:[take37,g];
+ for(const [before,after] of [[byStep,guide37],[guide37,byStep]]){
+   const candidate=alignMelody(...pair(before))[0];
+   assert.equal(candidate.intervals[0][key],before[230].t);
+   const actual=compareMelody(...pair(after),candidate);
+   assert.equal(actual.status,'ok',key+' '+before[230].t+' -> '+after[230].t);
+   assert.deepEqual(actual,compare(...pair(after)));
+   candidate.intervals[0][key]+=.000002;
+   assert.equal(compareMelody(...pair(after),candidate).status,'insufficient');
+ }
+}
+const trial=edit=>compare(melody(1.2,.58,5,{8:edit}));
+const detuned=trial({bend:.65});
+assert.equal(detuned.rows[8].cents,65);assert.equal(detuned.rows[8].originalCents,565);
+assert.equal(detuned.rows[7].cents,0);
+const dragged=trial({late:.2,extra:.2});
+assert.equal(dragged.rows[8].onsetMs,200);assert.equal(dragged.rows[9].onsetMs,0);
+assert.equal(dragged.rows[8].durationMs,base.rows[8].durationMs);
+near(base.comparedSeconds-dragged.comparedSeconds,.2);
+const grids=compare(melody(1.2,.58,5,{8:{late:.2,extra:.2}},80),melody(1,2.3,0,{},91));
+near(grids.rows[8].onsetMs,200,12);assert.equal(grids.rows[8].cents,0);
+const extended=trial({extra:.16});
+assert.equal(extended.rows[8].durationMs-base.rows[8].durationMs,160);
+assert.equal(extended.rows[8].onsetMs,0);
+near(extended.comparedSeconds,base.comparedSeconds);
+const breath=trial({skip:true});
+assert.equal(breath.rows.length,15);assert(breath.coverage<base.coverage);
+assert(breath.unmatched.some(z=>z.start<6.18&&z.end>6.58));
+const clipped=take37.slice(58);assert.equal(compare(clipped).rows[0].onsetMs,null);
+const broken=compare(take37.map((v,i)=>i===640||i===641?{...v,octaveUncertain:true}:v));
+near(base.comparedSeconds-broken.comparedSeconds,.02);
+const different=take37.map(v=>({...v,h12:-8,bright:12,hnr:22,db:-26,centroid:1650}));
+assert.deepEqual(compare(different),base);
+const empty=compare(take37.map(v=>({...v,f:0})));
+assert.equal(empty.status,'insufficient');assert.equal(empty.comparedSeconds,0);
+assert.equal(empty.uncomparedSeconds,base.totalSeconds);
+assert.equal(empty.summary.medianAbsCents,null);assert.deepEqual(empty.rows,[]);
+const loop=guide37.concat(guide37.map(v=>({...v,t:v.t+19})));
+assert.equal(compare(take37,loop).status,'ambiguous');
+assert.equal(compare(take37,loop,{confirmed:true}).status,'ok');
+const cut=take37.filter((v,i)=>i<478||i>=758).map((v,i)=>({...v,t:i/100}));
+const skipped=compare(cut);
+assert.equal(skipped.rows.length,12);assert.equal(skipped.rows.at(-1).onsetMs,null);
+assert.equal(skipped.rows.at(-1).relativeCents,0);
+const stale=alignMelody(take37,guide37)[0];stale.offset+=.1;
+assert.equal(compareMelody(take37,guide37,stale).status,'insufficient');
+assert.equal(compareMelody(melody(1.2,.58,5,{8:{bend:-.45}}),guide37,alignMelody(take37,guide37)[0]).status,'insufficient');
+console.log('PASS melody comparison: separate clocks, original/relative pitch, 200 ms delay, duration, breath, blanks, repeats, unavailable boundaries and timbre invariance.');
+}
