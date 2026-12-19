@@ -91,6 +91,11 @@ def compute(data, item):
                                     timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             decoded = json.loads(result.stdout)
             track, tempo = decoded["f0"], decoded["beat"]
+    return make_features(item, duration, track, tempo)
+
+
+def make_features(item, duration, track, tempo):
+    source = item["source"]
     starts, spans = segments(track)
     if source == "manual":
         starts = [n["start"] for n in item["notes"]]
@@ -100,22 +105,70 @@ def compute(data, item):
                 onsets=starts, sections=spans, beat=tempo)
 
 
-def reference(db, rid):
-    return db.execute("""SELECT f.path,r.sha256,r.byte_count,r.work_id,w.title,r.version,s.permission
-        FROM recordings r JOIN works w ON r.work_id=w.id
+def checked_features(data, item, media):
+    """Reconstruct only the expected public fields. A cache is not proof of origin."""
+    def number(x):
+        return type(x) in (int, float) and math.isfinite(x)
+
+    bounds(isinstance(data, dict) and set(data) == {
+        "source", "step", "duration", "f0", "onsets", "sections", "beat"})
+    source, track, tempo = item["source"], data["f0"], data["beat"]
+    with wave.open(media, "rb") as stream:
+        n, rate = stream.getnframes(), stream.getframerate()
+        duration = n / rate
+        bounds(0 < duration <= MAX_SECONDS and data["duration"] == duration)
+        bounds(data["source"] == source and data["step"] == .01)
+        bounds(isinstance(track, list) and 0 < len(track) <= MAX_SECONDS * 100)
+        bounds(all(number(v) for v in track))
+        if source == "manual":
+            bounds(tempo is None and track == pitch_track(item["notes"], duration))
+        elif source == "instrumental":
+            bounds(tempo is None and len(track) == math.ceil(duration * 100) and not any(track))
+        else:
+            bounds(stream.getsampwidth() == 2 and stream.getnchannels() in (1, 2) and 8000 <= rate <= 96000)
+            # Match mono()'s nearest 16 kHz sample and extract()'s final partial frame.
+            samples = (n * 32000 + rate) // (rate * 2)
+            bounds(len(track) == math.ceil(samples / 160))
+            bounds(all(v == 0 or 65 <= v <= 1300 for v in track))
+            bounds(isinstance(tempo, dict) and set(tempo) == {"bpm", "offset", "confidence"})
+            bounds(all(number(v) for v in tempo.values()))
+            bpm, offset, confidence = tempo["bpm"], tempo["offset"], tempo["confidence"]
+            bounds(bpm == offset == confidence == 0 or
+                   50 <= bpm <= 194 and 0 <= offset < 60 / bpm and 0 < confidence <= 1)
+    clean = make_features(item, duration, track, tempo)
+    # Reject malformed nested fields, including booleans that compare equal to numbers.
+    for key in ("onsets", "sections", "duration"):
+        bounds(json.dumps(clean[key]) == json.dumps(data[key], allow_nan=False))
+    return clean
+
+
+def cached(payload, item, stream):
+    try:
+        bounds(isinstance(payload, str) and len(payload) <= 4 * 1024 * 1024)
+        return checked_features(json.loads(payload), item, stream)
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        return None
+
+
+def reference(db, rid, key=None):
+    # Read the source and its exact cache row together, including after slow file I/O.
+    row = db.execute("""SELECT f.path,r.sha256,r.byte_count,r.work_id,w.title,r.version,s.permission,
+        v.state,v.payload FROM recordings r JOIN works w ON r.work_id=w.id
         JOIN sources s ON r.id=s.recording_id JOIN file_refs f ON r.id=f.recording_id
-        WHERE r.id=?""", (rid,)).fetchone()
+        LEFT JOIN feature_versions v ON v.recording_id=r.id AND v.engine=? AND v.version=?
+        WHERE r.id=?""", (ENGINE, key, rid)).fetchone()
+    return row[:7] if row is not None and key is None else row
 
 
 def process(db, item, version=VERSION):
     key = signature(item, version)
     rid = item["recordingId"]
-    reg = reference(db, rid)
+    reg = reference(db, rid, key)
     bounds(reg is not None)
     name, digest, size = reg[:3]
     where = "recording_id=? AND engine=? AND version=?"
     args = (rid, ENGINE, key)
-    row = db.execute("SELECT state FROM feature_versions WHERE " + where, args).fetchone()
+    state, previous = reg[-2:]
     ticket = uuid4().hex
     try:
         path = Path(name)
@@ -124,25 +177,34 @@ def process(db, item, version=VERSION):
         bounds(size <= 240 * 1024 * 1024 and path.is_absolute() and not name.startswith(("//", "\\\\")))
         bounds(path.resolve(strict=True) == path and path.is_file() and path.stat().st_size == size)
         with path.open("rb") as stream:
-            if row == ("ready",):
+            if state == "ready":
                 bounds(hashlib.file_digest(stream, "sha256").hexdigest() == digest)
-                return "reused"
+                stream.seek(0)
+                if cached(previous, item, stream) is not None:
+                    bounds(reference(db, rid, key) == reg)
+                    return "reused"
+                stream.seek(0)
             data = stream.read(size + 1)
         bounds(len(data) == size and hashlib.sha256(data).hexdigest() == digest)
-        # Autocommit the pending marker. A stopped process can replay this job.
-        db.execute("""INSERT INTO feature_versions(recording_id,engine,version,state,payload)
-                      VALUES(?,?,?,'pending',?) ON CONFLICT(recording_id,engine,version)
-                      DO UPDATE SET state='pending',payload=excluded.payload""", (*args, ticket))
-        payload = json.dumps(compute(data, item), separators=(",", ":"), allow_nan=False)
+        # Hold a lock only for the claim, never for media reads or analysis.
         with db:
             db.execute("BEGIN IMMEDIATE")
-            bounds(reference(db, rid) == reg)
+            bounds(reference(db, rid, key) == reg)
+            db.execute("""INSERT INTO feature_versions(recording_id,engine,version,state,payload)
+                          VALUES(?,?,?,'pending',?) ON CONFLICT(recording_id,engine,version)
+                          DO UPDATE SET state='pending',payload=excluded.payload""", (*args, ticket))
+        features = checked_features(compute(data, item), item, BytesIO(data))
+        payload = json.dumps(features, separators=(",", ":"), allow_nan=False)
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            bounds(reference(db, rid, key) == (*reg[:-2], "pending", ticket))
             bounds(db.execute("UPDATE feature_versions SET state='ready',payload=? WHERE " + where +
                               " AND state='pending' AND payload=?", (payload, *args, ticket)).rowcount == 1)
         return "indexed"
     except (OSError, ValueError, EOFError, wave.Error, subprocess.SubprocessError, RuntimeError):
         db.execute("UPDATE feature_versions SET state='failed',payload=NULL WHERE " + where +
-                   " AND (payload=? OR (state='ready' AND ?))", (*args, ticket, row == ("ready",)))
+                   " AND ((state='pending' AND payload=?) OR (state='ready' AND ? AND payload IS ?))",
+                   (*args, ticket, state == "ready", previous))
         return "failed"
 
 
@@ -159,28 +221,37 @@ def build(db, plan, version=VERSION):
 
 def catalogue(db, plan, version=VERSION):
     """Only export current, verified references. No audio, grant code or local path."""
-    out, seen = [], set()
+    pending, seen = [], set()
     for item in plan:
         key = signature(item, version)
         rid = item["recordingId"]
         bounds(rid not in seen)
         seen.add(rid)
-        reg = reference(db, rid)
-        if not reg:
+        reg = reference(db, rid, key)
+        if not reg or reg[-2] != "ready":
             continue
-        row = db.execute("""SELECT payload FROM feature_versions
-                          WHERE recording_id=? AND engine=? AND version=? AND state='ready'""",
-                         (rid, ENGINE, key)).fetchone()
-        if not row:
-            continue
-        name, digest, size, wid, title, label, permission = reg
+        name, digest, size = reg[:3]
         try:
-            if library._inspect(name)[1:] != (digest, size):
+            if size > 240 * 1024 * 1024 or library._inspect(name) != (name, digest, size):
                 continue
-        except library.LibraryError:
+            features = cached(reg[-1], item, name)
+        except (library.LibraryError, OSError, EOFError, wave.Error):
             continue
-        out.append(dict(workId=wid, recordingId=rid, title=title, version=label, sha256=digest,
-                        permission=permission, featureVersion=key, **json.loads(row[0])))
+        if features is not None:
+            pending.append((rid, key, reg, features))
+    # Recheck the whole batch against one short read snapshot. Permission for
+    # an early entry may have been withdrawn while inspecting the last WAV.
+    out = []
+    db.execute("SAVEPOINT verified_catalogue")
+    try:
+        for rid, key, reg, features in pending:
+            if reference(db, rid, key) != reg:
+                continue
+            _, digest, _, wid, title, label, permission = reg[:7]
+            out.append(dict(workId=wid, recordingId=rid, title=title, version=label, sha256=digest,
+                            permission=permission, featureVersion=key, **features))
+    finally:
+        db.execute("RELEASE verified_catalogue")
     return {"format": "VoiceTrace.Library.1", "recordings": out}
 
 

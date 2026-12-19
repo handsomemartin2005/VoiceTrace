@@ -117,6 +117,82 @@ class ReferenceIndex(unittest.TestCase):
             self.assertEqual(idx.main(), 2)
             self.assertEqual(output.read_bytes(), saved)
 
+    def test_untrusted_cache_is_not_exported_or_reused(self):
+        item = self.plan[3]
+        with library.open_library(self.root) as db:
+            self.assertEqual(idx.process(db, item), "indexed")
+            original = idx.catalogue(db, [item])["recordings"][0]
+            self.assertEqual(set(original), {"workId", "recordingId", "title", "version", "sha256",
+                                             "permission", "featureVersion", "source", "duration", "step",
+                                             "f0", "onsets", "sections", "beat"})
+            good = idx.compute(self.paths[3].read_bytes(), item)
+            invalid = [dict(good, source="dry"), dict(good, unexpected="synthetic"),
+                       dict(good, f0=[440] * 400), dict(good, f0=[False] * 400),
+                       dict(good, duration=5), dict(good, onsets=[0]), dict(good, sections=[[1, 2]]),
+                       dict(good, beat={"bpm": 120, "offset": 0, "confidence": 1})]
+            for bad in [None, "{", "[]", *map(json.dumps, invalid)]:
+                db.execute("UPDATE feature_versions SET payload=? WHERE recording_id=?",
+                           (bad, item["recordingId"]))
+                self.assertEqual(idx.catalogue(db, [item])["recordings"], [])
+                self.assertEqual(idx.process(db, item), "indexed")
+                self.assertEqual(idx.catalogue(db, [item])["recordings"], [original])
+            self.assertEqual(idx.process(db, item), "reused")
+
+    def test_export_withdrawal_during_file_check(self):
+        plan = self.plan[3:]
+        with library.open_library(self.root) as db, library.open_library(self.root) as other:
+            self.assertEqual(idx.build(db, plan), ["indexed", "indexed"])
+            inspect = library._inspect
+
+            def withdrawn(path):
+                checked = inspect(path)
+                if Path(path) == self.paths[-1]:
+                    for item in plan:
+                        library.remove_reference(other, item["recordingId"])
+                return checked
+
+            with patch.object(library, "_inspect", side_effect=withdrawn):
+                self.assertEqual(idx.catalogue(db, plan)["recordings"], [])
+
+    def test_numeric_bounds_and_manual_identity(self):
+        with library.open_library(self.root) as db:
+            auto, manual = self.plan[0], self.plan[-1]
+            self.assertEqual(idx.build(db, [auto, manual]), ["indexed", "indexed"])
+            auto_data = idx.compute(self.paths[0].read_bytes(), auto)
+            manual_data = idx.compute(self.paths[-1].read_bytes(), manual)
+            changed = dict(manual_data, f0=[v * 1.01 for v in manual_data["f0"]])
+            db.execute("UPDATE feature_versions SET payload=? WHERE recording_id=?",
+                       (json.dumps(changed), manual["recordingId"]))
+            self.assertEqual(idx.catalogue(db, [manual])["recordings"], [])
+            self.assertEqual(idx.process(db, manual), "indexed")
+            for change in ({"beat": dict(auto_data["beat"], extra="synthetic")},
+                           {"beat": dict(bpm=0, offset=0, confidence=.8)},
+                           {"beat": dict(bpm=120, offset=0, confidence=True)},
+                           {"step": .02}, {"f0": [0]}, {"f0": [float("nan")] * 400},
+                           {"f0": [1600] * 400}, {"sections": [[0, 9]]}, {"onsets": ["synthetic"]}):
+                db.execute("UPDATE feature_versions SET payload=? WHERE recording_id=?",
+                           (json.dumps(dict(auto_data, **change)), auto["recordingId"]))
+                exported = idx.catalogue(db, [auto, manual])["recordings"]
+                self.assertEqual([r["source"] for r in exported], ["manual"])
+            self.assertEqual(idx.build(db, [auto, manual]), ["indexed", "reused"])
+
+    def test_reuse_cannot_overwrite_a_concurrent_refresh(self):
+        item = self.plan[3]
+        with library.open_library(self.root) as db, library.open_library(self.root) as other:
+            self.assertEqual(idx.process(db, item), "indexed")
+            original = idx.cached
+            replacement = json.dumps(idx.compute(self.paths[3].read_bytes(), item), indent=2)
+
+            def refreshed(*args):
+                features = original(*args)
+                other.execute("UPDATE feature_versions SET payload=? WHERE recording_id=?",
+                              (replacement, item["recordingId"]))
+                return features
+
+            with patch.object(idx, "cached", side_effect=refreshed):
+                self.assertEqual(idx.process(db, item), "failed")
+            self.assertEqual(idx.process(db, item), "reused")
+
     def test_bad_job_isolated(self):
         valid = self.plan[-1]
         invalid = [dict(valid, notes=[dict(start=0, end=5, midi=60)]),
