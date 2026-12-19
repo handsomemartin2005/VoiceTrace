@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const {scan}=require('./vocal_review');
 const {extract}=require('./dsp');
+const {buildCoach}=require('./coach');
 function make(change=()=>({}),n=180){
  return Array.from({length:n},(_,i)=>({t:i/100,f:440+Math.sin(i/7),db:-21+.18*Math.sin(i/9),conf:.92,
   hnr:17,h12:1,upperDb:-10,upperCount:4,clusterDb:-19,flat:.002,...change(i)}));
@@ -29,6 +30,25 @@ for(const mode of ['dry','mix']){
  const flags=(f,opts)=>test(f,opts).issues.map(z=>z.kind);
  assert.deepEqual(flags(breath),['breath']);
  assert.deepEqual(flags(pressed),['pressed']);
+ for(const [kind,hit,normal,unknown] of [
+   ['breath',breath,make(i=>i>=32&&i<44?{db:-29,hnr:11}:{}),breath.map(z=>({...z,conf:.1}))],
+   ['pressed',pressed,make(i=>attack(i)?bright:{}),pressed.map(z=>({...z,h12:null}))]
+ ]){
+   for(const [state,frames] of [['flag',hit],['clear',normal],['unknown',unknown]]){
+     const diagnostics=test(frames),result=buildCoach({frames,mode,diagnostics});
+     assert.equal(diagnostics.checks.find(z=>z.kind===kind).state,state);
+     if(state!=='flag'){
+       assert.deepEqual(result.issues,[]);assert.deepEqual(result.drills,[]);continue;
+     }
+     const z=diagnostics.issues[0];
+     assert.equal(result.issues[0].advice,z.practice);
+     assert.match(z.practice,/听.*固定麦距.*两遍/);
+     assert.doesNotMatch(z.practice,/轻哼|换回|慢速|加大气流/);
+     assert.match(z.check,kind==='breath'?/两遍.*两处.*变小/:/两遍.*变硬.*减轻/);
+     assert.match(result.drills[0].title,kind==='breath'?/长音/:/同音/);
+     assert(result.drills[0].text.includes(z.practice)&&result.drills[0].text.includes(z.check));
+   }
+ }
  assert.deepEqual(flags(make(i=>dips(i)?{db:-30}:{})),mode==='mix'?[]:['breath']);
  assert.deepEqual(flags(make(i=>dips(i)?{f:0,db:-48,conf:0,hnr:0}:{},175)),[]);
  assert.deepEqual(flags(make(i=>dips(i)&&i%32<8?{f:0,db:-48,conf:0,hnr:0}:{})),mode==='mix'?[]:['breath']);

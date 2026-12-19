@@ -109,7 +109,7 @@ const VoiceHigh=(()=>{
    const light=!strong&&lightShare>=.58&&h>=2&&power< -9&&power>=-21&&peaks>=1&&peaks<=3&&delta<=-2.5;
    const headPaint=h>=4&&h<13&&power>=-18&&peaks>=1&&frac(v=>v.h12>=3)>=.65;
    const chestPaint=h<=-4&&power>=-10&&peaks>=2&&frac(v=>v.h12< -2)>=.65;
-   let reg=null,dyn=null,result='证据不足',why='',tip='',color='暂不细分',strength='强弱待定',method='insufficient';
+   let reg=null,dyn=null,result='证据不足',why='',color='暂不细分',strength='强弱待定',method='insufficient';
    if(!enough){
      why=span<.22?'持续时间不足 0.22 秒，无法比较混声强弱。':'段内有间断或滑动，稳定的元音帧不足。';
    }else if(!data){
@@ -127,7 +127,6 @@ const VoiceHigh=(()=>{
      method=ring&&!articulation&&!anchored?'upper':anchored?'dominantH2':'full';
      why=method==='upper'?'高阶谐波与 2.5–3.5 kHz 能量持续突出，周期清晰，电平保持。基频较突出也可以有强声听感。':
          '第二谐波突出，较高阶谐波持续可见，周期清晰，电平保持。支持强混听感，也可能带有 Belting 色彩。';
-     tip='固定麦距，按同一个音高、同一个元音再唱一遍稍轻的版本。比较进入、保持和收尾，听音高有没有随音量掉下去。';
    }else if(h>=9&&power< -13||peaks<1&&power< -20){
      if(h>=9)reg=delta<=-3?'reg.falsetto':'reg.head';
      method='sparse';
@@ -164,7 +163,10 @@ const VoiceHigh=(()=>{
    if(!dyn)strength=isMix?'强弱待定':'证据不足';
    const flag=tags.find(k=>k==='review.shout_like')||tags.find(k=>k.startsWith('review.'))||null;
    const caution=(mix?'伴奏和和声可能影响谐波。':'')+(flag==='review.shout_like'?'另有喊感线索，需单独复听。':'')+(dyn==='dynamics.strong_mix'?'录音无法确认是否硬喊。':'');
-   if(!tip)tip=prior?.advice||'对听同一元音的轻声和原速版本，尽量保持麦距、音高和录音增益一致。';
+   // A register candidate alone is not a reason to change the performance.
+   const tip=prior||personal?'回听这个高音的中段。若有个人范例，可对照同一元音的音色。':
+     method==='insufficient'?'回听这段高音，确认能否听清完整的元音。证据不足时暂不判断。':
+     '回听这个高音的起音、中段和收尾，听听强弱和音色怎样变化。';
    const snap=x=>x==null?null:round(x,1);
    const metrics={h12:snap(h),upperDb:snap(power),upperCount:peaks,h3Peak:snap(h3),clusterDb:snap(cluster),hnr:snap(n),spreadCents:Math.round(width),supportedPct:data?Math.round(100*recurrent):null,lightPct:data?Math.round(100*lightShare):null,coreSeconds:round(core.length*.01),coveragePct:Math.min(100,Math.round(ratio*100)),pitchRepairs:group.filter(z=>z.correctedFrom).length,octaveDown:group.filter(z=>z.pitchCorrection?.startsWith('dominant_H2')).length,octaveUncertainPct:Math.round(100*uncertainty)};
    const evidence='高音中心 '+hz+' Hz，取样 '+metrics.coreSeconds+' 秒，电平较录音中位数 '+(delta>0?'+':'')+delta+' dB。'+
