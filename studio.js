@@ -3,6 +3,7 @@ let guidance={issues:[],summary:'',drills:[]}, modelReport='', localTimer=0, pre
 const localEndpoint=location.protocol==='http:'&&location.hostname==='127.0.0.1';
 const isService=()=>!!backend?.ffmpeg;
 function reviewRecording(){
+ if(expireBlind)expireBlind();
  const skip=VoiceHigh.listenOnly(samples?.length);
  guidance=skip?{summary:wholeCheck.eligibility?.reason||'仅供回听',issues:[],drills:[]}:
    buildCoach({frames:F,events:evs,words,mode,against,highs,duration:dur,diagnostics:wholeCheck});
@@ -55,6 +56,177 @@ function reportIntro(){
    checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
    issues.map((z,i)=>'<article><h3>'+(i?'':'优先复听 · ')+issueTime(z)+'　'+esc(z.title)+'</h3>'+pointLine(z)+factsList(z)+'</article>').join('');
 }
+// One anonymous target per round. Keep votes outside marks, history, training
+// and portable sessions. A fresh analysis invalidates the entire round.
+let expireBlind=null;
+function startBlind(){
+ if(!samples||editDirty)return notify('请先打开录音并确认选区时间。');
+ const take=version,analysis=wholeCheck,dialog=$('dialog');
+ const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>n.toString(16).padStart(2,'0')).join('');
+ const clip=code(),people=[code(),code()],votes=[];
+ const mixes={yes:'有混声',no:'无混声',unknown:'不确定',missing:'跳过标注'};
+ const strengths={strong:'强',light:'弱',unknown:'不确定'};
+ const colors={head:'偏头',chest:'偏胸',balanced:'均衡',unknown:'不确定'};
+ const label=v=>[mixes[v.mix],strengths[v.strength],colors[v.color]].join(' · ');
+ const name=i=>i?'乙':'甲';
+ const seconds=n=>n/16000;
+ const interval=r=>seconds(r.start)+' – '+seconds(r.end)+' 秒';
+ const limits={start:0,end:samples.length};
+ let target,player,step=0;
+ audio.pause();stopRaw();
+ function stop(){
+   if(player){player.stop();player=null}
+ }
+ function exit(){
+   step++;stop();expireBlind=null;dialog.oncancel=null;
+   $('mbody').innerHTML='';close();
+ }
+ function changed(){
+   expireBlind=null;votes.length=0;
+   screen('本轮已结束','录音或分析设置已改变，已清除本轮判断。');
+ }
+ expireBlind=changed;
+ // An opaque native modal also blocks focus, playback shortcuts and drops
+ // outside the task. Destroy the previous form before handing over the device.
+ function screen(title,body){
+   stop();
+   const page=++step;
+   modal(title,'<style>#dialog::backdrop{background:#eff3fb}#dialog #close{display:none}body:has(#dialog[open])>:is(main,header,#toast,#busy){visibility:hidden}#blindPanel>*+*{margin-top:16px}#blindPanel select{max-width:100%}</style>'+
+     '<section id="blindPanel"><div class="note">匿名片段　'+clip+(target?'　'+interval(target):'')+'</div>'+body+
+     '<div id="blindError" role="alert"></div><div class="wrapflex">'+button('blindExit','结束本轮','plain small')+'</div></section>');
+   dialog.oncancel=e=>e.preventDefault();
+   on('blindExit',()=>{
+     if(page!==step)return;
+     put('blindExit','确认退出并清除本轮记录，恢复原界面');
+     on('blindExit',()=>{if(page===step)exit()});
+   });
+   return (id,fn)=>on(id,()=>{
+     if(page!==step||!dialog.open||expireBlind!==changed)return;
+     if(take!==version||analysis!==wholeCheck)return changed();
+     fn();
+   });
+ }
+ const listen=(bind,id,r)=>bind(id,()=>{
+   stop();
+   try{
+     const ac=context(),buffer=ac.createBuffer(1,r.end-r.start,16000);
+     ac.resume();buffer.copyToChannel(samples.subarray(r.start,r.end),0);
+     const node=ac.createBufferSource();node.buffer=buffer;node.connect(ac.destination);
+     node.onended=()=>{if(node===player)player=null};
+     node.start();player=node;
+   }catch{put('blindError','无法回听，请检查设备后再试。')}
+ });
+ const fields=r=>'<div class="cols">'+['start','end'].map((k,i)=>'<label>'+(i?'终点':'起点')+'（秒）<input type="number" step="any" autocomplete="off" id="blind'+k+'" value="'+seconds(r[k])+'"></label>').join('')+'</div>';
+ function range(bounds){
+   const [start,end]=['start','end'].map(k=>{
+     const s=$('blind'+k).value;
+     return s===''?NaN:Math.round(Number(s)*16000);
+   });
+   if(!(bounds.start<=start&&start<end&&end<=bounds.end)){
+     put('blindError','请输入 '+interval(bounds)+' 内有效的起止时间。');return null;
+   }
+   return {start,end};
+ }
+ const menu=(id,title,items)=>'<label>'+title+'<select autocomplete="off" id="'+id+'">'+opt('','请选择')+
+   Object.entries(items).map(([v,t])=>opt(v,t)).join('')+'</select></label>';
+ function ballot(i){
+   const bind=screen('独立盲听 · '+name(i),
+     '<div class="wrapflex">'+button('blindPlay','听完整片段','primary')+button('blindStop','停止')+'</div>'+
+     '<p>可在片段内标出判断范围。只根据听感作答，听不清时选不确定。</p>'+fields(target)+
+     menu('blindMix','混声判断',mixes)+'<div class="cols">'+menu('blindStrength','力度',strengths)+menu('blindColor','色彩',colors)+'</div>'+
+     '<div class="wrapflex"><label><input type="checkbox" id="blindPoor">音质不足</label><label><input type="checkbox" id="blindDispute">有争议</label></div>'+
+     '<p class="note">锁定后只能撤回，不能改写。请独立完成后再交接设备。</p>'+button('blindLock','确认并锁定'+name(i)+'的判断','primary'));
+   listen(bind,'blindPlay',target);bind('blindStop',stop);
+   const axes=()=>{
+     const poor=$('blindPoor').checked;
+     if(poor)$('blindMix').value='unknown';
+     $('blindMix').disabled=poor;
+     for(const id of ['blindStrength','blindColor']){
+       $(id).disabled=poor||$('blindMix').value!=='yes';
+       if($(id).disabled)$(id).value='';
+     }
+   };
+   $('blindMix').onchange=$('blindPoor').onchange=axes;axes();
+   bind('blindLock',()=>{
+     const region=range(target);if(!region)return;
+     const poor=$('blindPoor').checked,mix=poor?'unknown':$('blindMix').value;
+     const strength=mix==='yes'?$('blindStrength').value:'unknown';
+     const color=mix==='yes'?$('blindColor').value:'unknown';
+     if(!Object.hasOwn(mixes,mix)||!Object.hasOwn(strengths,strength)||!Object.hasOwn(colors,color)){
+       put('blindError','请分别选择判断。不确定时可选不确定，未标注请选跳过。');return;
+     }
+     votes.push(mix==='missing'?{reviewer:people[i],status:'missing',ratings:[]}:
+       {reviewer:people[i],status:'locked',...region,quality:poor?'low':'usable',
+         disputed:!!$('blindDispute').checked,ratings:[{clip,mix,strength,color}]});
+     if(i===1)return compare();
+     handoff();
+   });
+ }
+ function handoff(){
+   const next=screen('请交给第二位听者','<p>第一份记录已封存。请由乙独立回听同一片段。</p>'+
+     button('blindNext','开始乙的盲听','primary')+button('blindUndoA','撤回甲的记录','plain'));
+   next('blindNext',()=>ballot(1));
+   next('blindUndoA',()=>withdraw(0,handoff));
+ }
+ function withdraw(i,back){
+   const bind=screen('撤回'+name(i)+'的记录','<p>将删除该份判断，本轮不能重填或继续用于评估。请同时移除此前导出的副本。</p>'+
+     button('blindKeep','保留记录')+button('blindWithdraw','确认撤回','primary'));
+   bind('blindKeep',back);
+   bind('blindWithdraw',()=>{
+     votes[i]={reviewer:people[i],status:'withdrawn',ratings:[]};
+     if(votes.length===2)compare();
+     else{expireBlind=null;screen('已撤回','本轮已作废，请由保管人结束本轮。')}
+   });
+ }
+ function compare(){
+   const valid=votes.every(v=>v.status!=='withdrawn');
+   const [a,b]=votes.map(v=>v.ratings[0]);
+   const differences=a&&b?['mix','strength','color'].filter(k=>a[k]!==b[k]&&a[k]!=='unknown'&&b[k]!=='unknown'):[];
+   const summary=differences.length?'明确分歧　'+differences.map(k=>({mix:'混声',strength:'力度',color:'色彩'})[k]).join('、'):
+     a&&b?'没有明确相反的判断。不确定不计作一致。':'存在未标注项，保留各自的记录。';
+   const scope=checkedSegment();
+   const ready=scope&&scope.start===seconds(target.start)&&scope.end===seconds(target.end);
+   const row=ready&&scope.highs.length===1?scope.highs[0]:null;
+   const prediction=!ready?(segError?'选区分析失败，暂无结果。':'选区分析尚未完成。'):
+     !row?(scope.highs.length?'有多个候选，无法唯一对应。':'该范围没有可对照的候选。'):
+     [row.mix.result,row.mix.strength,row.mix.color].map(esc).join(' · ');
+   const bind=screen(valid?'双人盲听 · 已锁定':'本轮已撤回',
+     (valid?'<div class="boxnote">'+summary+'</div>':'<p>本轮已失效。请删除此前导出的副本，不再用于评估。</p>')+
+     votes.map((v,i)=>'<div class="panel padded"><b>'+name(i)+'</b>　'+(valid&&v.ratings.length?
+       label(v.ratings[0])+(v.quality==='low'?' · 音质不足':'')+(v.disputed?' · 有争议':'')+
+       '<div class="wrapflex">'+interval(v)+button('blindListen'+i,'听'+name(i)+'的范围','small')+'</div>':
+       v.status==='withdrawn'?'已撤回':v.ratings.length?'已封存':'未标注')+(v.status==='withdrawn'?'':button('blindUndo'+i,'撤回'+name(i),'plain small'))+'</div>').join('')+
+     (valid?'<div class="boxnote"><b>机器候选</b>　'+prediction+'<div class="wrapflex">'+button('blindPlay','听完整片段')+
+       (row?button('blindCandidate','听候选范围'):!ready&&!segError?button('blindRefresh','更新结果'):'')+button('blindStop','停止')+'</div></div>':'')+
+     '<p class="note">'+(target.split==='dev'?'开发集（训练）':'留出集（测试）')+'　仅导出匿名人工记录，不含音频，不自动训练。</p>'+
+     button('blindExport','导出匿名 JSON','primary'));
+   votes.forEach((v,i)=>{
+     if(valid&&v.ratings.length)listen(bind,'blindListen'+i,v);
+     if(v.status!=='withdrawn')bind('blindUndo'+i,()=>withdraw(i,compare));
+   });
+   if(valid){
+     listen(bind,'blindPlay',target);bind('blindStop',stop);
+     if(row)listen(bind,'blindCandidate',{start:Math.round(row.start*16000),end:Math.round(row.end*16000)});
+     else if(!ready&&!segError)bind('blindRefresh',compare);
+   }
+   bind('blindExport',()=>download('blind-'+clip+'-'+target.split+'.json',
+     JSON.stringify({format:'VoiceTrace.Blind.1',clip,...target,sampleRate:16000,valid,reviews:votes,differences})));
+ }
+ const [start,end]=boundsSamples();
+ const bind=screen('双人盲听 · 准备片段','<p>由保管人预先选定已授权的范围。请在盲听页打开后再交接设备，不向听者展示原界面。</p>'+
+   fields({start,end})+menu('blindSplit','片段用途',{dev:'开发集（训练）',holdout:'留出集（测试）'})+
+   '<p class="note">两位听者依次作答，全部锁定后才能对照。记录仅在本轮保留，退出前请导出。</p>'+
+   button('blindStart','固定片段并进入盲听','primary'));
+ bind('blindStart',()=>{
+   const r=range(limits);if(!r)return;
+   const split=$('blindSplit').value;
+   if(!['dev','holdout'].includes(split))return put('blindError','请先确定训练或测试用途。');
+   target={...r,split,mode:comparedAudio?'separated':mode==='mix'?'mix':'dry'};
+   if(!checkedSegment()||start!==r.start||end!==r.end)select({start:seconds(r.start),end:seconds(r.end)},false);
+   ballot(0);
+ });
+}
+
 function showTrainer(){
  modal('训练我的模型','<p>只用你手动确认过的正例和反例。自动候选不会当作训练答案。训练在本机运行，不上传音频。</p>'+
  '<div class="boxnote">同一技巧至少标注两段存在、两段明确不存在的样本。每段至少 0.35 秒，建议 0.8–3 秒。将清唱和带伴奏的样本分开训练。单人模型只供个人比较。</div>'+
