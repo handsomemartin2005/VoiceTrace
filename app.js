@@ -58,18 +58,23 @@ function rangeHighs(a,b){
  return highs.filter(z=>VoiceHigh.overlap(z,focus)>=Math.min(.09,.35*(z.end-z.start),.5*(b-a)));
 }
 function highPanel(z,local){
- if(!z)return '';
+ if(!z)return selection?replayPanel({start:selection[0],end:selection[1]},'暂无可评估的持续高音'):'';
  const m=z.mix;
  const alt=local.filter(v=>v!==z&&v!==z.parent).sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,3);
  const line=v=>esc((v.text?'「'+v.text+'」 ':'')+note(v.hz)+' · '+v.hz+' Hz');
- return '<section class="mixpanel" aria-label="高音混声分析"><div class="mixcap"><b>高音 · 混声分析</b><span>'+esc(m.trigger)+'</span></div>'+
- '<div class="mixline">'+(z.partial?'按选区重算 · ':'')+line(z)+'　'+time(z.start,2)+' – '+time(z.end,2)+'</div>'+
- '<div class="mixaxes"><div><small>混声强弱</small><div class="mixchoice">'+esc(m.strength)+'</div></div><div><small>音色线索</small><b>'+esc(m.color)+'</b></div></div>'+
- (m.color==='偏头色彩'?'<div class="mixhint">偏头描述音色，不能据此认定弱混。</div>':'')+
- '<p>'+esc(z.cause)+'</p>'+(m.metrics.octaveDown?'<p class="mixhint">已复核倍频。'+m.metrics.octaveDown+' 帧的高峰更符合第二谐波，已下调一个八度。</p>':'')+(z.crossCheck?'<p class="crosscheck"><b>分离前对照</b>　'+esc(z.crossCheck)+'</p>':'')+'<details><summary>查看判断依据</summary><p>'+esc(m.evidence)+'</p>'+(z.original?'<p>原音轨　'+esc(z.original.evidence)+'</p>':'')+
+  const play=button('hearHigh',comparedAudio?'听分离人声':'听这个高音','small');
+  return '<section class="mixpanel'+(m.reg||m.dyn?'':' neutral')+'" aria-label="高音混声分析"><div class="mixsummary">'+
+    '<div class="mixlead"><div><b class="mixresult">'+esc(m.result)+'</b><div class="mixline">'+(local.length>1?'主段　':'')+issueTime(z)+'</div></div>'+play+'</div>'+
+    '<div class="mixaxes"><div><small>混声强弱</small><div class="mixchoice">'+esc(m.strength)+'</div></div><div><small>音色线索</small><b>'+esc(m.color)+'</b></div></div></div>'+
+    '<div class="mixcap"><b>高音 · 混声分析</b><span>'+line(z)+'</span></div>'+
+    (m.reg==='reg.head_mix'?'<div class="mixhint">偏头描述音色，不能据此认定弱混。</div>':'')+
+    '<details><summary>查看判断依据</summary><small>'+(z.partial?'按选区重算 · ':'')+esc(m.trigger)+'</small><p>'+esc(z.cause)+'</p>'+
+    (m.metrics.octaveDown?'<p class="mixhint">已复核倍频。'+m.metrics.octaveDown+' 帧的高峰更符合第二谐波，已下调一个八度。</p>':'')+
+    (z.crossCheck?'<p class="crosscheck"><b>分离前对照</b>　'+esc(z.crossCheck)+'</p>':'')+
+    '<p>'+esc(m.evidence)+'</p>'+(z.original?'<p>原音轨　'+esc(z.original.evidence)+'</p>':'')+
  (m.metrics.pitchRepairs?'<p>有 '+m.metrics.pitchRepairs+' 帧经相邻音高和谐波复核后修正。原估计值保留在 JSON 中。</p>':'')+
  '<small>帧占比表示符合规则的时间比例，不代表识别准确率。原始谐波也受元音和录音处理影响。</small></details>'+
- '<div class="wrapflex">'+button('hearHigh',comparedAudio?'听分离人声':'听这个高音','small')+(comparedAudio?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>'+
+    (comparedAudio||local.length>1?'<div class="wrapflex">'+(comparedAudio?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>':'')+
  (alt.length?'<div class="altmix">同一选区还有 '+(local.length-1)+' 个高音段'+alt.map(v=>'<button class="plain small" data-hi="'+local.indexOf(v)+'">'+time(v.start,1)+'　'+line(v)+'　'+esc(v.mix.result)+'</button>').join('')+'</div>':'')+'</section>';
 }
 const whyFlag={
@@ -316,7 +321,7 @@ const scope=checkedSegment();
 if(!editDirty)put('scopeStatus',!selection?'拖选音高曲线或输入时间，自动重算片段。':scope?
  '选区已重算 · '+scope.metrics.frameCount+' 帧 · 有效音高 '+scope.metrics.voicedPct+'%':segError?'重算失败，请点击重新分析。':'正在重算选区…');
 if(selection&&!scope){
- $('details').innerHTML=segError?'<div class="alert">'+esc(segError)+'</div>':'<div class="scopeNote">正在从选区音频重新提取音高和谐波，检查气息与挤卡感。</div>';
+ $('details').innerHTML=segError?'<div class="alert">'+esc(segError)+'</div>':'<div class="scopeNote pending">正在从选区音频重新提取音高和谐波，检查气息与挤卡感。</div>';
  return;
 }
 const found=scope?scope.events:evs;
@@ -335,19 +340,25 @@ let row=best?.id.startsWith('review.'),style=best?.source==='cue'?'线索待核'
 let sample=best?.evidence||'此处没有足够的技巧判据。可以标注为个人范例，或换用清唱录音。';
 if(focusMix){row=false;style='高音分析'}
 let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filter(z=>/^(reg|tone|style|review)\./.test(z.id)).map(z=>z.id),...active.map(z=>z.id)].filter(Boolean))).slice(0,12);
-$('details').innerHTML='<div class="selhead"><b>'+esc(e?.id&&(best?.id===e.id||marks.includes(e))?nameOf(e.id):msg||(!selection?'全曲':note(v)+' · 选段'))+'</b><span class="badge '+(row?'warn':'')+'">'+style+'</span></div>'+
+  const reveal=scope&&preferSection&&!editDirty&&$('details').querySelector?.('.pending');
+  $('details').innerHTML=highPanel(high,local)+(scope?sectionPanel(scope):'')+
+    '<div class="selhead"><b>'+esc(e?.id&&(best?.id===e.id||marks.includes(e))?nameOf(e.id):msg||(!selection?'全曲':note(v)+' · 选段'))+'</b><span class="badge '+(row?'warn':'')+'">'+style+'</span></div>'+
 '<div class="note">'+(msg&&e?.id?'「'+esc(msg)+'」 · ':'')+(high?(b-a>high.end-high.start+.20?'选区中位音　':''):'')+(v?note(v)+'　'+Math.round(v)+' Hz　'+rnd(q(f.map(z=>z.db)),1)+' dBFS':'音高不确定')+'　'+rnd(b-a)+' 秒</div>'+
 (ref&&selection?'<div class="note">参考 '+nn(ref.midi)+' · '+rel(ref.cents,'音分')+' · '+rel(ref.ms,'ms')+'</div>':'')+
-(scope?sectionPanel(scope):'')+highPanel(high,local)+
 (selection&&tags.length?'<div class="pills">'+tags.map((s,i)=>'<button class="chip '+(best?.id===s?'active':'')+'" data-ev="'+i+'">'+esc(nameOf(s))+'</button>').join('')+'</div>':'')+
 (best?.compare?button('hearContrast','听同音高对照','plain'):'')+
-(!focusMix&&best&&(!best.id.startsWith('review.')||!targeted)?'<h3>判断依据</h3><p>'+esc(sample)+'</p>':'')+
-(row&&!targeted?'<div class="note"><strong>可能原因'+'</strong>　'+esc(targeted?.cause||best?.cause||whyFlag[best?.id]||high?.cause||'')+'</div>':'')+
+(!focusMix&&best&&(!row||!targeted)?'<details><summary>查看技巧判断依据</summary><p>'+esc(sample)+'</p>'+
+ (row?'<div class="note"><strong>可能原因</strong>　'+esc(best.cause||whyFlag[best.id]||high?.cause||'')+'</div>':'')+'</details>':'')+
 ((scope?.guidance.issues.length||scope&&scope.metrics.voicedFrames<12)?'':'<div class="coach"><strong>'+(!selection?'从一个字开始':'怎么练')+'</strong>'+esc((focusMix&&high.tip)||(row&&targeted?.advice)||best?.advice||high?.tip||'点击曲线定位，拖选后循环回听。用相同歌词和麦距录一个稍轻的版本，对比字头和收尾。')+'</div>')+
 
 '<div class="wrapflex">'+button('mark','标注与范例')+button('saveRecord','保存练习')+(words.includes(e)?button('cutWord','更新字界'):'')+(marks.includes(e)?button('dropMark','删除标注'):'')+'</div>'+
 '<details style="margin-top:14px"><summary>更多声学指标</summary><div class="note">'+(v?['原始 H1−H2　'+rnd(q(f.map(z=>z.h12)),1)+' dB','谐噪比估计　'+rnd(q(f.map(z=>z.hnr)),1)+' dB','频谱质心　'+Math.round(q(f.map(z=>z.centroid)))+' Hz','1 kHz 上下能量比　'+rnd(q(f.map(z=>z.bright)),1)+' dB',...(mode==='dry'?['第三谐波相对强度　'+rnd(q(f.map(z=>z.h3Peak).filter(Number.isFinite)),1)+' dB','2.5–3.5 kHz 能量占比　'+rnd(q(f.map(z=>z.clusterDb).filter(Number.isFinite)),1)+' dB','快速调幅相对深度　'+rnd(q(f.map(z=>z.amDepth).filter(Number.isFinite)),3)]:[]),'指标取有效帧中位数。谐波受元音与伴奏影响，不能据此推断声带闭合比例。'].join('<br>'):'有效音不足')+'</div></details>';
-if(scope)bindSection(scope);
+  if(scope)bindSection(scope);
+  if(scope&&!high)on('hearRange',()=>editDirty?commitScope(false,true):playPart());
+  if(reveal&&document.activeElement!==$('sa')&&document.activeElement!==$('sb')){
+    const head=$('details').querySelector('.mixsummary'), rect=head.getBoundingClientRect();
+    if(rect.height&&(rect.bottom>window.innerHeight||rect.top<0))head.scrollIntoView({block:'nearest'});
+  }
 const change=()=>!editDirty||commitScope();
 if(high){
  on('hearHigh',()=>{

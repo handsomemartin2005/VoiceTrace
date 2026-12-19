@@ -99,6 +99,11 @@ function checkMarkup(checks){
  return '<div class="voicechecks">'+checks.map(c=>'<details class="'+c.state+'"><summary><span>'+esc(c.label)+'</span><b>'+checkLabel(c)+'</b></summary><div>'+esc(c.reason)+'</div></details>').join('')+'</div>';
 }
 const issueTime=z=>time(z.start,2)+' – '+time(z.end,2);
+function replayPanel(range,label){
+ return '<section class="mixpanel neutral"><div class="mixsummary"><div class="mixlead">'+
+   '<div><b class="mixresult">'+esc(label)+'</b><div class="mixline">'+issueTime(range)+'</div></div>'+
+   button('hearRange','回听选区','small')+'</div></div></section>';
+}
 function pointLine(z){
  return z.points?.length?'<div class="pointLine">'+(z.kind==='breath'?'电平落点':'重点位置')+'　'+z.points.map(t=>time(t,2)).join('、')+'</div>':'';
 }
@@ -108,14 +113,16 @@ function factsList(z){
 }
 function sectionPanel(s){
  const list=s.guidance.issues;
- return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
- checkMarkup(s.checks)+
- (list.length?list.map((v,i)=>'<details class="issueCard" '+(i===0?'open':'')+'><summary><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong></summary>'+pointLine(v)+
- '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
- factsList(v)+'</details>').join(''):
- '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点上方两项查看依据。')+'</div>')+
- (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
- '</section>';
+  const card=(v,i)=>'<article class="issueCard"><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong>'+
+    '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
+    '<details><summary>查看复听依据与练法</summary>'+pointLine(v)+factsList(v)+'</details></article>';
+  return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
+    (list.length?'<div class="listenFirst">优先复听</div>'+card(list[0],0):
+      '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点下方两项查看依据。')+'</div>')+
+    (list.length>1?'<details class="otherIssues"><summary>另有 '+(list.length-1)+' 处可复听</summary>'+list.slice(1).map((v,i)=>card(v,i+1)).join('')+'</details>':'')+
+    checkMarkup(s.checks)+
+    (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
+  '</section>';
 }
 function bindSection(s){
  on('sectionReport',()=>exportSection(s));

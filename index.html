@@ -387,7 +387,19 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 .mixaxes small{display:block;color:#62748f;font-size:12px}
 .mixaxes .mixchoice,.mixaxes b{font-weight:650;font-size:16px;margin-top:3px;display:block;line-height:1.4}
 .mixaxes b{color:#2a4164}.mixhint,#details .mixpanel .mixhint{font-size:12px;line-height:1.55;color:#305d8a}
-.mixline{margin-top:5px}
+.mixpanel:first-child{margin-top:0}
+.mixsummary{scroll-margin-block:195px 106px}
+.mixlead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mixlead>div{min-width:0}
+.mixlead button.small{flex:none;min-height:36px;color:var(--blue-ink);padding:6px 9px}
+.mixresult{display:block;color:var(--blue-ink);font-size:17px;line-height:1.4}
+.mixline{margin-top:3px}
+.mixpanel.neutral{background:#f6f8fb;border-color:#dfe4ed}
+.mixpanel.neutral .mixresult,.mixpanel.neutral .mixchoice,.mixpanel.neutral .mixlead button{color:#50617b}
+.mixpanel details{margin-top:6px}
+.mixcap span{text-align:right}
+@media(min-width:1001px){.side .detail:has(#contextPlay:not([hidden])){order:-1}}
+@media(max-width:510px){.mixlead button.small{min-height:44px}.mixresult{font-size:16px}}
 
 
 /* A selected range always owns its listening notes. */
@@ -399,15 +411,18 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #details .vocalPanel h3{margin:0;font-size:15px}
 .voicechecks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 0}
 .voicechecks details{border-radius:10px;border:1px solid #dce3ed;background:#fafbfe;min-width:0;padding:9px 11px;font-size:12px;line-height:1.55;align-self:start}
-.voicechecks details.clear{background:#f1faf7;border-color:#cbe8e0}.voicechecks details.flag{background:#fff7ed;border-color:#f3d4ad}
+#review .voicechecks details.clear{background:#f1faf7;border-color:#cbe8e0}.voicechecks details.flag{background:#fff7ed;border-color:#f3d4ad}
 .voicechecks details>div{padding-top:7px;color:#495f7b}
 .voicechecks summary,.issueCard summary{cursor:pointer;list-style:none;color:var(--ink);position:relative;padding-right:10px}
 .voicechecks summary::-webkit-details-marker,.issueCard summary::-webkit-details-marker{display:none}
 .voicechecks summary::after,.issueCard summary::after{position:absolute;right:0;top:3px;content:'';width:6px;height:6px;border:solid #65718b;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.voicechecks details[open] summary::after,.issueCard[open] summary::after{transform:rotate(225deg);top:6px}
+.voicechecks details[open] summary::after,.issueCard details[open]>summary::after{transform:rotate(225deg);top:6px}
 .voicechecks summary span{display:block;color:#415776}
 .voicechecks summary b{display:block;font-weight:650;color:#53637b;margin-top:2px;font-size:13px}
-.voicechecks .clear b{color:#116451}.voicechecks .flag b{color:#95460b}
+#review .voicechecks .clear b{color:#116451}.voicechecks .flag b{color:#95460b}
+.listenFirst{font-size:13px;font-weight:650;color:#874a0f;margin-top:8px}
+.otherIssues>summary{cursor:pointer;color:#70451c;font-size:13px}
+#details .issueCard summary{font-size:13px;font-weight:600;color:#81450d}
 .scopeNote{color:#5a6f8d;line-height:1.6;font-size:12px;margin:6px 0}
 .scopeNote:first-letter{font-weight:500}
 .issueCard{background:#fffcf6;border:1px solid #f1dfc4;border-radius:12px;padding:13px;margin:9px 0}
@@ -9094,6 +9109,11 @@ function checkMarkup(checks){
  return '<div class="voicechecks">'+checks.map(c=>'<details class="'+c.state+'"><summary><span>'+esc(c.label)+'</span><b>'+checkLabel(c)+'</b></summary><div>'+esc(c.reason)+'</div></details>').join('')+'</div>';
 }
 const issueTime=z=>time(z.start,2)+' – '+time(z.end,2);
+function replayPanel(range,label){
+ return '<section class="mixpanel neutral"><div class="mixsummary"><div class="mixlead">'+
+   '<div><b class="mixresult">'+esc(label)+'</b><div class="mixline">'+issueTime(range)+'</div></div>'+
+   button('hearRange','回听选区','small')+'</div></div></section>';
+}
 function pointLine(z){
  return z.points?.length?'<div class="pointLine">'+(z.kind==='breath'?'电平落点':'重点位置')+'　'+z.points.map(t=>time(t,2)).join('、')+'</div>':'';
 }
@@ -9103,14 +9123,16 @@ function factsList(z){
 }
 function sectionPanel(s){
  const list=s.guidance.issues;
- return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
- checkMarkup(s.checks)+
- (list.length?list.map((v,i)=>'<details class="issueCard" '+(i===0?'open':'')+'><summary><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong></summary>'+pointLine(v)+
- '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
- factsList(v)+'</details>').join(''):
- '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点上方两项查看依据。')+'</div>')+
- (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
- '</section>';
+  const card=(v,i)=>'<article class="issueCard"><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong>'+
+    '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
+    '<details><summary>查看复听依据与练法</summary>'+pointLine(v)+factsList(v)+'</details></article>';
+  return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
+    (list.length?'<div class="listenFirst">优先复听</div>'+card(list[0],0):
+      '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点下方两项查看依据。')+'</div>')+
+    (list.length>1?'<details class="otherIssues"><summary>另有 '+(list.length-1)+' 处可复听</summary>'+list.slice(1).map((v,i)=>card(v,i+1)).join('')+'</details>':'')+
+    checkMarkup(s.checks)+
+    (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
+  '</section>';
 }
 function bindSection(s){
  on('sectionReport',()=>exportSection(s));
@@ -9275,18 +9297,23 @@ function rangeHighs(a,b){
  return highs.filter(z=>VoiceHigh.overlap(z,focus)>=Math.min(.09,.35*(z.end-z.start),.5*(b-a)));
 }
 function highPanel(z,local){
- if(!z)return '';
+ if(!z)return selection?replayPanel({start:selection[0],end:selection[1]},'暂无可评估的持续高音'):'';
  const m=z.mix;
  const alt=local.filter(v=>v!==z&&v!==z.parent).sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,3);
  const line=v=>esc((v.text?'「'+v.text+'」 ':'')+note(v.hz)+' · '+v.hz+' Hz');
- return '<section class="mixpanel" aria-label="高音混声分析"><div class="mixcap"><b>高音 · 混声分析</b><span>'+esc(m.trigger)+'</span></div>'+
- '<div class="mixline">'+(z.partial?'按选区重算 · ':'')+line(z)+'　'+time(z.start,2)+' – '+time(z.end,2)+'</div>'+
- '<div class="mixaxes"><div><small>混声强弱</small><div class="mixchoice">'+esc(m.strength)+'</div></div><div><small>音色线索</small><b>'+esc(m.color)+'</b></div></div>'+
- (m.color==='偏头色彩'?'<div class="mixhint">偏头描述音色，不能据此认定弱混。</div>':'')+
- '<p>'+esc(z.cause)+'</p>'+(m.metrics.octaveDown?'<p class="mixhint">已复核倍频。'+m.metrics.octaveDown+' 帧的高峰更符合第二谐波，已下调一个八度。</p>':'')+(z.crossCheck?'<p class="crosscheck"><b>分离前对照</b>　'+esc(z.crossCheck)+'</p>':'')+'<details><summary>查看判断依据</summary><p>'+esc(m.evidence)+'</p>'+(z.original?'<p>原音轨　'+esc(z.original.evidence)+'</p>':'')+
+  const play=button('hearHigh',comparedAudio?'听分离人声':'听这个高音','small');
+  return '<section class="mixpanel'+(m.reg||m.dyn?'':' neutral')+'" aria-label="高音混声分析"><div class="mixsummary">'+
+    '<div class="mixlead"><div><b class="mixresult">'+esc(m.result)+'</b><div class="mixline">'+(local.length>1?'主段　':'')+issueTime(z)+'</div></div>'+play+'</div>'+
+    '<div class="mixaxes"><div><small>混声强弱</small><div class="mixchoice">'+esc(m.strength)+'</div></div><div><small>音色线索</small><b>'+esc(m.color)+'</b></div></div></div>'+
+    '<div class="mixcap"><b>高音 · 混声分析</b><span>'+line(z)+'</span></div>'+
+    (m.reg==='reg.head_mix'?'<div class="mixhint">偏头描述音色，不能据此认定弱混。</div>':'')+
+    '<details><summary>查看判断依据</summary><small>'+(z.partial?'按选区重算 · ':'')+esc(m.trigger)+'</small><p>'+esc(z.cause)+'</p>'+
+    (m.metrics.octaveDown?'<p class="mixhint">已复核倍频。'+m.metrics.octaveDown+' 帧的高峰更符合第二谐波，已下调一个八度。</p>':'')+
+    (z.crossCheck?'<p class="crosscheck"><b>分离前对照</b>　'+esc(z.crossCheck)+'</p>':'')+
+    '<p>'+esc(m.evidence)+'</p>'+(z.original?'<p>原音轨　'+esc(z.original.evidence)+'</p>':'')+
  (m.metrics.pitchRepairs?'<p>有 '+m.metrics.pitchRepairs+' 帧经相邻音高和谐波复核后修正。原估计值保留在 JSON 中。</p>':'')+
  '<small>帧占比表示符合规则的时间比例，不代表识别准确率。原始谐波也受元音和录音处理影响。</small></details>'+
- '<div class="wrapflex">'+button('hearHigh',comparedAudio?'听分离人声':'听这个高音','small')+(comparedAudio?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>'+
+    (comparedAudio||local.length>1?'<div class="wrapflex">'+(comparedAudio?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>':'')+
  (alt.length?'<div class="altmix">同一选区还有 '+(local.length-1)+' 个高音段'+alt.map(v=>'<button class="plain small" data-hi="'+local.indexOf(v)+'">'+time(v.start,1)+'　'+line(v)+'　'+esc(v.mix.result)+'</button>').join('')+'</div>':'')+'</section>';
 }
 const whyFlag={
@@ -9533,7 +9560,7 @@ const scope=checkedSegment();
 if(!editDirty)put('scopeStatus',!selection?'拖选音高曲线或输入时间，自动重算片段。':scope?
  '选区已重算 · '+scope.metrics.frameCount+' 帧 · 有效音高 '+scope.metrics.voicedPct+'%':segError?'重算失败，请点击重新分析。':'正在重算选区…');
 if(selection&&!scope){
- $('details').innerHTML=segError?'<div class="alert">'+esc(segError)+'</div>':'<div class="scopeNote">正在从选区音频重新提取音高和谐波，检查气息与挤卡感。</div>';
+ $('details').innerHTML=segError?'<div class="alert">'+esc(segError)+'</div>':'<div class="scopeNote pending">正在从选区音频重新提取音高和谐波，检查气息与挤卡感。</div>';
  return;
 }
 const found=scope?scope.events:evs;
@@ -9552,19 +9579,25 @@ let row=best?.id.startsWith('review.'),style=best?.source==='cue'?'线索待核'
 let sample=best?.evidence||'此处没有足够的技巧判据。可以标注为个人范例，或换用清唱录音。';
 if(focusMix){row=false;style='高音分析'}
 let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filter(z=>/^(reg|tone|style|review)\./.test(z.id)).map(z=>z.id),...active.map(z=>z.id)].filter(Boolean))).slice(0,12);
-$('details').innerHTML='<div class="selhead"><b>'+esc(e?.id&&(best?.id===e.id||marks.includes(e))?nameOf(e.id):msg||(!selection?'全曲':note(v)+' · 选段'))+'</b><span class="badge '+(row?'warn':'')+'">'+style+'</span></div>'+
+  const reveal=scope&&preferSection&&!editDirty&&$('details').querySelector?.('.pending');
+  $('details').innerHTML=highPanel(high,local)+(scope?sectionPanel(scope):'')+
+    '<div class="selhead"><b>'+esc(e?.id&&(best?.id===e.id||marks.includes(e))?nameOf(e.id):msg||(!selection?'全曲':note(v)+' · 选段'))+'</b><span class="badge '+(row?'warn':'')+'">'+style+'</span></div>'+
 '<div class="note">'+(msg&&e?.id?'「'+esc(msg)+'」 · ':'')+(high?(b-a>high.end-high.start+.20?'选区中位音　':''):'')+(v?note(v)+'　'+Math.round(v)+' Hz　'+rnd(q(f.map(z=>z.db)),1)+' dBFS':'音高不确定')+'　'+rnd(b-a)+' 秒</div>'+
 (ref&&selection?'<div class="note">参考 '+nn(ref.midi)+' · '+rel(ref.cents,'音分')+' · '+rel(ref.ms,'ms')+'</div>':'')+
-(scope?sectionPanel(scope):'')+highPanel(high,local)+
 (selection&&tags.length?'<div class="pills">'+tags.map((s,i)=>'<button class="chip '+(best?.id===s?'active':'')+'" data-ev="'+i+'">'+esc(nameOf(s))+'</button>').join('')+'</div>':'')+
 (best?.compare?button('hearContrast','听同音高对照','plain'):'')+
-(!focusMix&&best&&(!best.id.startsWith('review.')||!targeted)?'<h3>判断依据</h3><p>'+esc(sample)+'</p>':'')+
-(row&&!targeted?'<div class="note"><strong>可能原因'+'</strong>　'+esc(targeted?.cause||best?.cause||whyFlag[best?.id]||high?.cause||'')+'</div>':'')+
+(!focusMix&&best&&(!row||!targeted)?'<details><summary>查看技巧判断依据</summary><p>'+esc(sample)+'</p>'+
+ (row?'<div class="note"><strong>可能原因</strong>　'+esc(best.cause||whyFlag[best.id]||high?.cause||'')+'</div>':'')+'</details>':'')+
 ((scope?.guidance.issues.length||scope&&scope.metrics.voicedFrames<12)?'':'<div class="coach"><strong>'+(!selection?'从一个字开始':'怎么练')+'</strong>'+esc((focusMix&&high.tip)||(row&&targeted?.advice)||best?.advice||high?.tip||'点击曲线定位，拖选后循环回听。用相同歌词和麦距录一个稍轻的版本，对比字头和收尾。')+'</div>')+
 
 '<div class="wrapflex">'+button('mark','标注与范例')+button('saveRecord','保存练习')+(words.includes(e)?button('cutWord','更新字界'):'')+(marks.includes(e)?button('dropMark','删除标注'):'')+'</div>'+
 '<details style="margin-top:14px"><summary>更多声学指标</summary><div class="note">'+(v?['原始 H1−H2　'+rnd(q(f.map(z=>z.h12)),1)+' dB','谐噪比估计　'+rnd(q(f.map(z=>z.hnr)),1)+' dB','频谱质心　'+Math.round(q(f.map(z=>z.centroid)))+' Hz','1 kHz 上下能量比　'+rnd(q(f.map(z=>z.bright)),1)+' dB',...(mode==='dry'?['第三谐波相对强度　'+rnd(q(f.map(z=>z.h3Peak).filter(Number.isFinite)),1)+' dB','2.5–3.5 kHz 能量占比　'+rnd(q(f.map(z=>z.clusterDb).filter(Number.isFinite)),1)+' dB','快速调幅相对深度　'+rnd(q(f.map(z=>z.amDepth).filter(Number.isFinite)),3)]:[]),'指标取有效帧中位数。谐波受元音与伴奏影响，不能据此推断声带闭合比例。'].join('<br>'):'有效音不足')+'</div></details>';
-if(scope)bindSection(scope);
+  if(scope)bindSection(scope);
+  if(scope&&!high)on('hearRange',()=>editDirty?commitScope(false,true):playPart());
+  if(reveal&&document.activeElement!==$('sa')&&document.activeElement!==$('sb')){
+    const head=$('details').querySelector('.mixsummary'), rect=head.getBoundingClientRect();
+    if(rect.height&&(rect.bottom>window.innerHeight||rect.top<0))head.scrollIntoView({block:'nearest'});
+  }
 const change=()=>!editDirty||commitScope();
 if(high){
  on('hearHigh',()=>{
