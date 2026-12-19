@@ -3,11 +3,12 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync(__dirname+'/index.html','utf8');
 const [workerScript,uiScript]=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+const requests=[];
 let downloads=[],blobs=new Map(),sequence=0;
 let context=new Proxy({measureText:s=>({width:s.length*8}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(t,k)=>t[k]??(()=>{})});
 let registry={};
 function make(id){
- let node={id,style:{},dataset:{},classList:{toggle(){},add(){},remove(){}},isConnected:true,scrollIntoView(){},clientWidth:800,clientHeight:240,
+ let node={id,setPointerCapture(){},style:{},dataset:{},classList:{toggle(){},add(){},remove(){}},isConnected:true,scrollIntoView(){},clientWidth:800,clientHeight:240,
   getContext:()=>context,value:id==='speed'?'1':'',files:[],textContent:'',hidden:false,paused:true,currentTime:0,
   click(){if(this.download)downloads.push([this.download,blobs.get(this.href)]);if(this.onclick)return this.onclick({target:this})},
   pause(){this.paused=true},async play(){this.paused=false},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},append(){},
@@ -21,7 +22,7 @@ const document={getElementById:id=>registry[id]||null,querySelectorAll:()=>[],qu
 const workerFunction=vm.runInThisContext('(function(self,postMessage){'+workerScript+'\n})');
 const sandbox={console,TextEncoder,TextDecoder,Blob,Uint8Array,Uint8ClampedArray,Float32Array,atob,document,window:{},location:{protocol:'file:',hostname:''},devicePixelRatio:1,clearTimeout,
  setTimeout:(fn,n)=>n<50?setTimeout(fn,n):0,localStorage:{getItem:()=>null,setItem(){}},URL:{createObjectURL(blob){let id=++sequence;blobs.set(id,blob);return id},revokeObjectURL(){}},
- Worker:class{terminate(){} postMessage(data){let self={};workerFunction(self,data=>this.onmessage({data:structuredClone(data)}));self.onmessage({data:structuredClone(data)})}}};
+ Worker:class{terminate(){} postMessage(data){if(data.recheck)requests.push([data.first,data.x.length]);let self={};workerFunction(self,data=>this.onmessage({data:structuredClone(data)}));self.onmessage({data:structuredClone(data)})}}};
 const run=s=>vm.runInContext(s,ctx);
 const ctx=vm.createContext(sandbox);
 (async()=>{
@@ -102,10 +103,45 @@ const ctx=vm.createContext(sandbox);
  run('close();reviewPanel()');assert.match(registry.review.innerHTML,/选区/);
  registry.scopeGlobal.click();assert.match(registry.review.innerHTML,/气息稳定性/);registry.scopeLocal.click();
  const count=run('segSeq');registry.rescan.click();assert(run('segSeq')>count);
- registry.sa.value='4.33';registry.sb.value='4.46';registry.sa.oninput();registry.sb.onkeydown({key:'Enter',preventDefault(){}});
- assert.equal(run('checkedSegment().metrics.sampleCount'),2080);
- assert(run("checkedSegment().checks.every(c=>c.state==='unknown')"));
- assert(!registry.details.innerHTML.includes('同音突然加重'));
+ const clickRow=i=>registry.rows.onclick({target:{closest:()=>({dataset:{row:String(i)}})}});
+ const pointer=(event,t)=>registry.plot['onpointer'+event]({offsetX:run('xp('+t+')'),offsetY:60,pointerId:1});
+ const drag=(a,b)=>{pointer('down',a);pointer('move',b);pointer('up',b)};
+ const chosen=run('checkedSegment()'),before=requests.length;
+ drag(2,2);
+ assert.equal(run('audio.currentTime'),2);
+ assert(run('checkedSegment()')===chosen,'单击甲只移动游标，保留乙');
+ assert.equal(registry.sa.value,4.2);assert.equal(registry.sb.value,7.8);
+ pointer('down',2);pointer('move',3);pointer('up',2);
+ pointer('down',2);pointer('move',4);pointer('cancel',3);
+ assert(run('checkedSegment()')===chosen);assert.equal(requests.length,before);
+ const input=(a,b)=>{registry.sa.value=String(a);registry.sb.value=String(b);registry.sa.oninput();registry.sb.onkeydown({key:'Enter',preventDefault(){}})};
+ const shortAt=(a,b,n)=>{
+   const s=run('checkedSegment()');assert.equal(requests.length,n,'短选区不发诊断请求');
+   assert(s.eligibility.listenOnly);assert.equal(s.metrics.sampleCount,Math.round(b*16000)-Math.round(a*16000));
+   assert.equal(s.start,a);assert.equal(s.end,b);
+   assert(!s.checks.length&&!s.highs.length&&!s.events.length&&!s.guidance.issues.length&&!s.guidance.drills.length);
+   assert.match(registry.details.innerHTML,/仅回听/);assert.doesNotMatch(registry.details.innerHTML,/证据不足|怎么练|选区点评|同音突然加重|正在重算|NaN|undefined/);
+   assert.match(registry.scopeStatus.textContent,/仅回听/);
+ };
+ input(4.33,4.46);shortAt(4.33,4.46,before);
+ assert.match(registry.details.innerHTML,/0\.13 秒/);assert.match(registry.details.innerHTML,/选整句/);
+ registry.hearRange.click();assert.equal(run('audio.currentTime'),4.33);assert.equal(run('stopAt'),4.46);run('audio.pause()');
+ registry.expandPhrase.click();shortAt(4.33,4.46,before);
+ assert.match(registry.phrasePreview.innerHTML,/确认扩选/);
+ registry.confirmPhrase.click();assert.equal(requests.length,before+1);
+ const expanded=run('checkedSegment()');assert(expanded.start<=4.33&&expanded.end>=4.46&&!expanded.eligibility.listenOnly);
+ drag(5.05,4.94);shortAt(4.94,5.05,before+1);
+ registry.expandPhrase.click();const stale=registry.confirmPhrase;
+ drag(7.8,4.2);stale.click();assert.equal(requests.length,before+2);
+ assert.equal(run('checkedSegment().start'),4.2);assert.equal(run('checkedSegment().end'),7.8);
+ run('tab="words";rows()');clickRow(0);run('audio.pause()');assert.equal(requests.length,before+3);
+ run('tab="highs";rows()');assert(run('displayed.length')>0);clickRow(0);run('audio.pause()');assert.equal(requests.length,before+4);
+ input(4.331,4.46);shortAt(4.331,4.46,before+4);
+ const p=run('F[434]'),neighbor=run('F[435]'),saved=[p.f,neighbor.f];
+ p.f=440;neighbor.f=220;pointer('move',4.34);
+ assert.match(registry.hover.textContent,/440 Hz/);[p.f,neighbor.f]=saved;
+ input(4.33,4.46);shortAt(4.33,4.46,before+4);
+ run('reviewPanel()');assert.match(registry.review.innerHTML,/仅供回听/);assert.doesNotMatch(registry.review.innerHTML,/证据不足|选区重算中/);
  registry.sa.value='8';registry.sb.value='0';registry.rescan.click();assert.match(registry.scopeStatus.textContent,/时间无效/);
  // An already terminated worker's late answer must not replace a new selection.
  const prevWorker=sandbox.Worker, delayed=[];
@@ -118,7 +154,28 @@ const ctx=vm.createContext(sandbox);
  const last=registry.details.innerHTML;assert.match(last,/丙/);
  reply(delayed[1]);reply(delayed[0]);assert.equal(run('checkedSegment().start'),8.2);assert.equal(registry.details.innerHTML,last);
  run('select(words[0],false)');registry.allsel.click();reply(delayed[3]);assert.equal(run('checkedSegment()'),null);
+ run('select(words[0],false);select({start:4.33,end:4.46},false)');
+ assert.equal(delayed.length,5);reply(delayed[4]);assert(run('checkedSegment().eligibility.listenOnly'));
  sandbox.Worker=prevWorker;
+ const synth=require('./probes.cjs').note('steady',609);
+ for(const n of [15999,16000,16001]){
+   sandbox.pcm=synth.slice(4800,4800+n);
+   await run('loadTake(pcm,"边界","dry",{demo:true,words:[{start:0,end:.5,text:"短"}],score:[{start:0,end:.5,midi:75}]})');check();
+   run('tab="words";rows()');const prior=requests.length;
+   clickRow(0);shortAt(0,.5,prior);assert.equal(run('stopAt'),.5);run('audio.pause()');
+   assert.match(registry.details.innerHTML,/更新字界/);assert(run('checkedSegment().frames.length>0'));
+   assert(run('checkedSegment().comparisons.length===1'));
+   registry.cutWord.click();assert.equal(run('words[0].source'),'人工校正');assert.equal(requests.length,prior);
+   run('tab="highs";rows()');
+   assert.equal(run('displayed.length'),n<16000?0:1);assert.match(registry.rows.innerHTML,n<16000?/共 0 段/:/共 1 段/);
+   run('select({start:0,end:dur},false)');
+   assert.equal(requests.length,prior+(n<16000?0:1));
+ }
+ await run('loadTake(new Float32Array(32000),"长静音","dry",{demo:true})');check();
+ const silence=requests.length;input(.1,1.6);
+ assert.equal(requests.length,silence+1);assert(run("checkedSegment().checks.every(c=>c.state==='unknown')"));
+ assert.match(registry.details.innerHTML,/证据不足/);
+ input(.1,.3);shortAt(.1,.3,silence+1);assert.doesNotMatch(registry.details.innerHTML,/id="expandPhrase"/);
  console.log('PASS controls, new PCM for each selection, competing workers, absolute seconds, vocal prompts, selected HTML/JSON/CSV, full/selection review and tiny ranges.');
 
  }

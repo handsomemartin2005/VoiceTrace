@@ -44,11 +44,50 @@ function playWindow(a,b){
  if(repeat){repeat=false;$('repeat').classList.remove('active')}
  audio.currentTime=Math.max(0,a);stopAt=Math.min(dur,b);resumePlay();
 }
+// This is a view on existing song measurements, never a new diagnosis.
+function playbackSegment(first,last){
+ const start=first/16000,end=last/16000,count=last-first;
+ const frames=F.slice(Math.ceil(first/160),Math.ceil(last/160));
+ const voiced=frames.filter(f=>valid(f)&&(mode==='dry'||f.conf>=.62));
+ const review=VoiceHigh.reviewScope([],mode,count);
+ return {start,end,mode,entryNote,source,sampleRate:16000,
+   eligibility:{...review,target:{start,end},canReview:{mix:false,breath:false,pressed:false}},
+   metrics:{sampleCount:count,frameCount:frames.length,voicedFrames:voiced.length,
+     voicedPct:frames.length?Math.round(100*voiced.length/frames.length):0,hz:q(voiced.map(f=>f.f))},
+   frames,words:words.filter(z=>intersects(z,start,end)).map(z=>({...z,start:Math.max(start,z.start),end:Math.min(end,z.end)})),
+   comparisons:against.filter(z=>z.start>=start&&z.end<=end),
+   checks:[],events:[],highs:[],limitations:[],guidance:{issues:[],drills:[],summary:review.reason}};
+}
+function phraseFor(s){
+ // A unique overlapping voiced run is a suggestion, not a lyric boundary.
+ const ranges=wholeCheck.eligibility?.referenceRanges??VoiceHigh.reviewScope(F,mode,samples.length).referenceRanges;
+ const hits=ranges.filter(z=>intersects(z,s.start,s.end));
+ if(hits.length!==1)return null;
+ const start=Math.max(0,Math.min(s.start,hits[0].start)),end=Math.min(dur,Math.max(s.end,hits[0].end));
+ return start<s.start||end>s.end?{start,end}:null;
+}
+function offerPhrase(s){
+ const range=phraseFor(s);
+ if(!range)return;
+ const current=()=>checkedSegment()===s&&!editDirty;
+ on('expandPhrase',()=>{
+   if(!current())return;
+   $('phrasePreview').innerHTML='<p>按连续有声段建议　'+issueTime(range)+'</p><div class="wrapflex">'+
+     button('confirmPhrase','确认扩选','primary small')+button('cancelPhrase','取消','plain small')+'</div>';
+   on('cancelPhrase',()=>{if(current()){$('phrasePreview').innerHTML='';$('expandPhrase').focus?.()}});
+   on('confirmPhrase',()=>{if(current())select(range,false)});
+   $('confirmPhrase').focus?.();
+ });
+}
 function beginSegment(){
  const key=sliceKey();if(!key){if(segKey)resetSegment();return}
  if(key===segKey)return;
  resetSegment();
  const id=segSeq,[a,b]=boundsSamples();segKey=key;
+ if(VoiceHigh.listenOnly(b-a)){
+   segResult=playbackSegment(a,b);
+   return;
+ }
  const live=()=>id===segSeq&&sliceKey()===key&&segKey===key;
  const fail=msg=>{
    if(!live())return;
@@ -74,7 +113,7 @@ function beginSegment(){
 
 function sectionTrace(a,b){
  const data=checkedSegment();
- if(!data||data.start>=b||data.end<=a)return section(a,b);
+ if(!data||data.eligibility?.listenOnly||data.start>=b||data.end<=a)return section(a,b);
  return [...(a<data.start?section(a,data.start).filter(z=>z.t<data.start):[]),
    ...data.frames.filter(z=>z.t>=a&&z.t<b),...(b>data.end?section(data.end,b).filter(z=>z.t>=data.end):[])];
 }
@@ -100,6 +139,8 @@ function checkMarkup(checks){
 }
 const issueTime=z=>time(z.start,2)+' – '+time(z.end,2);
 function replayPanel(range,label){
+ const s=checkedSegment();
+ if(s?.eligibility?.listenOnly)label='仅回听 · '+rnd(s.metrics.sampleCount/16000,5)+' 秒';
  return '<section class="mixpanel neutral"><div class="mixsummary"><div class="mixlead">'+
    '<div><b class="mixresult">'+esc(label)+'</b><div class="mixline">'+issueTime(range)+'</div></div>'+
    button('hearRange','回听选区','small')+'</div></div></section>';
@@ -112,6 +153,9 @@ function factsList(z){
   .map(([k,t])=>'<p><b>'+k+'</b>　'+esc(t)+'</p>').join('');
 }
 function sectionPanel(s){
+ if(s.eligibility?.listenOnly)return '<div class="scopeNote">'+esc(s.eligibility.reason)+
+   (phraseFor(s)?' '+button('expandPhrase','选整句','plain small')+'<div id="phrasePreview" aria-live="polite"></div>':
+    '请手动拖选包含前后发声的完整乐句。')+'</div>';
  const list=s.guidance.issues;
   const card=(v,i)=>'<article class="issueCard"><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong>'+
     '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
@@ -125,6 +169,10 @@ function sectionPanel(s){
   '</section>';
 }
 function bindSection(s){
+ if(s.eligibility?.listenOnly){
+   if(!editDirty)put('scopeStatus','仅回听 · '+s.metrics.sampleCount+' 样本 · 保留原曲音高和字界');
+   offerPhrase(s);return;
+ }
  on('sectionReport',()=>exportSection(s));
  $$('[data-listenissue]').forEach(el=>el.onclick=()=>{
    const z=s.guidance.issues[+el.dataset.listenissue];playWindow(Math.max(s.start,z.start-.16),Math.min(s.end,z.end+.16));
@@ -136,6 +184,7 @@ function bindSection(s){
 function scopeReport(s){
  if(!s)return '';
  const m=s.metrics;
+ if(s.eligibility?.listenOnly)return '<h2>选区仅回听　'+issueTime(s)+'</h2><p>'+esc(s.guidance.summary)+' 原曲轨迹 · '+m.sampleCount+' 样本</p>';
  return '<h2>选区复算　'+issueTime(s)+'</h2><p>'+esc(s.words.map(z=>z.text).join('').slice(0,80))+'　'+(s.mode==='dry'?'清唱':'带伴奏')+'　'+m.frameCount+' 帧 · 有效音高覆盖 '+m.voicedPct+'%'+(m.hz?' · 中位音 '+note(m.hz)+' / '+Math.round(m.hz)+' Hz':'')+'</p>'+
  '<p>'+esc(s.guidance.summary)+'</p>'+
  s.checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+

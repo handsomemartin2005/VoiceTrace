@@ -235,7 +235,8 @@ let dt=[.1,.2,.5,1,2,3,5,10,15,30,60,120,180,300].find(v=>span/v<=(w-l)/52)||300
 g.textAlign='center';for(let t=Math.ceil(left/dt)*dt;t<right-dt*.18;t+=dt){let x=xp(t);line(x,0,x,bottom,sp?'#ffffff18':'#eef2f8');g.fillStyle='#74839a';g.fillText(time(t,dt<1?1:0),Math.min(w-22,x),h-11)}
 g.save();g.beginPath();g.rect(l,0,w-l-6,bottom+2);g.clip();
 if(beat.bpm&&span*beat.bpm/60<55){let d=60/beat.bpm;for(let i=Math.ceil((left-beat.offset)/d);i<(right-beat.offset)/d;i++){let x=xp(beat.offset+i*d);g.setLineDash([2,4]);line(x,0,x,bottom,sp?'#fff4':'#d8dfef');g.setLineDash([])}}
-if(selection){let x=xp(selection[0]),e=xp(selection[1]);g.fillStyle=sp?'#fff2':'#e7edffba';g.fillRect(x,0,e-x,bottom);for(let p of [x,e])line(p,0,p,bottom,'#92afff')}
+const box=dragPreview||selection;
+if(box){let x=xp(box[0]),e=xp(box[1]);g.fillStyle=sp?'#fff2':'#e7edffba';g.fillRect(x,0,e-x,bottom);for(let p of [x,e])line(p,0,p,bottom,'#92afff')}
 if(pitch)for(let n of against)if(intersects(n,left,right))line(xp(n.start),yt(n.midi),xp(n.end),yt(n.midi),'#f3ad6a',5);
 if(!sp){
 let prev=null;g.lineCap='round';g.lineJoin='round';
@@ -256,14 +257,37 @@ function zoom(k,t=(left+right)/2){let span=Math.min(dur,Math.max(.65,(right-left
 on('plus',()=>zoom(.55,selection?(selection[0]+selection[1])/2:undefined));on('minus',()=>zoom(1.8));on('fit',()=>zoom(1000));
 $('views').onclick=e=>{let v=e.target.closest('button')?.dataset.view;if(v){view=v;draw();syncTabs()}};
 $('wave').onpointerdown=e=>{let t=e.offsetX/$('wave').clientWidth*dur;seek(t);zoom(1,t)};
-let drag=null,prevSelection=null;
-$('plot').onpointerdown=e=>{cancelEdits();prevSelection=selection;drag=tp(e.offsetX);$('plot').setPointerCapture(e.pointerId);audio.pause()};
-$('plot').onpointermove=e=>{let t=tp(e.offsetX),local=checkedSegment(),z=local&&t>=local.start&&t<local.end?local.frames[clamp(Math.round((t-local.start)*100),0,local.frames.length-1)]:F[clamp(Math.round(t*100),0,F.length-1)];if(!z)return;
-if(drag!=null&&Math.abs(xp(drag)-e.offsetX)>4){if(segKey)resetSegment();selection=[Math.min(drag,t),Math.max(drag,t)];draw()}
+let drag=null,dragPreview=null;
+$('plot').onpointerdown=e=>{
+ if(drag||e.isPrimary===false||e.button>0)return;
+ drag={x:e.offsetX,t:tp(e.offsetX),pointer:e.pointerId,version};
+ $('plot').setPointerCapture(e.pointerId);audio.pause();
+};
+$('plot').onpointermove=e=>{let t=tp(e.offsetX),local=checkedSegment(),z=local&&!local.eligibility?.listenOnly&&t>=local.start&&t<local.end?local.frames[clamp(Math.round((t-local.start)*100),0,local.frames.length-1)]:F[clamp(Math.round(t*100),0,F.length-1)];if(!z)return;
+if(drag&&drag.pointer===e.pointerId){
+ const moved=Math.abs(drag.x-e.offsetX)>4;
+ if(moved||dragPreview){
+   dragPreview=moved?[Math.min(drag.t,t),Math.max(drag.t,t)]:null;
+   draw();
+ }
+}
 let h=$('hover');h.hidden=false;h.style.left=clamp(e.offsetX+12,0,Math.max(0,W()-182))+'px';h.style.top=(e.offsetY<90?105:16)+'px';h.textContent=time(t,2)+'  '+note(z.f)+'  '+Math.round(z.f)+' Hz\n'+rnd(z.db,1)+' dBFS  ·  '+(valid(z)?'可用':'需复听')};
 $('plot').onpointerleave=()=>show('hover',0);
-$('plot').onpointerup=e=>{if(drag===null)return;let t=tp(e.offsetX);if(Math.abs(e.offsetX-xp(drag))<=4){selection=prevSelection;let word=words.find(z=>z.start<=t&&z.end>=t);const anchor=word||highs.find(v=>v.start<=t&&v.end>=t);if(anchor)select(anchor,false);else{draw();detail()}seek(t)}else select({start:Math.min(drag,t),end:Math.max(drag,t)},false);drag=null;show('hover',0)};
-$('plot').onpointercancel=()=>{if(drag!=null){selection=prevSelection;drag=null;setEditor();draw();detail()}};window.onresize=()=>draw();
+function finishPointer(e,cancel){
+ if(!drag||e.pointerId!==drag.pointer)return;
+ const from=drag,redraw=!!dragPreview;
+ drag=dragPreview=null;show('hover',0);
+ if(cancel||from.version!==version){if(redraw)draw();return}
+ const t=tp(e.offsetX);
+ if(Math.abs(e.offsetX-from.x)<=4||t===from.t){
+   if(redraw)draw();
+   seek(t);return;
+ }
+ select({start:Math.min(from.t,t),end:Math.max(from.t,t)},false);
+}
+$('plot').onpointerup=e=>finishPointer(e,false);
+$('plot').onpointercancel=$('plot').onlostpointercapture=e=>finishPointer(e,true);
+window.onresize=()=>draw();
 function stats(){
 let held=[],i=0;
 while(i<F.length){if(!valid(F[i])){i++;continue}let a=i;while(i<F.length&&valid(F[i]))i++;if(i-a>=10)for(let j=a;j<i;j++)held.push(F[j])}
@@ -291,8 +315,8 @@ function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
 displayed=idx||bad?evs.filter(z=>bad?z.id.startsWith('review.'):!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
 if(tab==='highs'){
- displayed=highs;
- target.innerHTML='<div class="strip highfilter"><label>从 <select id="highEntry" aria-label="自动分析混声的起始音">'+entryOptions.map(k=>'<option value="'+k+'" '+(entryNote===k?'selected':'')+'>'+nn(k)+'</option>').join('')+'</select> 起分析混声</label><span>也检查相对高音 · 共 '+highs.length+' 段</span></div>'+(highs.length?highs.map((z,i)=>'<button data-row="'+i+'" class="row '+(selection&&Math.abs(selection[0]-z.start)<.01?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc((z.text&&z.text!==note(z.hz)?z.text+'　':'')+note(z.hz)+' · '+z.hz+' Hz')+'</b><span>'+esc(highText(z))+'</span>'+icon('play')+'</button>').join(''):'<div class="empty">没有检测到持续 0.1 秒以上的可靠高音。可调低起始音，或检查主旋律曲线。</div>');
+ displayed=highs.filter(z=>!VoiceHigh.listenOnly(Math.round(z.end*16000)-Math.round(z.start*16000)));
+ target.innerHTML='<div class="strip highfilter"><label>从 <select id="highEntry" aria-label="自动分析混声的起始音">'+entryOptions.map(k=>'<option value="'+k+'" '+(entryNote===k?'selected':'')+'>'+nn(k)+'</option>').join('')+'</select> 起分析混声</label><span>也检查相对高音 · 共 '+displayed.length+' 段</span></div>'+(displayed.length?displayed.map((z,i)=>'<button data-row="'+i+'" class="row '+(selection&&Math.abs(selection[0]-z.start)<.01?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc((z.text&&z.text!==note(z.hz)?z.text+'　':'')+note(z.hz)+' · '+z.hz+' Hz')+'</b><span>'+esc(highText(z))+'</span>'+icon('play')+'</button>').join(''):'<div class="empty">暂无可独立分析的持续高音。短音仍可在曲线和逐字列表中回听。</div>');
  $('highEntry').onchange=()=>{
    const next=+$('highEntry').value;if(!entryOptions.includes(next))return;
    entryNote=next;save('mixEntry',next);processTake();selectedEvent=null;render();
@@ -343,13 +367,13 @@ let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filt
   const reveal=scope&&preferSection&&!editDirty&&$('details').querySelector?.('.pending');
   $('details').innerHTML=highPanel(high,local)+(scope?sectionPanel(scope):'')+
     '<div class="selhead"><b>'+esc(e?.id&&(best?.id===e.id||marks.includes(e))?nameOf(e.id):msg||(!selection?'全曲':note(v)+' · 选段'))+'</b><span class="badge '+(row?'warn':'')+'">'+style+'</span></div>'+
-'<div class="note">'+(msg&&e?.id?'「'+esc(msg)+'」 · ':'')+(high?(b-a>high.end-high.start+.20?'选区中位音　':''):'')+(v?note(v)+'　'+Math.round(v)+' Hz　'+rnd(q(f.map(z=>z.db)),1)+' dBFS':'音高不确定')+'　'+rnd(b-a)+' 秒</div>'+
+'<div class="note">'+(msg&&e?.id?'「'+esc(msg)+'」 · ':'')+(high?(b-a>high.end-high.start+.20?'选区中位音　':''):'')+(v?note(v)+'　'+Math.round(v)+' Hz　'+rnd(q(f.map(z=>z.db)),1)+' dBFS':'音高不确定')+'　'+rnd(b-a,scope?.eligibility?.listenOnly?5:2)+' 秒</div>'+
 (ref&&selection?'<div class="note">参考 '+nn(ref.midi)+' · '+rel(ref.cents,'音分')+' · '+rel(ref.ms,'ms')+'</div>':'')+
 (selection&&tags.length?'<div class="pills">'+tags.map((s,i)=>'<button class="chip '+(best?.id===s?'active':'')+'" data-ev="'+i+'">'+esc(nameOf(s))+'</button>').join('')+'</div>':'')+
 (best?.compare?button('hearContrast','听同音高对照','plain'):'')+
 (!focusMix&&best&&(!row||!targeted)?'<details><summary>查看技巧判断依据</summary><p>'+esc(sample)+'</p>'+
  (row?'<div class="note"><strong>可能原因</strong>　'+esc(best.cause||whyFlag[best.id]||high?.cause||'')+'</div>':'')+'</details>':'')+
-((scope?.guidance.issues.length||scope&&scope.metrics.voicedFrames<12)?'':'<div class="coach"><strong>'+(!selection?'从一个字开始':'怎么练')+'</strong>'+esc((focusMix&&high.tip)||(row&&targeted?.advice)||best?.advice||high?.tip||'点击曲线定位，拖选后循环回听。用相同歌词和麦距录一个稍轻的版本，对比字头和收尾。')+'</div>')+
+((scope?.eligibility?.listenOnly||scope?.guidance.issues.length||scope&&scope.metrics.voicedFrames<12)?'':'<div class="coach"><strong>'+(!selection?'从一个字开始':'怎么练')+'</strong>'+esc((focusMix&&high.tip)||(row&&targeted?.advice)||best?.advice||high?.tip||'点击曲线定位，拖选后循环回听。用相同歌词和麦距录一个稍轻的版本，对比字头和收尾。')+'</div>')+
 
 '<div class="wrapflex">'+button('mark','标注与范例')+button('saveRecord','保存练习')+(words.includes(e)?button('cutWord','更新字界'):'')+(marks.includes(e)?button('dropMark','删除标注'):'')+'</div>'+
 '<details style="margin-top:14px"><summary>更多声学指标</summary><div class="note">'+(v?['原始 H1−H2　'+rnd(q(f.map(z=>z.h12)),1)+' dB','谐噪比估计　'+rnd(q(f.map(z=>z.hnr)),1)+' dB','频谱质心　'+Math.round(q(f.map(z=>z.centroid)))+' Hz','1 kHz 上下能量比　'+rnd(q(f.map(z=>z.bright)),1)+' dB',...(mode==='dry'?['第三谐波相对强度　'+rnd(q(f.map(z=>z.h3Peak).filter(Number.isFinite)),1)+' dB','2.5–3.5 kHz 能量占比　'+rnd(q(f.map(z=>z.clusterDb).filter(Number.isFinite)),1)+' dB','快速调幅相对深度　'+rnd(q(f.map(z=>z.amDepth).filter(Number.isFinite)),3)]:[]),'指标取有效帧中位数。谐波受元音与伴奏影响，不能据此推断声带闭合比例。'].join('<br>'):'有效音不足')+'</div></details>';
