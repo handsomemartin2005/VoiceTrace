@@ -9708,6 +9708,58 @@ on('abrec',()=>record(async f=>{let x=await decode(await f.arrayBuffer());try{le
 function saveRecord(){let [a,b]=wind(),ex=exercise(part());
 modal('保存到练习记录','<p>仅在本机浏览器保存指标和笔记，不保存录音。主要音域、复听提示与对谱偏差按整段计算。清唱选区音高跨度不超过 120 音分时记录同音强弱。</p><input id="recName" class="wide" value="'+esc(file)+'" maxlength="100"><textarea id="comment" placeholder="本次练习、调性与感受"></textarea>'+button('persist','保存','primary'));
 on('persist',()=>{let name=$('recName').value.trim()||file;historyList.unshift({name,date:new Date().toISOString(),mode,a,b,ref:score.length?JSON.stringify(score.map(z=>[z.start,z.end,z.midi])).split('').reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7):null,stats:baseStats,ex:mode==='dry'&&ex.ok&&ex.range<=120?ex:null,notes:$('comment').value.slice(0,1000)});if(save('history',historyList))notify('已保存在练习记录');close();if(!$('history').hidden)records()})}
+// History contains summary measurements only. Never infer a location or a cause from them.
+function dailyPractice(records,now=new Date()){
+ const y=now.getFullYear(),m=now.getMonth(),d=now.getDate();
+ const date=[y,m+1,d].join('-');
+ const recent=records.filter(z=>z&&typeof z.name==='string'&&['dry','mix'].includes(z.mode)&&
+  Number.isFinite(Date.parse(z.date))&&Date.parse(z.date)<=now.getTime()).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+ const first=recent[0];
+ if(!first)return {date,kind:'empty',steps:[],reason:'暂无可用记录。先在分析台选择一段，保存练习后回到这里。'};
+ const group=recent.filter(z=>z.name===first.name&&z.mode===first.mode&&z.ref===first.ref);
+ const choices=[];
+ function add(kind,label,unit,pick,how,review){
+  const values=group.map(pick).filter(x=>Number.isFinite(x)&&x>=0);
+  const latest=pick(first);
+  if(!Number.isFinite(latest)||latest<0||values.length<2)return;
+  choices.push({kind,title:label,reason:'最近两次可比记录的'+label+'为 '+values[1]+' → '+latest+' '+unit+'。',how,review});
+ }
+ if(Number.isFinite(first.ref)){
+  add('cents','全曲绝对音准偏差中位数','音分',z=>z.stats?.cents,
+   '对照同一份谱听一句。先用单个元音唱到落点，再带回原词。','以相同调和范围重录，对照中心音和全曲音分偏差。');
+  add('ms','全曲绝对起音偏差中位数','ms',z=>z.stats?.ms,
+   '先核对参考谱和录音起点，再打拍念一遍字头，最后带上旋律。','保持同一速度和起点重录，对照字头与全曲起音偏差。');
+ }
+ if(first.mode==='dry'&&Number.isFinite(first.a)&&first.b>first.a){
+  add('range','同音练习的选区音高跨度','音分',z=>z.a===first.a&&z.b===first.b?z.ex?.range:null,
+   '在相同选段保持一个舒适的音，轻声起音后平稳收尾。','用相同选段和元音重录，对比音高跨度，并回听强弱变化。');
+ }
+ // Rotate comparable measurements by local calendar day, without ranking unlike units.
+ const task=choices[Math.floor(Date.UTC(y,m,d)/86400000)%choices.length]||{
+  kind:'baseline',title:'建立可比记录',reason:'最近一次缺少可复验的同类指标，暂不判断变化。',
+  how:'有谱时核对调性与起点。无谱时选一段清唱同音练习，并记下选区。',
+  review:'保持同名、同录音类型、同谱和相同范围，重录后再保存一条练习。'
+ };
+ return {date,kind:task.kind,title:task.title,name:first.name,reason:task.reason,
+  key:JSON.stringify([date,first.name,first.mode,first.ref,first.date,task.kind,task.reason]),
+  steps:['重新打开该练习，回听想改善的一句。历史记录没有保存录音。',task.how,task.review]};
+}
+let practiceChecks={};
+function showDailyPractice(records){
+ const plan=dailyPractice(records),host=$('trends');
+ if(!plan.steps.length){host.innerHTML='<p class="note">'+esc(plan.reason)+'</p>';return}
+ if(practiceChecks.key!==plan.key)practiceChecks={key:plan.key,done:new Set()};
+ host.innerHTML='<section class="boxnote" aria-label="今日练习" style="overflow-wrap:anywhere"><h3>今日练习 · '+esc(plan.date)+'</h3>'+
+  '<b>'+esc(plan.name)+' · '+esc(plan.title)+'</b><p>'+esc(plan.reason)+'</p>'+
+  plan.steps.map((line,i)=>'<p><label><input type="checkbox" data-daily="'+i+'" '+(practiceChecks.done.has(i)?'checked':'')+'> '+
+    ['回听','练习','复验'][i]+' · '+esc(line)+'</label></p>').join('')+
+  '<small>按筛选结果中最新一组的可用指标逐日轮换。勾选只记录当前计划的进度，不代表测量结果。</small></section>'+trend(records);
+ for(const input of host.querySelectorAll('[data-daily]'))input.onchange=()=>{
+  if(dailyPractice(records).key!==plan.key){showDailyPractice(records);return}
+  const i=Number(input.dataset.daily);
+  if(input.checked)practiceChecks.done.add(i);else practiceChecks.done.delete(i);
+ };
+}
 function trend(arr){
  if(!arr.length)return '';
  let first=arr[0],same=arr.filter(z=>z.name===first.name&&z.mode===first.mode&&z.ref===first.ref).slice(0,12).reverse();
@@ -9721,7 +9773,7 @@ function trend(arr){
  return cards?'<div class="boxnote"><b>'+esc(first.name)+'</b>　最近 '+same.length+' 次 · 按时间先后排列，跳过缺失值<div class="wrapflex">'+cards+'</div></div>':'';
 }
 function records(){let list=historyList;$('history').innerHTML='<div class="pagehead"><div><h1>练习记录</h1><p class="muted">保存在当前设备。建议对比同一首歌、同一谱面、同一录音条件。</p></div>'+button('log','导出记录')+'</div><div class="panel padded"><div class="wrapflex"><label>筛选 <input id="hfilter" placeholder="歌名或练习名"></label></div><div id="trends"></div><div id="htable"></div></div>';
-function filter(){let arr=list.filter(z=>z.name.toLowerCase().includes($('hfilter').value.trim().toLowerCase()));$('trends').innerHTML=trend(arr);$('htable').innerHTML=arr.length?'<div class="hscroll"><table class="tbl"><thead><tr><th>练习 / 本地时间</th><th>音域</th><th>偏差中位数</th><th>复听</th><th>同音电平（前 / 中 / 后）</th><th>笔记</th><th></th></tr></thead><tbody>'+arr.map(z=>'<tr><td>'+esc(z.name)+'<br><small>'+new Date(z.date).toLocaleString()+'</small></td><td>'+esc(z.stats.range)+'</td><td>'+(z.stats.cents??'—')+' 音分<br>'+(z.stats.ms??'—')+' ms</td><td>'+z.stats.flags+' 处</td><td>'+(z.ex?[z.ex.low,z.ex.peak,z.ex.tail].join(' / ')+' dBFS':'—')+'</td><td>'+esc(z.notes)+'</td><td><button data-remove="'+list.indexOf(z)+'">删除</button></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">还没有匹配记录。完成分析后点击「保存练习」。</div>';
+function filter(){let arr=list.filter(z=>z.name.toLowerCase().includes($('hfilter').value.trim().toLowerCase()));showDailyPractice(arr);$('htable').innerHTML=arr.length?'<div class="hscroll"><table class="tbl"><thead><tr><th>练习 / 本地时间</th><th>音域</th><th>偏差中位数</th><th>复听</th><th>同音电平（前 / 中 / 后）</th><th>笔记</th><th></th></tr></thead><tbody>'+arr.map(z=>'<tr><td>'+esc(z.name)+'<br><small>'+new Date(z.date).toLocaleString()+'</small></td><td>'+esc(z.stats.range)+'</td><td>'+(z.stats.cents??'—')+' 音分<br>'+(z.stats.ms??'—')+' ms</td><td>'+z.stats.flags+' 处</td><td>'+(z.ex?[z.ex.low,z.ex.peak,z.ex.tail].join(' / ')+' dBFS':'—')+'</td><td>'+esc(z.notes)+'</td><td><button data-remove="'+list.indexOf(z)+'">删除</button></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">还没有匹配记录。完成分析后点击「保存练习」。</div>';
 $$('[data-remove]').forEach(el=>el.onclick=()=>{if(confirm('删除这条本机练习记录？')){list.splice(+el.dataset.remove,1);save('history',list);filter()}})}
 $('hfilter').oninput=filter;filter();on('log',()=>download('声迹_练习记录.json',JSON.stringify(list,null,2)))}
 const papers=[['声质紧张感的声学研究综述','https://doi.org/10.1016/j.jvoice.2025.08.018'],['Dromey 等 · 颤音中的幅度调制','https://pubmed.ncbi.nlm.nih.gov/17658720/'],['Collyer 等 · 歌唱中的呼吸模式','https://pubmed.ncbi.nlm.nih.gov/18506039/'],['YIN · 清唱基频','https://pubmed.ncbi.nlm.nih.gov/12002874/'],['Salamon 与 Gómez · 主旋律提取','https://mtg.upf.edu/node/2436'],['Ellis · 节拍跟踪','https://www.ee.columbia.edu/~dpwe/pubs/Ellis07-beattrack.pdf'],['Nakano 等 · 演唱颤音分析','https://staff.aist.go.jp/m.goto/PAPER/INTERSPEECH2006nakano.pdf'],['FMP · 谐波掩膜分离','https://www.audiolabs-erlangen.de/resources/MIR/FMP/C8/C8S2_MelodyExtractSep.html'],...lex.references.map(z=>[z.title,z.url])];
