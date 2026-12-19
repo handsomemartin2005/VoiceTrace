@@ -4432,7 +4432,207 @@ function estimateBeat(samples,sr=16000){
  if(phaseSec>per/rate-.012)phaseSec=0;
  return {bpm:Math.round(bpm*100)/100,offset:Math.round(phaseSec*1000)/1000,confidence:Math.round(confidence*1000)/1000};
 }
-const api={parseWords,parseScore,parseMidi,compareScore,estimateBeat};
+
+// Opt-in local melody alignment. Original score/recording clocks are immutable.
+// Keep note onsets, not every frame: a 10 minute 100 Hz take needs no 60k² matrix.
+function melodyNotes(frames){
+ if(!Array.isArray(frames)||frames.length<4)return null;
+ const steps=[];
+ let last=-Infinity;
+ for(const v of frames){
+   if(!v||!Number.isFinite(v.t)||v.t<0||v.t<=last)return null;
+   if(steps.length<256&&last>=0)steps.push(v.t-last);
+   last=v.t;
+ }
+ const dt=median(steps),notes=[];
+ if(!(dt>0&&dt<=.200001))return null;
+ let live=null,count=0;
+ function close(){
+   if(live&&live.end-live.t>=.085&&live.n*dt>=(live.end-live.t)*.7)notes.push(live);
+   live=null;
+ }
+ for(const v of frames){
+   if(!voiced(v)||v.valid===false||v.octaveUncertain||!Number.isFinite(v.conf??1)||
+      (v.conf??1)<.53||v.f<50||v.f>1650)continue;
+   const m=asMidi(v.f);count++;
+   if(live&&(v.t-live.end>Math.max(.048,dt*.55)||Math.abs(m-live.m)>.78)){
+     live.end=Math.min(live.end,v.t);close();
+   }
+   if(!live)live={t:v.t,m,n:0};
+   live.m+=(m-live.m)/++live.n;
+   live.end=v.t+dt;
+ }
+ close();
+ if(notes.length<5||count*dt<1.6)return null;
+ return {notes,start:frames[0].t,end:last+dt,count,dt};
+}
+
+// Vote for transposition and an affine clock from short interval patterns.
+// Binning brings near-identical votes together; retain distant chorus repeats.
+function melodySeeds(a,b){
+ const votes=new Map(),stride=Math.max(1,Math.floor((a.length-3)/64));
+ const pivot=(a[0].t+a.at(-1).t)/2;
+ for(const span of [3,5]){
+   for(let i=0;i+span<a.length;i+=stride){
+     const dx=a[i+span].t-a[i].t;
+     if(dx<.45||dx>15)continue;
+     for(let j=0;j+span<b.length;j++){
+       const rate=(b[j+span].t-b[j].t)/dx;
+       if(rate<.65||rate>1.5)continue;
+       const shift=Math.round(a[i].m-b[j].m);
+       if(Math.abs(shift)>12)continue;
+       let matches=0,change=0;
+       for(let k=0;k<=span;k++){
+         const x=a[i+k],y=b[j+k];
+         if(Math.abs(x.m-y.m-shift)>.72||Math.abs(y.t-b[j].t-rate*(x.t-a[i].t))>.30)continue;
+         change=Math.max(change,Math.abs(x.m-a[i].m));matches++;
+       }
+       if(change<1.4||matches<Math.min(span+1,5))continue;
+       const at=b[j].t+rate*(pivot-a[i].t);
+       const key=[shift,Math.round(rate*25),Math.round(at*2)].join('/');
+       let vote=votes.get(key);
+       if(!vote){vote={shift,rates:[],at:[]};votes.set(key,vote)}
+       vote.rates.push(rate);vote.at.push(at);
+     }
+   }
+ }
+ const ranked=[...votes.values()].sort((x,y)=>y.at.length-x.at.length);
+ const seeds=[];
+ for(const vote of ranked){
+   const rate=median(vote.rates),at=median(vote.at);
+   if(seeds.some(s=>s.shift===vote.shift&&Math.abs(s.at-at)<.65&&Math.abs(s.rate-rate)<.055))continue;
+   seeds.push({rate,at,offset:at-rate*pivot,shift:vote.shift||0,votes:vote.at.length});
+   if(seeds.length===12)break;
+ }
+ return seeds;
+}
+
+// Banded subsequence DTW on note onsets. Reference prefix/suffix are free;
+// recording prefixes/suffixes cost one per note. (1,2) and (2,1) do not duplicate
+// a clock point. Larger skips require a new independently supported band.
+function traceMelody(a,b,seed,seeds){
+ const {rate,offset,shift}=seed;
+ const bands=[offset];
+ for(const s of seeds){
+   const distance=s.at-seed.at;
+   if(s.shift!==shift||s.votes<2||Math.abs(s.rate-rate)>.045||Math.abs(distance)>12||
+      bands.some(v=>Math.abs(v-offset-distance)<.7))continue;
+   bands.push(offset+distance);
+   if(bands.length>=4)break;
+ }
+ const width=.38;
+ let prev=[],older=[],best=null,bestCost=a.length;
+ for(let i=0;i<a.length;i++){
+   const x=a[i],row=[];
+   for(const base of bands){
+     const target=base+rate*x.t;
+     for(let j=lower(b,target-width);j<b.length&&b[j].t<=target+width;j++){
+       const y=b[j],pitch=x.m-y.m-shift;
+       if(Math.abs(pitch)>1.15)continue;
+       const duration=Math.abs((x.end-x.t)*rate-(y.end-y.t));
+       if(duration>Math.max(.4,(x.end-x.t)*rate*.55))continue;
+       const cost=.32*Math.abs(pitch)+.45*Math.abs(y.t-target)+.38*duration;
+       const node={i,j,base,cost:i+cost,prev:null,run:1,seeded:base===offset};
+       for(const predecessors of [prev,older])for(const p of predecessors){
+         if(j<=p.j)continue;
+         const di=i-p.i,dj=j-p.j;
+         const dt=x.t-a[p.i].t,dr=y.t-b[p.j].t;
+         const drift=Math.abs(dr-rate*dt);
+         let penalty;
+         if(base===p.base){
+           if(dj>2){
+             // A rest in the take can retain the original tempo across
+             // several unsung notes. Mark the interval as unmatched.
+             if(x.t-a[p.i].end<.45||drift>.26)continue;
+             penalty=.55+(di-1)+drift;
+           }else{
+             if(drift>Math.max(.26,.4*dt*rate))continue;
+             penalty=(di+dj-2)*.5+drift*.55;
+           }
+         }else{
+           if(p.run<3||drift<.7||drift>12||Math.abs(dr-rate*dt-(base-p.base))>.32)continue;
+           penalty=1.5+(di-1)+.04*drift;
+         }
+         const next=p.cost+cost+penalty;
+         if(next<node.cost){
+           node.cost=next;node.prev=p;node.run=base===p.base?p.run+1:1;
+           node.seeded=base===offset||p.seeded;
+         }
+       }
+       row.push(node);
+       const total=node.cost+a.length-i-1;
+       if(node.seeded&&node.run>=3&&total<bestCost){best=node;bestCost=total}
+     }
+   }
+   older=prev;prev=row;
+ }
+ const path=[];
+ for(let p=best;p;p=p.prev)path.push(p);
+ path.reverse();
+ if(path.length<5)return null;
+ return {path,cost:bestCost};
+}
+
+function melodyCandidate(rec,ref,seed,seeds){
+ const a=rec.notes,b=ref.notes,trace=traceMelody(a,b,seed,seeds);
+ if(!trace)return null;
+ const {path:links,cost}=trace;
+ const samples=links.reduce((n,p)=>n+a[p.i].n,0),coverage=samples/rec.count;
+ if(coverage<.55||samples*rec.dt<1.5||new Set(links.map(p=>Math.round(a[p.i].m))).size<3)return null;
+ // Refine a single tempo from distant pairs in uninterrupted runs. The
+ // robust onset intercept deliberately leaves a single late attack intact.
+ const slopes=[];
+ for(let i=0;i<links.length;i++){
+   const p=links[i],q=links[i+Math.min(12,Math.floor(links.length/2))];
+   if(!q||p.base!==q.base||a[q.i].t-a[p.i].t<1.2)continue;
+   slopes.push((b[q.j].t-b[p.j].t)/(a[q.i].t-a[p.i].t));
+ }
+ const rate=slopes.length>=3?clamp(median(slopes),seed.rate-.035,seed.rate+.035):seed.rate;
+ const first=links[0].base;
+ const offset=median(links.filter(p=>p.base===first).map(p=>b[p.j].t-rate*a[p.i].t));
+ const intervals=[],path=[];
+ let prev=null;
+ for(const p of links){
+   const x=a[p.i],y=b[p.j],expected=rate*x.t+offset;
+   path.push({recording:x.t,reference:y.t,expectedReference:rounded(expected),
+     timingMs:Math.round(1000*(expected-y.t)/rate),cents:Math.round(100*(x.m-y.m-seed.shift))});
+   if(!prev||p.base!==prev.base||p.i!==prev.i+1||p.j!==prev.j+1||
+      x.t-a[prev.i].end>.18||y.t-b[prev.j].end>.18){
+     intervals.push({recordingStart:x.t,referenceStart:y.t});
+   }
+   Object.assign(intervals.at(-1),{recordingEnd:rounded(x.end),referenceEnd:rounded(y.end)});
+   prev=p;
+ }
+ function complement(track,key){
+   const gaps=[];let t=track.start;
+   for(const segment of intervals){
+     if(segment[key+'Start']-t>1e-6)gaps.push({start:rounded(t),end:segment[key+'Start']});
+     t=segment[key+'End'];
+   }
+   if(track.end-t>1e-6)gaps.push({start:rounded(t),end:rounded(track.end)});
+   return gaps;
+ }
+ const confidence=coverage*clamp(1-cost/a.length,0,1)*Math.min(1,links.length/8,samples*rec.dt/3);
+ return {transpose:seed.shift,rate:rounded(rate),offset:rounded(offset),coverage:rounded(coverage),
+   confidence:rounded(confidence),ambiguous:false,path,intervals,
+   unmatched:{recording:complement(rec,'recording'),reference:complement(ref,'reference')}};
+}
+function alignMelody(recording,reference){
+ const rec=melodyNotes(recording),ref=melodyNotes(reference);
+ if(!rec||!ref)return [];
+ const seeds=melodySeeds(rec.notes,ref.notes);
+ const matches=seeds.map(s=>melodyCandidate(rec,ref,s,seeds)).filter(m=>m&&m.confidence>=.40)
+   .sort((a,b)=>b.confidence-a.confidence||a.path[0].reference-b.path[0].reference);
+ const out=[];
+ for(const m of matches){
+   if(m.confidence<matches[0].confidence-.085)break;
+   if(out.some(o=>o.transpose===m.transpose&&Math.abs(o.offset-m.offset)<.65))continue;
+   out.push(m);if(out.length===3)break;
+ }
+ if(out.length>1)for(const m of out){m.ambiguous=true;m.confidence=Math.min(m.confidence,.65)}
+ return out;
+}
+const api={parseWords,parseScore,parseMidi,compareScore,estimateBeat,alignMelody};
 Object.assign(root,api);
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
@@ -6926,7 +7126,207 @@ function estimateBeat(samples,sr=16000){
  if(phaseSec>per/rate-.012)phaseSec=0;
  return {bpm:Math.round(bpm*100)/100,offset:Math.round(phaseSec*1000)/1000,confidence:Math.round(confidence*1000)/1000};
 }
-const api={parseWords,parseScore,parseMidi,compareScore,estimateBeat};
+
+// Opt-in local melody alignment. Original score/recording clocks are immutable.
+// Keep note onsets, not every frame: a 10 minute 100 Hz take needs no 60k² matrix.
+function melodyNotes(frames){
+ if(!Array.isArray(frames)||frames.length<4)return null;
+ const steps=[];
+ let last=-Infinity;
+ for(const v of frames){
+   if(!v||!Number.isFinite(v.t)||v.t<0||v.t<=last)return null;
+   if(steps.length<256&&last>=0)steps.push(v.t-last);
+   last=v.t;
+ }
+ const dt=median(steps),notes=[];
+ if(!(dt>0&&dt<=.200001))return null;
+ let live=null,count=0;
+ function close(){
+   if(live&&live.end-live.t>=.085&&live.n*dt>=(live.end-live.t)*.7)notes.push(live);
+   live=null;
+ }
+ for(const v of frames){
+   if(!voiced(v)||v.valid===false||v.octaveUncertain||!Number.isFinite(v.conf??1)||
+      (v.conf??1)<.53||v.f<50||v.f>1650)continue;
+   const m=asMidi(v.f);count++;
+   if(live&&(v.t-live.end>Math.max(.048,dt*.55)||Math.abs(m-live.m)>.78)){
+     live.end=Math.min(live.end,v.t);close();
+   }
+   if(!live)live={t:v.t,m,n:0};
+   live.m+=(m-live.m)/++live.n;
+   live.end=v.t+dt;
+ }
+ close();
+ if(notes.length<5||count*dt<1.6)return null;
+ return {notes,start:frames[0].t,end:last+dt,count,dt};
+}
+
+// Vote for transposition and an affine clock from short interval patterns.
+// Binning brings near-identical votes together; retain distant chorus repeats.
+function melodySeeds(a,b){
+ const votes=new Map(),stride=Math.max(1,Math.floor((a.length-3)/64));
+ const pivot=(a[0].t+a.at(-1).t)/2;
+ for(const span of [3,5]){
+   for(let i=0;i+span<a.length;i+=stride){
+     const dx=a[i+span].t-a[i].t;
+     if(dx<.45||dx>15)continue;
+     for(let j=0;j+span<b.length;j++){
+       const rate=(b[j+span].t-b[j].t)/dx;
+       if(rate<.65||rate>1.5)continue;
+       const shift=Math.round(a[i].m-b[j].m);
+       if(Math.abs(shift)>12)continue;
+       let matches=0,change=0;
+       for(let k=0;k<=span;k++){
+         const x=a[i+k],y=b[j+k];
+         if(Math.abs(x.m-y.m-shift)>.72||Math.abs(y.t-b[j].t-rate*(x.t-a[i].t))>.30)continue;
+         change=Math.max(change,Math.abs(x.m-a[i].m));matches++;
+       }
+       if(change<1.4||matches<Math.min(span+1,5))continue;
+       const at=b[j].t+rate*(pivot-a[i].t);
+       const key=[shift,Math.round(rate*25),Math.round(at*2)].join('/');
+       let vote=votes.get(key);
+       if(!vote){vote={shift,rates:[],at:[]};votes.set(key,vote)}
+       vote.rates.push(rate);vote.at.push(at);
+     }
+   }
+ }
+ const ranked=[...votes.values()].sort((x,y)=>y.at.length-x.at.length);
+ const seeds=[];
+ for(const vote of ranked){
+   const rate=median(vote.rates),at=median(vote.at);
+   if(seeds.some(s=>s.shift===vote.shift&&Math.abs(s.at-at)<.65&&Math.abs(s.rate-rate)<.055))continue;
+   seeds.push({rate,at,offset:at-rate*pivot,shift:vote.shift||0,votes:vote.at.length});
+   if(seeds.length===12)break;
+ }
+ return seeds;
+}
+
+// Banded subsequence DTW on note onsets. Reference prefix/suffix are free;
+// recording prefixes/suffixes cost one per note. (1,2) and (2,1) do not duplicate
+// a clock point. Larger skips require a new independently supported band.
+function traceMelody(a,b,seed,seeds){
+ const {rate,offset,shift}=seed;
+ const bands=[offset];
+ for(const s of seeds){
+   const distance=s.at-seed.at;
+   if(s.shift!==shift||s.votes<2||Math.abs(s.rate-rate)>.045||Math.abs(distance)>12||
+      bands.some(v=>Math.abs(v-offset-distance)<.7))continue;
+   bands.push(offset+distance);
+   if(bands.length>=4)break;
+ }
+ const width=.38;
+ let prev=[],older=[],best=null,bestCost=a.length;
+ for(let i=0;i<a.length;i++){
+   const x=a[i],row=[];
+   for(const base of bands){
+     const target=base+rate*x.t;
+     for(let j=lower(b,target-width);j<b.length&&b[j].t<=target+width;j++){
+       const y=b[j],pitch=x.m-y.m-shift;
+       if(Math.abs(pitch)>1.15)continue;
+       const duration=Math.abs((x.end-x.t)*rate-(y.end-y.t));
+       if(duration>Math.max(.4,(x.end-x.t)*rate*.55))continue;
+       const cost=.32*Math.abs(pitch)+.45*Math.abs(y.t-target)+.38*duration;
+       const node={i,j,base,cost:i+cost,prev:null,run:1,seeded:base===offset};
+       for(const predecessors of [prev,older])for(const p of predecessors){
+         if(j<=p.j)continue;
+         const di=i-p.i,dj=j-p.j;
+         const dt=x.t-a[p.i].t,dr=y.t-b[p.j].t;
+         const drift=Math.abs(dr-rate*dt);
+         let penalty;
+         if(base===p.base){
+           if(dj>2){
+             // A rest in the take can retain the original tempo across
+             // several unsung notes. Mark the interval as unmatched.
+             if(x.t-a[p.i].end<.45||drift>.26)continue;
+             penalty=.55+(di-1)+drift;
+           }else{
+             if(drift>Math.max(.26,.4*dt*rate))continue;
+             penalty=(di+dj-2)*.5+drift*.55;
+           }
+         }else{
+           if(p.run<3||drift<.7||drift>12||Math.abs(dr-rate*dt-(base-p.base))>.32)continue;
+           penalty=1.5+(di-1)+.04*drift;
+         }
+         const next=p.cost+cost+penalty;
+         if(next<node.cost){
+           node.cost=next;node.prev=p;node.run=base===p.base?p.run+1:1;
+           node.seeded=base===offset||p.seeded;
+         }
+       }
+       row.push(node);
+       const total=node.cost+a.length-i-1;
+       if(node.seeded&&node.run>=3&&total<bestCost){best=node;bestCost=total}
+     }
+   }
+   older=prev;prev=row;
+ }
+ const path=[];
+ for(let p=best;p;p=p.prev)path.push(p);
+ path.reverse();
+ if(path.length<5)return null;
+ return {path,cost:bestCost};
+}
+
+function melodyCandidate(rec,ref,seed,seeds){
+ const a=rec.notes,b=ref.notes,trace=traceMelody(a,b,seed,seeds);
+ if(!trace)return null;
+ const {path:links,cost}=trace;
+ const samples=links.reduce((n,p)=>n+a[p.i].n,0),coverage=samples/rec.count;
+ if(coverage<.55||samples*rec.dt<1.5||new Set(links.map(p=>Math.round(a[p.i].m))).size<3)return null;
+ // Refine a single tempo from distant pairs in uninterrupted runs. The
+ // robust onset intercept deliberately leaves a single late attack intact.
+ const slopes=[];
+ for(let i=0;i<links.length;i++){
+   const p=links[i],q=links[i+Math.min(12,Math.floor(links.length/2))];
+   if(!q||p.base!==q.base||a[q.i].t-a[p.i].t<1.2)continue;
+   slopes.push((b[q.j].t-b[p.j].t)/(a[q.i].t-a[p.i].t));
+ }
+ const rate=slopes.length>=3?clamp(median(slopes),seed.rate-.035,seed.rate+.035):seed.rate;
+ const first=links[0].base;
+ const offset=median(links.filter(p=>p.base===first).map(p=>b[p.j].t-rate*a[p.i].t));
+ const intervals=[],path=[];
+ let prev=null;
+ for(const p of links){
+   const x=a[p.i],y=b[p.j],expected=rate*x.t+offset;
+   path.push({recording:x.t,reference:y.t,expectedReference:rounded(expected),
+     timingMs:Math.round(1000*(expected-y.t)/rate),cents:Math.round(100*(x.m-y.m-seed.shift))});
+   if(!prev||p.base!==prev.base||p.i!==prev.i+1||p.j!==prev.j+1||
+      x.t-a[prev.i].end>.18||y.t-b[prev.j].end>.18){
+     intervals.push({recordingStart:x.t,referenceStart:y.t});
+   }
+   Object.assign(intervals.at(-1),{recordingEnd:rounded(x.end),referenceEnd:rounded(y.end)});
+   prev=p;
+ }
+ function complement(track,key){
+   const gaps=[];let t=track.start;
+   for(const segment of intervals){
+     if(segment[key+'Start']-t>1e-6)gaps.push({start:rounded(t),end:segment[key+'Start']});
+     t=segment[key+'End'];
+   }
+   if(track.end-t>1e-6)gaps.push({start:rounded(t),end:rounded(track.end)});
+   return gaps;
+ }
+ const confidence=coverage*clamp(1-cost/a.length,0,1)*Math.min(1,links.length/8,samples*rec.dt/3);
+ return {transpose:seed.shift,rate:rounded(rate),offset:rounded(offset),coverage:rounded(coverage),
+   confidence:rounded(confidence),ambiguous:false,path,intervals,
+   unmatched:{recording:complement(rec,'recording'),reference:complement(ref,'reference')}};
+}
+function alignMelody(recording,reference){
+ const rec=melodyNotes(recording),ref=melodyNotes(reference);
+ if(!rec||!ref)return [];
+ const seeds=melodySeeds(rec.notes,ref.notes);
+ const matches=seeds.map(s=>melodyCandidate(rec,ref,s,seeds)).filter(m=>m&&m.confidence>=.40)
+   .sort((a,b)=>b.confidence-a.confidence||a.path[0].reference-b.path[0].reference);
+ const out=[];
+ for(const m of matches){
+   if(m.confidence<matches[0].confidence-.085)break;
+   if(out.some(o=>o.transpose===m.transpose&&Math.abs(o.offset-m.offset)<.65))continue;
+   out.push(m);if(out.length===3)break;
+ }
+ if(out.length>1)for(const m of out){m.ambiguous=true;m.confidence=Math.min(m.confidence,.65)}
+ return out;
+}
+const api={parseWords,parseScore,parseMidi,compareScore,estimateBeat,alignMelody};
 Object.assign(root,api);
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
