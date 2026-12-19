@@ -4,11 +4,14 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const crypto=require('node:crypto'),{identifyMelody,alignMelody}=require('./align');
 const app=fs.readFileSync(__dirname+'/app.js','utf8');
-const ui={},players=[],opened=[];
+const ui={},players=[],opened=[],listeners={};
+const dispatch=(type,target)=>{for(const fn of listeners[type]||[])fn({target})};
+let watcher;
 function node(){
- return {value:'',isConnected:true,append(){},focus(){this.focused=true},scrollIntoView(){},
+ return {value:'',isConnected:true,append(child){child.parent=this},focus(){this.focused=true},scrollIntoView(){},
+   contains(el){return el===this||!!el?.parent&&this.contains(el.parent)},
    click(){if(!this.disabled)return this.onclick?.()},
-   set innerHTML(html){this.html=html;for(const m of html.matchAll(/\bid="([^"]+)"/g))ui[m[1]]=node()},
+   set innerHTML(html){this.html=html;for(const m of html.matchAll(/\bid="([^"]+)"/g))this.append(ui[m[1]]=node())},
    get innerHTML(){return this.html||''}};
 }
 ui.duetBox=node();ui.lab=node();
@@ -20,7 +23,9 @@ const audio={resume:async()=>{},createBuffer:()=>({copyToChannel(x){this.samples
  createBufferSource(){return {connect(){},start(){players.push(this)},stop(){this.stopped=true}}}};
 const api={frames:async()=>frames,clear(){this.confirmed=null},
  async open(index){this.confirmed=[duet.snapshot().reference.recordingId,index];opened.push(this.confirmed)}};
-const box={window:{VoiceAlignment:api},document:{createElement:node},crypto:crypto.webcrypto,
+const box={window:{VoiceAlignment:api},document:{createElement:node,
+   addEventListener(type,fn){(listeners[type]??=[]).push(fn)}},
+ MutationObserver:class{constructor(fn){watcher=fn}observe(){}takeRecords(){}},crypto:crypto.webcrypto,
  Uint8Array,Float32Array,Blob,context:()=>audio,audio:{pause(){}},recording:false,pendingRec:false,
  decode:async bytes=>Float32Array.from(new Int16Array(bytes,44),v=>v/32768),
  $:id=>ui[id],on:(id,fn)=>ui[id].onclick=fn,put:(id,t)=>ui[id].textContent=t,
@@ -68,6 +73,71 @@ const choose=async(id,file)=>{
  await click('songConfirm3');assert.deepEqual(api.confirmed,[2,1]);assert(duet.snapshot().attached);
  click('songReject');assert.equal(api.confirmed,null);assert(!duet.snapshot().reference);
  assert(duet.snapshot().take);
+ // A click, a tab change or a new preview can precede source creation.
+ // Keep the browser waits explicit and resolve old jobs after the new one.
+ {
+   function deferred(){
+     let resolve,reject;
+     const wait=new Promise((yes,no)=>{resolve=yes;reject=no});
+     return {wait,resolve,reject};
+   }
+   await click('songFind');
+   const outside=node(),initial=players.length,originalDecode=box.decode,originalResume=audio.resume;
+   ui.songPermit.checked=true;
+   click('songListen0');
+   ui.songWav.oncancel();assert.match(ui.songStatus.textContent,/停止/);
+   click('songListen0');
+   dispatch('click',outside);
+   ui.songWav.files=[file];await ui.songWav.onchange();
+   assert.equal(players.length,initial,'late file selection');
+   const decoding=deferred(),started=deferred();
+   box.decode=()=>{started.resolve();return decoding.wait};
+   const stale=choose(0,file);await started.wait;
+   dispatch('focusin',outside);dispatch('focusin',ui.songListen0);
+   assert.match(ui.songStatus.textContent,/停止/);
+   box.decode=originalDecode;
+   await choose(1,file);
+   const active=players.at(-1),message=ui.songStatus.textContent;
+   decoding.reject(Error('private-error'));await stale;
+   assert.equal(players.length,initial+1);assert(!active.stopped);
+   assert.equal(ui.songStatus.textContent,message);
+   const lateEnd=active.onended;
+   dispatch('click',ui.songListen1);assert(!active.stopped);
+   dispatch('click',outside);assert(active.stopped);
+   lateEnd();assert(ui.songConfirm1.disabled);
+
+   const previous=deferred(),latest=deferred();
+   audio.resume=()=>previous.wait;
+   const pending=click('songListen0');
+   audio.resume=()=>latest.wait;
+   const next=click('songListen1');
+   previous.resolve();await pending;
+   // A late finally block must not retire the newer cancellation guard.
+   dispatch('click',outside);dispatch('click',ui.songListen0);
+   latest.resolve();await next;
+   assert.equal(players.length,initial+1,'reactivated after leaving during resume');
+   assert.match(ui.songStatus.textContent,/停止/);
+   assert(ui.songConfirm0.disabled&&ui.songConfirm1.disabled);
+
+   // Both changes can be delivered after a quick hide-and-show.
+   const hidden=deferred();
+   audio.resume=()=>hidden.wait;
+   const folded=click('songListen0');
+   watcher([null,''].map(oldValue=>({target:ui.duetBox,type:'attributes',attributeName:'hidden',oldValue})));
+   hidden.resolve();await folded;
+   assert.equal(players.length,initial+1);
+
+   const released=deferred();
+   audio.resume=()=>released.wait;
+   const obsolete=click('songListen0');
+   audio.resume=originalResume;
+   await click('songListen1');const current=players.at(-1);
+   released.resolve();await obsolete;
+   assert.equal(players.length,initial+2);assert(!current.stopped);
+   current.onended();assert(!ui.songConfirm1.disabled&&ui.songConfirm0.disabled);
+   assert.equal(opened.length,1);assert(!duet.snapshot().reference);
+   click('songReject');
+ }
  // Simulate a filtered-out first position. The single displayed position
  // must still open the second match in the unfiltered alignment.
  box.identifyMelody=(query,rows)=>{

@@ -11729,12 +11729,20 @@ function openPractice(s,recordAgain){
 (function registerSongChoices(duet){
  let panel,revision,serial=0,player=null,linked=null,heard=null,query=null;
  const live=id=>id===serial&&panel?.isConnected&&!$('lab').hidden&&duet.snapshot().revision===revision;
+ // A preview owns its chooser and all browser waits, before a player exists.
+ let observer,awaitingPreview=false;
+ const currentPreview=id=>live(id)&&!panel.closest?.('[hidden],details:not([open])');
  const permitted=r=>['self_recorded','authorized'].includes(r.permission)&&['dry','mix','separated','manual'].includes(r.source);
  const name=s=>esc(songLabel(s));
  const status=t=>put('songStatus',t);
  function stop(){
-   serial++;
+   serial++;awaitingPreview=false;
    if(player){player.onended=null;player.stop();player=null}
+ }
+ function interrupt(){
+   if(!awaitingPreview&&!player)return;
+   stop();
+   if(panel?.isConnected)status('试听已停止。');
  }
  function release(){
    stop();linked=null;heard=null;query=null;
@@ -11743,6 +11751,8 @@ function openPractice(s,recordAgain){
    release();window.VoiceAlignment?.clear?.();duet.cancel();
  }
  function resetChoice(){
+   // Discard visibility changes queued for a previous audition.
+   observer?.takeRecords();
    if(heard)$(heard.confirm).disabled=true;
    heard=null;
    stop();duet.stop();
@@ -11783,38 +11793,41 @@ function openPractice(s,recordAgain){
    resetChoice();
    const id=serial,{row,start,end}=choice;
    if(!permitted(row)||!$('songPermit').checked)return status('未确认授权，无法回放。');
+   awaitingPreview=true;
    status('正在本机核对 WAV…');
    try{
      if(linked?.row!==row||linked.file!==file){
        linked=null;
        if(!globalThis.crypto?.subtle||file.size>240*1024*1024)throw Error();
        const bytes=await file.arrayBuffer();
-       if(!live(id))return;
+       if(!currentPreview(id))return;
        const header=String.fromCharCode(...new Uint8Array(bytes,0,12));
        if(!header.startsWith('RIFF')||header.slice(8)!=='WAVE')throw Error();
        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-       if(!live(id))return;
+       if(!currentPreview(id))return;
        if(Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('')!==row.sha256)throw Error();
        const pcm=await decode(bytes);
-       if(!live(id))return;
+       if(!currentPreview(id))return;
        if(Math.abs(pcm.length/16000-row.duration)>.001)throw Error();
        linked={row,file,pcm};
      }
      audio.pause();if(abPlayer)abPlayer.stop();
      const ac=context();await ac.resume();
-     if(!live(id)||!permitted(row)||!$('songPermit').checked)return;
+     if(!currentPreview(id)||!permitted(row)||!$('songPermit').checked)return;
      const chunk=linked.pcm.subarray(Math.round(start*16000),Math.round(end*16000));
      const buffer=ac.createBuffer(1,chunk.length,16000);buffer.copyToChannel(chunk,0);
      const node=player=ac.createBufferSource();node.buffer=buffer;node.connect(ac.destination);
      node.onended=()=>{
-       if(!live(id)||player!==node||!$('songPermit').checked||!permitted(row))return;
+       if(!currentPreview(id)||player!==node||!$('songPermit').checked||!permitted(row))return;
        player=null;heard=choice;$(choice.confirm).disabled=false;
        status('试听完毕。请核对作品、版本及位置，确认后再对齐。');
      };
      node.start();status('正在试听原轨 · '+time(start,2)+' – '+time(end,2)+'　尚未确认。');
    }catch{
-     if(!live(id))return;
+     if(!currentPreview(id))return;
      linked=null;stop();status('无法播放。请找回获准的同一版 WAV 并重试，确认文件完整、版本相符。');
+   }finally{
+     if(id===serial)awaitingPreview=false;
    }
  }
  function request(choice){
@@ -11822,10 +11835,13 @@ function openPractice(s,recordAgain){
    if(!permitted(choice.row)||!$('songPermit').checked)return status('未确认授权，无法回放。请先核对使用许可。');
    if(linked?.row===choice.row)return listen(choice,linked.file);
    const input=$('songWav'),id=serial;
-   input.value='';
+   awaitingPreview=true;input.value='';
+   input.oncancel=()=>{if(id===serial)interrupt()};
    input.onchange=()=>{
+     if(!currentPreview(id))return;
      const file=input.files[0];input.value='';
-     if(live(id)&&file)return listen(choice,file);
+     if(file)return listen(choice,file);
+     interrupt();
    };
    status('请选择此版本获准的原轨 WAV。没有原文件时可重唱或手选。');
    input.click();
@@ -11887,10 +11903,17 @@ function openPractice(s,recordAgain){
    on('songStop',()=>{resetChoice();status('试听已停止。')});
    $('songPermit').onchange=()=>{if(!$('songPermit').checked){resetChoice();linked=null;status('未确认授权，无法回放。')}};
  });
- document.addEventListener?.('click',e=>{if(player&&!panel.contains(e.target)){stop();status('试听已停止。')}},true);
+ const outside=e=>{if((awaitingPreview||player)&&!panel.contains(e.target))interrupt()};
+ for(const type of ['pointerdown','focusin','click'])document.addEventListener?.(type,outside,true);
  if(typeof MutationObserver!=='undefined'){
-   new MutationObserver(()=>{if($('lab').hidden||!panel?.isConnected)release()})
-     .observe($('lab'),{attributes:true,attributeFilter:['hidden'],childList:true});
+   observer=new MutationObserver(changes=>{
+     if($('lab').hidden||!panel?.isConnected)return release();
+     // Hiding and reopening an ancestor in the same turn also ends a preview.
+     if((awaitingPreview||player)&&changes.some(c=>c.type==='attributes'&&c.target.contains(panel)&&
+       (c.attributeName==='hidden'?c.oldValue===null:c.oldValue!==null)))interrupt();
+   });
+   observer.observe($('lab'),{attributes:true,attributeFilter:['hidden','open'],attributeOldValue:true,
+     childList:true,subtree:true});
  }
 })(window.VoiceDuet);
 
