@@ -1368,9 +1368,15 @@ function act(key) {
     case "only":
       start(a, b, "range", a);
       break;
-    case "loop":
+    case "loop": {
       loop = !loop;
-      if (loop && (pos < a || pos >= b || action === "all")) {
+      const preview = action === "context" || action === "spot";
+      if (loop && paused && preview) {
+        // Keep paused, but discard both boundaries of the one-off audition.
+        action = "range";
+        pos = listenFrom = a;
+        until = b;
+      } else if (loop && (pos < a || pos >= b || action === "all" || (playing && preview))) {
         if (playing) start(a, b);
         else {
           paused = false;
@@ -1380,6 +1386,7 @@ function act(key) {
       sync();
       say(loop ? "选区循环已开启" : "选区循环已关闭");
       break;
+    }
     case "play":
       play();
       break;
