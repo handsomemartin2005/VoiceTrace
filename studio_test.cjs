@@ -20,7 +20,7 @@ for(let m of html.slice(0,html.indexOf('<script')).matchAll(/\bid="([a-zA-Z0-9_-
 registry.worker=make('worker');registry.worker.textContent=workerScript;
 const document={getElementById:id=>registry[id]||null,querySelectorAll:()=>[],querySelector:()=>make('progress'),createElement:make};
 const workerFunction=vm.runInThisContext('(function(self,postMessage){'+workerScript+'\n})');
-const sandbox={console,TextEncoder,TextDecoder,Blob,Uint8Array,Uint8ClampedArray,Float32Array,atob,document,window:{},location:{protocol:'file:',hostname:''},devicePixelRatio:1,clearTimeout,
+const sandbox={console,crypto:require("node:crypto").webcrypto,TextEncoder,TextDecoder,Blob,Uint8Array,Uint8ClampedArray,Float32Array,atob,document,window:{},location:{protocol:'file:',hostname:''},devicePixelRatio:1,clearTimeout,
  setTimeout:(fn,n)=>n<50?setTimeout(fn,n):0,localStorage:{getItem:()=>null,setItem(){}},URL:{createObjectURL(blob){let id=++sequence;blobs.set(id,blob);return id},revokeObjectURL(){}},
  Worker:class{terminate(){} postMessage(data){if(data.recheck)requests.push([data.first,data.x.length]);let self={};workerFunction(self,data=>this.onmessage({data:structuredClone(data)}));self.onmessage({data:structuredClone(data)})}}};
 const run=s=>vm.runInContext(s,ctx);
@@ -256,6 +256,78 @@ const ctx=vm.createContext(sandbox);
  assert.equal(quiet.selectionAnalysis.review.status,'证据不足');assert.equal(quiet.selectionAnalysis.review.issueCount,0);
  run('close()');
  input(.1,.3);shortAt(.1,.3,silence+1);assert.doesNotMatch(registry.details.innerHTML,/id="expandPhrase"/);
+ // Two independent listeners on one device. Never use real file names or audio.
+ {
+   const before=run('JSON.stringify([marks,historyList,model])'),click=id=>registry[id].click();
+   const page=()=>registry.mbody.innerHTML;
+   const setup=(split='dev',start=.2,end=1.65)=>{
+     run('records()');click('blind');
+     registry.blindSplit.value=split;
+     registry.blindstart.value=start;registry.blindend.value=end;
+     click('blindStart');
+   };
+   const finish=()=>{click('blindExit');assert(registry.dialog.open);click('blindExit');assert(!registry.dialog.open)};
+   const readVote=async()=>{
+     click('blindExport');
+     const [filename,blob]=downloads.pop(),txt=await blob.text();
+     assert.match(filename,/^blind-[a-f0-9]{12}-(dev|holdout)\.json$/);
+     assert.doesNotMatch(txt,/private-test|unused lyric|file|source|samples|frames|pcm|audio|words|model|path|wav/i);
+     return JSON.parse(txt);
+   };
+   const lock=(mix,strength='',color='')=>{
+     // The in-memory controls do not parse initial input values as a browser does.
+     for(const [,id,v] of page().matchAll(/id="(blindstart|blindend)" value="([^"]+)"/g)){
+       if(registry[id].value==='')registry[id].value=v;
+     }
+     registry.blindMix.value=mix;registry.blindMix.onchange();
+     registry.blindStrength.value=strength;registry.blindColor.value=color;click('blindLock');
+   };
+   const hidden=()=>assert.doesNotMatch(page(),/机器候选|blindExport|private-test|unused lyric|强混倾向|弱混倾向|偏头色彩|明确分歧/);
+   run('file="private-test.wav";words=[{text:"unused lyric",start:.2,end:1.65}];processTake();render()');
+   setup('holdout',1,0);assert.match(registry.blindError.textContent,/起止时间/);
+   registry.blindstart.value=.2;registry.blindend.value=1.65;click('blindStart');hidden();
+   let blocked=false;registry.dialog.oncancel({preventDefault(){blocked=true}});assert(blocked);
+   registry.blindstart.value=0;registry.blindend.value=1.5;lock('yes','strong','head');
+   assert.match(registry.blindError.textContent,/起止时间/);
+   registry.blindstart.value=.25;lock('yes');
+   assert.match(registry.blindError.textContent,/分别选择/);
+   registry.blindDispute.checked=true;lock('yes','strong','head');
+   hidden();assert.doesNotMatch(page(),/strong|head"|blindMix|blindLock/);
+   const oldLock=registry.blindLock;click('blindNext');hidden();oldLock.click();hidden();
+   assert.equal(registry.blindMix.value,'');assert(!registry.blindDispute.checked);
+   registry.blindstart.value=.3;registry.blindend.value=1.6;
+   lock('yes','light','chest');
+   assert.match(page(),/明确分歧　力度、色彩/);assert.match(page(),/机器候选/);
+   const saved=await readVote(),[first,second]=saved.reviews;
+   assert.equal(saved.split,'holdout');assert.equal(saved.start,3200);assert.equal(saved.end,26400);
+   assert.equal(saved.sampleRate,16000);assert(saved.valid);
+   assert.deepEqual(saved.differences,['strength','color']);assert.notEqual(first.reviewer,second.reviewer);
+   assert.equal(first.start,4000);assert.equal(first.end,24000);assert(first.disputed);
+   assert.equal(second.start,4800);assert.equal(second.end,25600);
+   assert.deepEqual(first.ratings,[{clip:saved.clip,mix:'yes',strength:'strong',color:'head'}]);
+   assert.deepEqual(second.ratings,[{clip:saved.clip,mix:'yes',strength:'light',color:'chest'}]);
+   click('blindUndo0');click('blindKeep');assert.deepEqual(await readVote(),saved);
+   const oldExport=registry.blindExport;click('blindUndo0');click('blindWithdraw');assert.doesNotMatch(page(),/机器候选|听甲的范围|有争议/);
+   const removed=await readVote();assert(!removed.valid);assert.deepEqual(removed.reviews[1],second);
+   assert.deepEqual(removed.reviews[0],{reviewer:first.reviewer,status:'withdrawn',ratings:[]});
+   finish();
+   setup();hidden();registry.blindPoor.checked=true;registry.blindPoor.onchange();
+   assert(registry.blindMix.disabled&&registry.blindStrength.disabled);lock('yes','light','head');
+   click('blindNext');hidden();lock('missing');
+   const empty=await readVote();assert.equal(empty.split,'dev');assert.notEqual(empty.clip,saved.clip);
+   assert.equal(empty.reviews[0].quality,'low');assert.equal(empty.reviews[1].status,'missing');
+   assert.deepEqual(empty.reviews[0].ratings,[{clip:empty.clip,mix:'unknown',strength:'unknown',color:'unknown'}]);
+   assert.deepEqual(empty.reviews[1].ratings,[]);assert.deepEqual(empty.differences,[]);
+   finish();setup();lock('no');click('blindUndoA');click('blindWithdraw');hidden();finish();
+   assert.equal(run('JSON.stringify([marks,historyList,model])'),before);
+   setup();lock('no');click('blindNext');lock('yes','unknown','balanced');
+   assert.match(page(),/明确分歧　混声/);
+   const staleExport=registry.blindExport,prior=downloads.length;
+   await run('loadTake(new Float32Array(32000),"private-test.wav","dry",{demo:true})');check();
+   hidden();assert.match(page(),/本轮判断/);oldExport.click();staleExport.click();assert.equal(downloads.length,prior);
+   finish();
+   console.log('PASS two listener blind review, masking, disagreement, quality, missing votes, withdrawal and anonymous export.');
+ }
  console.log('PASS controls, new PCM for each selection, competing workers, absolute seconds, vocal prompts, selected HTML/JSON/CSV, full/selection review and tiny ranges.');
 
  }
