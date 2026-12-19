@@ -1,0 +1,11 @@
+const {highNotes}=require('./high.js'), assert=require('node:assert/strict');
+const fr=Array.from({length:300},(_,i)=>({f:i>=190&&i<260?360:200,db:i>=190&&i<260?-15:-20,conf:.94,t:i/100}));
+const w=[{text:'低',start:0,end:1.8},{text:'高',start:1.9,end:2.6}];
+const ev=['reg.chest_mix','style.belt','review.shout_like'].map(id=>({id,start:1.91,end:2.56}));
+const a=highNotes(fr,ev,w,'mix');
+assert.equal(a.length,1);assert.equal(a[0].hz,360);assert.equal(a[0].delta,5);
+assert.equal(a[0].text,'高');assert.equal(a[0].flag,ev[2].id);assert.deepEqual(a[0].tagIds,ev.map(z=>z.id));
+assert.equal(highNotes(fr,ev).length,1);assert.equal(highNotes(fr,ev,[w[0]]).length,1,'Unlabelled high notes are still analysed');
+assert.deepEqual(highNotes([],[]),[]);assert.deepEqual(highNotes(fr.map(z=>({...z,conf:.3})),ev),[]);
+assert.deepEqual(highNotes(fr.map(z=>({...z,f:200})),[]),[]);
+console.log('PASS high notes: relative pitch, lyrics, co-occurring cues, abstention, missing pitch.');

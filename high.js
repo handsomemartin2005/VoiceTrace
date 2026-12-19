@@ -1,0 +1,221 @@
+/* 100 Hz. Pitch opens a comparison, never a register verdict. */
+const VoiceHigh=(()=>{
+ const round=(x,n=2)=>Number(x.toFixed(n))+0;
+ const med=(a,k,p=.5)=>{
+   const b=a.map(v=>v[k]).filter(Number.isFinite).sort((x,y)=>x-y);
+   return b.length?b[Math.floor((b.length-1)*p)]:null;
+ };
+ const dist=(f,g)=>12*Math.log2(f/g);
+ const overlap=(x,y)=>Math.max(0,Math.min(x.end,y.end)-Math.max(x.start,y.start));
+ const steady=/^reg\.(chest|head|falsetto|reinforced_falsetto|mix|chest_mix|head_mix|whistle)$/;
+ const kind=/^dynamics\.(strong|light)_mix$/;
+ const scoped=/^(reg\.|style\.|tone\.|review\.|dynamics\.(light|strong)_mix)/;
+ const names={'reg.chest':'胸声感','reg.head':'头声感','reg.falsetto':'假声感','reg.reinforced_falsetto':'强化假声感','reg.whistle':'哨音感','reg.mix':'混声','reg.chest_mix':'偏胸混声','reg.head_mix':'偏头混声'};
+ function threshold(valid,entry){
+   const low=med(valid,'f',.25),upper=med(valid,'f',.85),mid=med(valid,'f');
+   const abs=440*2**((entry-69-.5)/12);
+   const rel=valid.length>=50&&dist(upper,low)>=3.6
+      ?Math.max(upper*2**(-1.8/12),mid*2**(1.4/12),low*2**(2.5/12)):Infinity;
+   return {hz:Math.min(abs,rel),abs,rel};
+ }
+ // Pitch first. Word boundaries can split a run but may not hide a note.
+ function runs(valid,limit,words){
+   const output=[];let run=[],i=0;
+   const flush=()=>{if(run.length>=10)output.push(run);run=[]};
+   const cuts=words.filter(w=>w.end-w.start>=.16).map(w=>w.start).sort((x,y)=>x-y);
+   for(let k=0;k<valid.length;k++){
+     const z=valid[k];
+     if(z.f<limit.hz*(run.length?.98:1))continue;
+     const last=run.at(-1);
+     if(last&&z.t-last.t>.095)flush();
+     while(i<cuts.length&&cuts[i]<=z.t+.0001){
+       if(run.length>=14&&last&&last.t<cuts[i]&&valid[k+10]?.t-z.t<=.15&&valid[k+10].f>=limit.hz)flush();
+       i++;
+     }
+     if(run.length>=14&&Math.abs(dist(z.f,run[Math.max(0,run.length-10)].f))>1.15){
+       const before=med(run.slice(-15),'f'),next=valid.slice(k,k+12).filter(x=>x.t-z.t<.16&&x.f>=limit.hz*.98);
+       if(next.length>=10&&Math.abs(dist(med(next,'f'),before))>=1.4&&Math.abs(dist(z.f,before))>.93)flush();
+     }
+     run.push(z);
+   }
+   flush();
+   return output;
+ }
+ function assess(group,base,limit,mode,near){
+   const mix=mode==='mix',start=group[0].t,end=round(group.at(-1).t+.01,3),span=end-start;
+   const center=med(group,'f'),hz=Math.round(center);
+   const trim=Math.min(.11,span*.10);
+   let core=group.filter(v=>v.t>=start+trim&&v.t<end-trim&&Math.abs(dist(v.f,center))<=1.15);
+   if(core.length<8)core=group;
+   const delta=round(med(core,'db')-base,1);
+   const valid=core.filter(r=>[r.h12,r.hnr,r.centroid,r.upperDb,r.upperCount].every(Number.isFinite));
+   const h=med(valid,'h12'),n=med(valid,'hnr'),power=med(valid,'upperDb'),peaks=med(valid,'upperCount'),confidence=med(core,'conf');
+   const width=100*dist(med(core,'f',.85),med(core,'f',.15));
+   const ratio=group.length/(100*span),data=valid.length>=core.length*.75;
+   // The 2.2 register windows are auxiliary. They must never veto a high
+   // note comparison, and their H1-H2 is not a second independent vote.
+   const enough=span>=.2199&&core.length>=16&&ratio>=.68&&core.length>=.55*group.length&&width<=155;
+   const clear=data&&confidence>=(mix?.72:.66)&&n>=(mix?4.8:5.6)&&delta>=(mix?-8:-13)&&center<980;
+   const tonal=data&&h>=21&&power< -24&&peaks<1;
+   const flat=data&&width<2&&(n>=40||med(core,'db',.85)-med(core,'db',.15)<.16);
+   const frac=fn=>valid.filter(fn).length/Math.max(1,valid.length);
+   const uncertainty=frac(v=>v.octaveUncertain===true);
+   const tags=[...new Set(near.map(v=>v.id))];
+   const supported=near.filter(e=>overlap(e,{start,end})>=.48*span).sort((a,b)=>overlap(b,{start,end})-overlap(a,{start,end})||b.score-a.score);
+   const own=e=>['trained','template'].includes(e.source);
+   const prior=supported.find(e=>steady.test(e.id)&&own(e));
+   const personal=supported.find(e=>kind.test(e.id)&&own(e));
+   const existing=supported.find(e=>steady.test(e.id));
+   const previous=supported.find(e=>kind.test(e.id));
+   // Compare three timbre patterns. Strong upper partials with a less
+   // prominent H2 need corroborating high-band energy and periodicity.
+   const h3=med(valid,'h3Peak'),cluster=med(valid,'clusterDb');
+   const full=v=>v.h12<=1&&v.h12>=-32&&v.upperDb>=-15&&v.upperCount>=2&&v.hnr>=3.8;
+   const second=v=>v.h12<=-8&&v.h12>=-39&&v.h3Peak>=-26&&v.upperDb>=-19&&v.upperCount>=3&&v.hnr>=4;
+   const rich=v=>v.upperCount>=3&&v.upperDb>=-8&&v.h3Peak>=-12&&v.clusterDb>=-18&&v.hnr>=7;
+   const recurrent=frac(v=>full(v)||second(v)||rich(v));
+   const lightShare=frac(v=>v.h12>1.5&&v.upperDb< -9&&v.upperCount>=1&&v.upperCount<4&&v.hnr>5);
+   const articulation=h<=-1.5&&h>=-30&&power>=-12&&peaks>=2;
+   const anchored=h<=-9&&h>=-36&&power>=-17&&peaks>=3&&h3!==null&&h3>=-24;
+   const ring=power>=-6&&peaks>=3&&cluster!==null&&cluster>=-16&&h3!==null&&h3>=-10&&n>=8;
+   const strong=(articulation||anchored||ring)&&recurrent>=(mix?.61:.54)&&delta>=-4.5;
+   const light=!strong&&lightShare>=.58&&h>=2&&power< -9&&power>=-21&&peaks>=1&&peaks<=3&&delta<=-2.5;
+   const headPaint=h>=4&&h<13&&power>=-18&&peaks>=1&&frac(v=>v.h12>=3)>=.65;
+   const chestPaint=h<=-4&&power>=-10&&peaks>=2&&frac(v=>v.h12< -2)>=.65;
+   let reg=null,dyn=null,result='证据不足',why='',tip='',color='暂不细分',strength='强弱待定',method='insufficient';
+   if(!enough){
+     why=span<.22?'持续时间不足 0.22 秒，无法比较混声强弱。':'段内有间断或滑动，稳定的元音帧不足。';
+   }else if(!data){
+     if(existing){reg=existing.id;dyn=previous?.id||null}
+     why='缺少按阶次测量的谐波。可用原音频重新分析。';
+   }else if(uncertainty>=.20){
+     why='一部分帧可能把第二谐波跟成了基频，暂不据此判断头混或强弱。';
+   }else if(tonal||flat){
+     why='信号接近单音或机械恒定音，不能可靠判断演唱声区。';
+   }else if(!clear){
+     why=center>=980?'频率极高，先排除倍频或哨音。':'跟踪质量、相对电平或周期性不足。先核对主唱是否被伴奏遮盖。';
+   }else if(strong){
+     reg=chestPaint?'reg.chest_mix':headPaint?'reg.head_mix':'reg.mix';
+     dyn='dynamics.strong_mix';
+     method=ring&&!articulation&&!anchored?'upper':anchored?'dominantH2':'full';
+     why=method==='upper'?'高阶谐波与 2.5–3.5 kHz 能量持续突出，周期清晰，电平保持。基频较突出也可以有强声听感。':
+         '第二谐波突出，较高阶谐波持续可见，周期清晰，电平保持。支持强混听感，也可能带有 Belting 色彩。';
+     tip='固定麦距，按同一个音高、同一个元音再唱一遍稍轻的版本。比较进入、保持和收尾，听音高有没有随音量掉下去。';
+   }else if(h>=9&&power< -13||peaks<1&&power< -20){
+     if(h>=9)reg=delta<=-3?'reg.falsetto':'reg.head';
+     method='sparse';
+     why='高阶谐波稀少。先对听元音、头声和假声，无法用高音或单一谐波认定弱混。';
+   }else if(light){
+     reg=headPaint?'reg.head_mix':'reg.mix';dyn='dynamics.light_mix';method='light';
+     why='相对电平较低，高阶谐波偏弱但仍可见，元音保持周期性。弱混线索来自这几项的组合。';
+   }else if(power>=-18&&peaks>=2&&n>=6){
+     reg=headPaint?'reg.head_mix':chestPaint?'reg.chest_mix':'reg.mix';method='mixed';
+     why='持续音有周期性和多阶谐波。强弱线索不足或不一致，保留混声候选。';
+   }else{
+     why='音高已达到筛查范围，但缺少能区分声区和强弱的持续证据。';
+   }
+   // A personal tag affects only the dimension that was annotated. An
+   // explicit non-mix example is not automatically relabelled as mix.
+   if(prior){
+     reg=prior.id;
+     if(!reg.includes('mix')){dyn=null;why='个人声区范例与混声分析不一致，请优先对听范例。'}
+     else why+='音色参考个人标注或模型。';
+   }
+   if(personal){
+     dyn=personal.id;
+     if(reg&&!reg.includes('mix')){dyn=null;why='个人声区与强弱标签相互冲突，需核对范例。'}
+     else{reg=reg||'reg.mix';why='强弱采用个人范例或训练模型候选。音色另行评估。'}
+   }
+   const isMix=!!reg?.includes('mix');
+   if(reg==='reg.head_mix')color='偏头色彩';
+   else if(reg==='reg.chest_mix')color='偏胸色彩';
+   else if(reg&&!isMix)color=names[reg]+'候选';
+   else if(method==='sparse')color='高阶谐波偏少';
+   if(dyn)strength=result=dyn==='dynamics.strong_mix'?'强混倾向':'弱混倾向';
+   else if(isMix)result='混声倾向 · 强弱待定';
+   else if(reg)result='混声依据不足 · '+names[reg]+'候选';
+   if(!dyn)strength=isMix?'强弱待定':'证据不足';
+   const flag=tags.find(k=>k==='review.shout_like')||tags.find(k=>k.startsWith('review.'))||null;
+   const caution=(mix?'伴奏和和声可能影响谐波。':'')+(flag==='review.shout_like'?'另有喊感线索，需单独复听。':'')+(dyn==='dynamics.strong_mix'?'录音无法确认是否硬喊。':'');
+   if(!tip)tip=prior?.advice||'对听同一元音的轻声和原速版本，尽量保持麦距、音高和录音增益一致。';
+   const snap=x=>x==null?null:round(x,1);
+   const metrics={h12:snap(h),upperDb:snap(power),upperCount:peaks,h3Peak:snap(h3),clusterDb:snap(cluster),hnr:snap(n),spreadCents:Math.round(width),supportedPct:data?Math.round(100*recurrent):null,lightPct:data?Math.round(100*lightShare):null,coreSeconds:round(core.length*.01),coveragePct:Math.min(100,Math.round(ratio*100)),pitchRepairs:group.filter(z=>z.correctedFrom).length,octaveDown:group.filter(z=>z.pitchCorrection?.startsWith('dominant_H2')).length,octaveUncertainPct:Math.round(100*uncertainty)};
+   const evidence='高音中心 '+hz+' Hz，取样 '+metrics.coreSeconds+' 秒，电平较录音中位数 '+(delta>0?'+':'')+delta+' dB。'+
+     (data?'原始 H1−H2 为 '+metrics.h12+' dB，H3–8 / H1–2 为 '+metrics.upperDb+' dB，估计 HNR '+metrics.hnr+' dB。':'')+
+     (data&&!personal?'强声线索覆盖 '+metrics.supportedPct+'% 的取样帧，偏轻线索覆盖 '+metrics.lightPct+'%。两者可同时缺失。':'');
+   return {start:round(start,3),end,hz,delta,tagIds:tags,flag,cause:why+caution,tip,mix:{result,strength,color,method,reg,dyn,trigger:center>=limit.abs?'绝对音高':'相对音区',metrics,evidence,personal:!!(prior||personal),colorSource:prior?.source||'rule',strengthSource:personal?.source||'rule'}};
+ }
+
+ // A cropped sustained vowel cannot define the singer's relative high
+ // range or the track-wide level by itself. Pass only these two scalars.
+ function reference(frames,mode,entry=67){
+   const valid=frames.filter(x=>x&&x.f>50&&x.f<=1650&&Number.isFinite(x.db)&&x.db> -70&&x.conf>=(mode==='mix'?.62:.53));
+   return {hz:threshold(valid,entry).hz,baseDb:med(valid,'db')};
+ }
+ function scan(frames,events=[],words=[],mode='dry',opts={}){
+   const valid=frames.filter(x=>x&&x.f>50&&x.f<=1650&&Number.isFinite(x.db)&&x.db> -70&&x.conf>=(mode==='mix'?.62:.53));
+   if(valid.length<10)return [];
+   const entry=Number.isInteger(opts.entryNote)&&opts.entryNote>=55&&opts.entryNote<=84?opts.entryNote:67;
+   const limit=threshold(valid,entry),ref=opts.reference;
+   if(Number.isFinite(ref?.hz))limit.hz=Math.min(limit.abs,ref.hz);
+   const base=Number.isFinite(ref?.baseDb)?ref.baseDb:med(valid,'db'),out=[];
+   const relevant=events.filter(e=>e.id&&scoped.test(e.id));
+   for(const group of runs(valid,limit,words)){
+     const slice={start:group[0].t,end:group.at(-1).t+.01};
+     const near=relevant.filter(e=>overlap(e,slice)>=.055);
+     let z=assess(group,base,limit,mode,near);
+     z.text=words.filter(w=>overlap(w,z)>=Math.min(.075,.32*(w.end-w.start))).map(w=>w.text).join('').slice(0,32);
+     const {dyn,reg}=z.mix;
+     if(dyn&&!z.tagIds.includes(dyn))z.tagIds.unshift(dyn);
+     if(reg&&!z.tagIds.includes(reg))z.tagIds.push(reg);
+     out.push(z);
+   }
+   return out;
+ }
+ function integrate(frames,events,words,mode,opts={}){
+   const rows=scan(frames,events,words,mode,opts),extra=[];
+   for(const z of rows){
+     const m=z.mix;
+     if(m.metrics.upperDb===null)continue;
+     for(const id of [m.dyn,m.reg].filter(Boolean)){
+       if((kind.test(id)?m.strengthSource:m.colorSource)!=='rule')continue;
+       extra.push({id,start:z.start,end:z.end,source:'rule',method:'high',score:mode==='mix'?.54:.65,evidence:m.evidence+z.cause,advice:z.tip});
+     }
+   }
+   const retained=[];
+   // Keep low-register windows outside a high run. Clip rather than leaking
+   // an older short-window classification back into the high-note table.
+   for(const e of events){
+     if(!['rule','cue'].includes(e.source)||(!steady.test(e.id)&&!kind.test(e.id))||e.id==='reg.whistle'||e.id==='reg.reinforced_falsetto'){
+       retained.push(e);continue;
+     }
+     let a=e.start;
+     for(const z of rows){
+       if(z.start>=e.end)break;
+       if(z.end<=a||z.mix.metrics.upperDb===null)continue;
+       if(z.start-a>=.12)retained.push({...e,start:a,end:z.start});
+       a=Math.max(a,z.end);
+     }
+     if(a===e.start||e.end-a>=.12)retained.push(a===e.start?e:{...e,start:a});
+   }
+   const merged=retained.concat(extra).sort((a,b)=>a.start-b.start||b.score-a.score);
+   for(const z of rows){
+     const other=merged.filter(e=>overlap(z,e)>=.055&&scoped.test(e.id));
+     z.tagIds=Array.from(new Set([z.mix.dyn,z.mix.reg,...other.map(e=>e.id)].filter(Boolean)));
+   }
+   return {rows,events:merged};
+ }
+ function focus(frames,events,mode,z,start,end,baseDb){
+   const a=Math.max(z.start,start),b=Math.min(z.end,end);
+   if(a<=z.start+.005&&b>=z.end-.005)return z;
+   const group=frames.slice(Math.max(0,Math.ceil(a*100-1e-6)),Math.ceil(b*100-1e-6))
+     .filter(x=>x.f>50&&x.f<=1650&&x.db> -70&&x.conf>=(mode==='mix'?.62:.53));
+   if(!group.length)return null;
+   const near=events.filter(e=>e.method!=='high'&&scoped.test(e.id)&&overlap(e,{start:a,end:b})>=.055);
+   const item=assess(group,baseDb,{abs:z.mix.trigger==='绝对音高'?0:Infinity},mode,near);
+   return {...item,text:z.text,partial:true,tagIds:[...new Set([item.mix.dyn,item.mix.reg,...item.tagIds].filter(Boolean))]};
+ }
+ return {scan,integrate,overlap,focus,reference};
+})();
+function highNotes(frames,events,words=[],mode='dry',opts={}){return VoiceHigh.scan(frames,events,words,mode,opts)}
+if(typeof module!=='undefined')module.exports={highNotes,VoiceHigh};

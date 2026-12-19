@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>声迹 · 声乐分析室</title>
+<style>/*CSS*/</style></head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#345bea"/><path stroke="white" stroke-width="3.1" stroke-linecap="round" d="M8 19v4m6-10v15m6-21v24m6-20v15m6-10v4"/></svg><b>声迹</b><span>VOICETRACE</span></div>
+<nav id="nav"><button data-page="desk" class="on">分析台</button><button data-page="review">演唱点评<span id="reviewCount" hidden></span></button><button data-page="lab">练习室</button><button data-page="dict">技巧库</button><button data-page="history">练习记录</button></nav>
+<div class="flex"><button class="plain" id="sources" aria-label="方法与依据"><i data-i="book"></i><span class="short">方法与依据</span></button><button id="export"><i data-i="out"></i>导出</button></div>
+</div></header>
+<main class="wrap">
+<section id="desk" class="page">
+<div class="filehead flex"><div id="cover"><svg viewBox="0 0 64 64" id="art"></svg></div><div class="fileinfo"><h1 id="filename">正在打开练声示范</h1><div class="muted" id="meta">分析在这台设备上运行</div></div>
+<div class="flex filetools"><select id="mode" aria-label="录音类型"><option value="mix">带伴奏</option><option value="dry">清唱</option></select>
+<button id="rec"><i data-i="mic"></i>录音</button><button class="primary" id="import"><i data-i="upload"></i>导入音视频</button>
+</div></div>
+<div class="flex" id="studioBar"><button id="engineState" title="查看本机组件状态">本机分析</button><em></em><button id="voiceExamples">问题示范</button><button id="deskTrain">训练模型</button><button id="openProject">打开工程</button><button id="saveProject">保存工程</button><input id="projectPick" type="file" accept=".vtrace" hidden></div>
+<div id="notice" hidden></div>
+<div class="work">
+<div class="stack">
+ <section class="panel board">
+ <div class="flex spread charttop"><div class="group" id="views"><button data-view="pitch" class="on">音高</button><button data-view="spec">频谱</button><button data-view="db">响度</button></div>
+ <div class="flex slim"><button id="score" class="plain"><i data-i="note"></i>参考谱</button><button id="lyrics" class="plain"><i data-i="type"></i>歌词</button><em></em><button id="minus" class="icon" title="缩小"><i data-i="minus"></i></button><button id="plus" class="icon" title="放大"><i data-i="plus"></i></button><button id="fit" class="icon" title="适应全曲"><i data-i="fit"></i></button></div></div>
+ <div id="wavebox"><canvas id="wave" aria-label="全曲波形，点击定位"></canvas></div>
+ <div class="chartbox" id="plotbox"><canvas id="plot" aria-label="拖动选区，单击定位"></canvas><div id="guide"></div><div id="hover" hidden></div></div>
+ <div class="flex spread legend"><div id="legend"></div><span>拖选后自动重算 · 单击定位</span></div>
+ <div class="flex spread transport"><div class="flex slim"><button class="icon" id="back" title="回到开头"><i data-i="back"></i></button><button id="play" aria-label="播放或暂停"><i data-i="play"></i></button><button id="repeat" class="icon" title="循环选区或全曲"><i data-i="loop"></i></button><div class="time"><b id="now">00:00.0</b> <span id="total"></span></div></div>
+ <div class="flex slim"><button id="isolate" title="用主旋律谐波掩膜减弱伴奏"><i data-i="voice"></i>人声增强</button>
+ <select id="speed" aria-label="回放速度"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option selected value="1">1.0×</option><option value="1.25">1.25×</option></select></div></div>
+ </section>
+ <section class="panel events"><div class="flex spread eventtop"><div class="tabs" id="tabs"><button data-tab="events" class="on">技巧片段</button><button data-tab="highs">高音与混声</button><button data-tab="flags">重点复听</button><button data-tab="words">逐字</button><button data-tab="score">对谱</button><button data-tab="marks">我的标注</button></div>
+ <select id="filter" aria-label="技巧类别"></select></div><div id="rows"></div></section>
+</div>
+<div class="stack side">
+ <section class="panel summary"><div class="flex spread"><h2>全曲概览</h2><button id="tempo" class="plain small">校准节拍</button></div><div id="stats"></div><div id="quality"></div></section>
+ <section class="panel detail"><div class="flex spread"><h2>选区解析</h2><button id="allsel" class="plain small">全曲</button></div><div class="range"><input type="number" id="sa" min="0" step=".01" aria-label="起点秒">–<input type="number" id="sb" min="0" step=".01" aria-label="终点秒"><button id="playSel" class="primary">听选区</button></div>
+  <div class="scopeActions"><button id="rescan" class="small">重新分析选区</button><button id="contextPlay" class="plain small">听前后各一秒</button></div>
+  <div id="scopeStatus" role="status" aria-live="polite"></div><div id="details"></div></section>
+</div></div>
+</section>
+<section id="review" class="page" hidden></section><section id="lab" class="page" hidden></section><section id="dict" class="page" hidden></section><section id="history" class="page" hidden></section>
+<footer class="flex spread"><span>声迹 &nbsp; / &nbsp; 2.4 Windows 版　·　音频在本机处理</span><button class="plain" id="demo">重新打开示范</button><button id="model" class="plain">模型与个人范例</button></footer>
+</main>
+<dialog id="dialog"><div class="flex spread modalHead"><h2 id="mtitle"></h2><button id="close" class="icon" aria-label="关闭"><i data-i="x"></i></button></div><div id="mbody"></div></dialog>
+<div id="busy" hidden><div class="loadbox"><b id="stage"></b><progress max="1"></progress><button id="cancel">取消</button></div></div>
+<div id="toast" hidden role="status"></div>
+<input id="choose" type="file" accept=".vtrace,audio/*,video/*,.m4a,.flac,.mp4,.wav,.webm,.ogg,.mp3,.mov" hidden>
+<audio id="audio" preload="auto"></audio>
+<script id="worker" type="text/plain">/*WORKER*/</script>
+<script>"use strict";
+const lex=/*LEX*/,personal=/*PERSONAL*/;
+/*ENGINE*/
+/*APP*/
+</script></body></html>

@@ -1,0 +1,221 @@
+// Results must match both endpoints and the current recording.
+let segTask=null,segResult=null,segError='',segSeq=0,segKey='',editTimer=null,editDirty=false;
+let songReference=null,rawReference=null,wholeCheck={checks:[],issues:[]};
+const boundsSamples=()=>wind().map(t=>clamp(Math.round(t*16000),0,samples?.length||0));
+const sliceKey=()=>selection&&samples?[version,mode,entryNote,...boundsSamples()].join('/'):null;
+function checkedSegment(){return segResult&&segKey===sliceKey()?segResult:null}
+function resetSegment(){
+ segSeq++;segTask?.terminate();segTask=null;segResult=null;segKey='';segError='';currentHigh=null;
+}
+function cancelEdits(){clearTimeout(editTimer);editDirty=false}
+function setEditor(){
+ cancelEdits();const [a,b]=wind();$('sa').value=rnd(a,3);$('sb').value=rnd(b,3);
+ show('contextPlay',!!selection);$('rescan').disabled=!samples;
+}
+function commitScope(force=false,play=false){
+ clearTimeout(editTimer);
+ const a=+$('sa').value,b=+$('sb').value;
+ if($('sa').value===''||$('sb').value===''||!Number.isFinite(a+b)||a<0||b<=a||a>=dur||b>dur+.005||Math.round((Math.min(b,dur)-a)*16000)<1){
+   put('scopeStatus','时间无效。请输入文件范围内的起止秒数，下方仍是上次选区。');return false;
+ }
+ const [s,e]=wind(),changed=Math.abs(a-s)>.00051||Math.abs(b-e)>.00051;
+ editDirty=false;
+ if(!changed&&!force){if(checkedSegment())detail();if(play)playPart();return true}
+ const word=words.includes(selectedEvent)?selectedEvent:null;
+ 
+ select({start:a,end:Math.min(b,dur)},play,word);
+ return true;
+}
+function installSection(){
+ on('voiceExamples',showProblemDemo);
+ for(const el of [$('sa'),$('sb')]){
+   el.oninput=()=>{
+     clearTimeout(editTimer);editDirty=true;
+     put('scopeStatus','结束输入后自动分析新范围。');
+     editTimer=setTimeout(()=>commitScope(),420)
+   };
+   el.onchange=()=>{if(editDirty){clearTimeout(editTimer);editTimer=setTimeout(()=>commitScope(),160)}};
+   el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitScope(true)}};
+ }
+ on('rescan',()=>commitScope(true));on('playSel',()=>commitScope(false,true));
+ on('contextPlay',()=>{if(!commitScope())return;const [a,b]=wind();playWindow(a-1,b+1)});
+}
+function playWindow(a,b){
+ if(repeat){repeat=false;$('repeat').classList.remove('active')}
+ audio.currentTime=Math.max(0,a);stopAt=Math.min(dur,b);resumePlay();
+}
+function beginSegment(){
+ const key=sliceKey();if(!key){if(segKey)resetSegment();return}
+ if(key===segKey)return;
+ resetSegment();
+ const id=segSeq,[a,b]=boundsSamples();segKey=key;
+ const live=()=>id===segSeq&&sliceKey()===key&&segKey===key;
+ const fail=msg=>{
+   if(!live())return;
+   segTask?.terminate();segTask=null;segError=String(msg||'未知错误');detail();if(!$('review').hidden)reviewPanel()
+ };
+ try{
+   const u=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}));
+   let w;try{w=segTask=new Worker(u)}finally{URL.revokeObjectURL(u)}
+   w.onmessage=({data:r})=>{
+     if(!live())return;
+     if(r.p!=null){if(!editDirty)put('scopeStatus','正在重算选区　'+Math.round(r.p*100)+'%');return}
+     if(r.error||!r.out)return fail(r.error);
+     w.terminate();segTask=null;segResult=r.out;
+     detail();draw();
+     if(!$('review').hidden)reviewPanel();
+   };
+   w.onerror=e=>fail(e.message);w.onmessageerror=()=>fail('浏览器没有返回可读的结果');
+   const x=samples.slice(a,b),raw=comparedAudio?.slice(a,b)||null;
+   w.postMessage({recheck:true,x,first:a,raw,mode,entryNote,reference:songReference,rawReference,
+    ctx:{source,bpm:beat.bpm,templates},model,words:words.filter(z=>intersects(z,a/16000,b/16000)),score,offset},raw?[x.buffer,raw.buffer]:[x.buffer]);
+ }catch(e){fail(e.message)}
+}
+
+function sectionTrace(a,b){
+ const data=checkedSegment();
+ if(!data||data.start>=b||data.end<=a)return section(a,b);
+ return [...(a<data.start?section(a,data.start).filter(z=>z.t<data.start):[]),
+   ...data.frames.filter(z=>z.t>=a&&z.t<b),...(b>data.end?section(data.end,b).filter(z=>z.t>=data.end):[])];
+}
+function markers(g,xp,bottom,left,right){
+ const data=checkedSegment();
+ if(!data)return;
+ g.save();
+ for(const issue of data.guidance.issues){
+   if(issue.start>=right||issue.end<=left)continue;
+   g.fillStyle='#c35328';g.fillRect(xp(issue.start),bottom-5,Math.max(2,xp(issue.end)-xp(issue.start)),4);
+   for(const t of issue.points||[])if(t>=left&&t<=right){
+     g.fillStyle='#e17b39';g.fillRect(xp(t)-1,bottom-22,2,20);
+     g.beginPath();g.arc(xp(t),bottom-22,3.5,0,Math.PI*2);g.fill();
+   }
+ }
+ g.restore();
+}
+function checkLabel(c){
+ return c.state==='flag'?'需要复听':c.state==='clear'?'未检出线索':'证据不足';
+}
+function checkMarkup(checks){
+ return '<div class="voicechecks">'+checks.map(c=>'<details class="'+c.state+'"><summary><span>'+esc(c.label)+'</span><b>'+checkLabel(c)+'</b></summary><div>'+esc(c.reason)+'</div></details>').join('')+'</div>';
+}
+const issueTime=z=>time(z.start,2)+' – '+time(z.end,2);
+function pointLine(z){
+ return z.points?.length?'<div class="pointLine">'+(z.kind==='breath'?'电平落点':'重点位置')+'　'+z.points.map(t=>time(t,2)).join('、')+'</div>':'';
+}
+function factsList(z){
+ return [['判断依据',z.evidence],['可能原因',z.cause],['下一遍怎么改',z.advice],['如何验证',z.check]]
+  .map(([k,t])=>'<p><b>'+k+'</b>　'+esc(t)+'</p>').join('');
+}
+function sectionPanel(s){
+ const list=s.guidance.issues;
+ return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
+ checkMarkup(s.checks)+
+ (list.length?list.map((v,i)=>'<details class="issueCard" '+(i===0?'open':'')+'><summary><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong></summary>'+pointLine(v)+
+ '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
+ factsList(v)+'</details>').join(''):
+ '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点上方两项查看依据。')+'</div>')+
+ (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
+ '</section>';
+}
+function bindSection(s){
+ on('sectionReport',()=>exportSection(s));
+ $$('[data-listenissue]').forEach(el=>el.onclick=()=>{
+   const z=s.guidance.issues[+el.dataset.listenissue];playWindow(Math.max(s.start,z.start-.16),Math.min(s.end,z.end+.16));
+ });
+ $$('[data-scopeissue]').forEach(el=>el.onclick=()=>{
+   const z=s.guidance.issues[+el.dataset.scopeissue];select({start:z.start,end:z.end},false)
+ });
+}
+function scopeReport(s){
+ if(!s)return '';
+ const m=s.metrics;
+ return '<h2>选区复算　'+issueTime(s)+'</h2><p>'+esc(s.words.map(z=>z.text).join('').slice(0,80))+'　'+(s.mode==='dry'?'清唱':'带伴奏')+'　'+m.frameCount+' 帧 · 有效音高覆盖 '+m.voicedPct+'%'+(m.hz?' · 中位音 '+note(m.hz)+' / '+Math.round(m.hz)+' Hz':'')+'</p>'+
+ '<p>'+esc(s.guidance.summary)+'</p>'+
+ s.checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
+ s.guidance.issues.map(v=>'<article><h3>'+issueTime(v)+'　'+esc(v.title)+'</h3>'+pointLine(v)+factsList(v)+'</article>').join('')+
+ (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck?'<p>'+esc(z.crossCheck)+'</p>':'')+'</article>').join(''):'')+
+ '<p>'+esc(s.limitations.join(' '))+' 使用本段的实际音频重算，全曲只提供音区和电平参照。录音不能直接确认气流或喉部肌肉状态。</p>';
+}
+function exportSection(s){
+ if(!s)return;
+ const h='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>声迹 · 选区点评</title><style>body{font:16px/1.75 system-ui;margin:4vh auto;max-width:820px;padding:0 5%;color:#203351;overflow-wrap:anywhere}article{border:1px solid #dae5ff;border-radius:14px;padding:0 18px;margin:16px 0;break-inside:avoid}h2{color:#3055cb}small{color:#53688a}h3{font-size:17px}.pointLine{color:#a94c0e}</style><small>声迹　/　2.4　·　'+esc(file)+'</small>'+scopeReport(s)+
+ '<h2>选区内的技巧与线索</h2>'+s.events.map(e=>'<p><b>'+issueTime(e)+'　'+esc(nameOf(e.id))+'</b>　'+esc(e.evidence)+'</p>').join('')+'</html>';
+ download('声迹_选区点评_'+rnd(s.start)+'-'+rnd(s.end)+'.html',h,'text/html;charset=utf-8');
+}
+
+// Generated by oscillators. No labels or findings are passed to the engine.
+function demoReviewTrack(){
+const SR=16000,DURATION=3.6;
+const pi=Math.PI,clamp=v=>Math.max(0,Math.min(1,v)),eased=x=>.5-.5*Math.cos(pi*clamp(x));
+const rise=(t,c,w)=>eased(.5+(t-c)/w),box=(t,a,b,r)=>rise(t,a,r)-rise(t,b,r);
+const shifts=[[.73,.085,9],[1.32,.095,11],[2.12,.125,8],[2.93,.082,10]];
+function note(kind='steady',hz=392,level=0){
+
+ const out=new Float32Array(SR*DURATION);
+ const norm=a=>{const energy=Math.hypot(...a);return a.map(x=>x/energy)};
+ const a=norm([1,.7,.32,.22,.16,.08,.05,.07,.03,.025,.02,.01]),
+       b=norm([.45,1,.93,.7,.53,.6,.4,.33,.26,.2,.15,.09]);
+ let phase=0,seed=130281;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5)*Math.sqrt(12);
+ for(let i=0;i<out.length;i++){
+  const t=i/SR,u=t/DURATION,env=eased(t/.095)*eased((DURATION-t)/.14);
+  let c=3*Math.sin(2*pi*t*2.15)+2*Math.sin(2*pi*t*1.3),db=-24+level+.3*Math.sin(2*pi*t*1.1),mix=0,noise=.018;
+  if(kind==='silent')continue;
+  if(kind==='decay')db-=13*u;
+  if(kind==='swell')db+=10*Math.sin(pi*u);
+  if(kind==='slide')c+=400*eased(u);
+  if(kind==='vibrato'||kind==='tremolo'){
+   db+=4*Math.sin(2*pi*5.5*t+.6);
+   if(kind==='vibrato')c+=48*Math.sin(2*pi*5.5*t)
+  }
+  if(kind==='waver'||kind==='dips'){
+   for(const [at,width,depth] of shifts){
+    const p=Math.exp(-.5*((t-at)/width)**2);
+    db-=depth*p;
+    if(kind==='waver'){
+     c-=40*p;
+     noise+=.08*p
+    }
+   }
+  }
+  if(kind==='bright'){mix=1;db+=6}
+  if(kind==='change'){mix=box(t,1,2.6,.09)}
+  if(['belt','hard','catch','onset','bump','abrupt'].includes(kind)){
+   const p=['onset','bump'].includes(kind)?box(t,1,1.18,.045)+box(t,2.36,2.57,.055):box(t,1,1.70,.06)+box(t,2.36,2.93,.07);
+   db+=7*p;
+   if(kind!=='abrupt')mix=p;
+   if(kind==='catch'||kind==='hard'||kind==='onset'){
+    noise+=p*.17;
+    c+=p*(31*Math.sin(2*pi*14*t)+17*Math.sin(2*pi*23.7*t));
+    if(kind==='catch'){
+     db-=12*(box(t,1.48,1.59,.065)+box(t,2.68,2.79,.055));
+     c-=82*(box(t,1.51,1.59,.06)+box(t,2.7,2.78,.06))
+    }
+   }
+  }
+  phase+=2*pi*hz*2**(c/1200)/SR;
+  let y=0;
+  for(let k=0;k<a.length;k++)y+=Math.SQRT2*(a[k]*(1-mix)+b[k]*mix)*Math.sin((k+1)*phase+Math.cos(3.1*k));
+  out[i]=10**(db/20)*env*((kind==='noisy'?0:y)+(kind==='noisy'?1:noise)*random());
+
+ }
+ return out;
+}
+
+ const signal=new Float32Array(SR*12);
+ const items=['waver','hard','vibrato'].map((kind,i)=>{
+   const start=i*4+.2;
+   signal.set(note(kind),Math.round(start*SR));
+   return {start,end:start+DURATION,text:['甲','乙','丙'][i],source:'合成对照'};
+ });
+ return loadTake(signal,'问题示范 · 三段合成音','dry',{demo:true,words:items,sel:items[0],after:()=>{
+   tab='words';syncTabs();rows();
+   warn('合成音示范。点下方甲、乙、丙，分别比较反复变弱、同音突然变硬和规律颤音。算法只读取声音，演唱者的发力方式无法从示范推断。');
+ }})
+}
+function showProblemDemo(){
+ if(isDemo&&!marks.length)return demoReviewTrack();
+ modal('打开问题示范','<p>将使用三段合成音检查复听提示。若要保留当前录音和标注，请先保存工程。</p><div class="wrapflex">'+button('saveBeforeDemo','保存当前工程')+button('acceptDemo','打开示范','primary')+'</div>');
+ on('saveBeforeDemo',saveSession);
+ on('acceptDemo',()=>{close();return demoReviewTrack()});
+}
