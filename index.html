@@ -10283,7 +10283,7 @@ on('isolate',async()=>{if(!samples)return;let t=audio.currentTime,r=!audio.pause
 try{if(!enhanced){let b=await job({enhance:true,x:samples,frames:F},'按主旋律增强人声');enhanced=URL.createObjectURL(wav(b))}
 let enabled=$('isolate').classList.toggle('active');setAudio(enabled?enhanced:original,t);notify(enabled?'增强只改变监听，测量轨保持不变。':'已恢复测量轨监听');if(r)resumePlay()
 }catch(e){notify(e.message)}finally{busy('')}});
-document.onkeydown=e=>{if($('dialog').open||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();$('play').click()}};
+document.onkeydown=e=>{if($('dialog').open||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'&&$('lab').hidden){e.preventDefault();$('play').click()}};
 const W=()=>$('plot').clientWidth,L=()=>W()<480?40:52,xp=t=>L()+(W()-L()-6)*(t-left)/(right-left||1),tp=x=>clamp(left+(x-L())/(W()-L()-6)*(right-left),left,right);
 function canvas(id){let c=$(id),w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio||1);c.width=w*d;c.height=h*d;let g=c.getContext('2d');g.scale(d,d);return [g,w,h]}
 function wave(){let [g,w,h]=canvas('wave');if(!samples||!w)return;
@@ -10547,7 +10547,7 @@ $('mf').onchange=async e=>{try{let m=JSON.parse(await e.target.files[0].text());
 $('tf').onchange=async e=>{try{let t=JSON.parse(await e.target.files[0].text());if(!Array.isArray(t)||t.length>500||t.some(z=>!z||!Object.hasOwn(titles,z.id)||z.version!==1||!Number.isFinite(z.start)))throw Error('不支持的范例文件');templates.push(...t);save('templates',templates);refresh();$('model').click()}catch(e){modalError(e.message)}};
 on('detach',()=>{model=null;modelReport='';refresh();close()});on('exportTpl',()=>download('声迹_范例.json',JSON.stringify(templates)));
 $$('[data-del]').forEach(b=>b.onclick=()=>{templates.splice(+b.dataset.del,1);save('templates',templates);refresh();$('model').click()})});
-function go(page,practice){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
+function go(page,practice){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}window.VoiceDuet.leave();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
 $('nav').onclick=e=>{let k=e.target.closest('button')?.dataset.page;if(k)go(k)};
 function lib(){$('dict').innerHTML='<div class="pagehead"><div><h1>技巧库</h1><p class="muted">62 个教学词条和 6 项复听提示 · 点已检出的片段回听</p></div><div class="wrapflex"><input id="search" placeholder="查找混声、Belting…"><select id="cats">'+$('filter').innerHTML+opt('review','问题复听')+'</select></div></div><div id="cards" class="lib"></div>';
 function search(){let kw=$('search').value.trim().toLowerCase(),cat=$('cats').value;$('cards').innerHTML=lex.labels.concat(lex.review_flags.map(v=>({...v,category:'review',observation:v.check,approach:'复听',en:''}))).filter(z=>(!cat||cat===z.category)&&[z.en,z.zh,z.observation,z.caution].join(' ').toLowerCase().includes(kw)).map(z=>{
@@ -10555,14 +10555,14 @@ let m=evs.findIndex(e=>e.id===z.id),expert=['tone.nasal','tone.covered','tone.vo
 return '<article><div class="flex spread"><h3>'+esc(z.zh)+'</h3><span class="badge '+(expert?'warn':'ok')+'">'+(expert?'需范例或模型':z.approach)+'</span></div><small class="muted">'+esc(z.en)+'</small><p>'+esc(z.observation)+'</p><p class="note">'+esc(z.caution)+'</p>'+(m<0?'':'<p><button class="chip" data-match="'+m+'">回听 '+time(evs[m].start)+'</button></p>')+'</article>'}).join('')||'<p>没有匹配的词条</p>'}
 $('search').oninput=search;$('cats').onchange=search;$('cards').onclick=e=>{let m=e.target.dataset.match;if(m!=null){go('desk');select(evs[+m])}};search()}
 let recording=false,discard=false;
-async function record(done,title='录制清唱',limit=600){
+async function record(done,title='录制清唱',limit=600,accept='结束并分析'){
 if(pendingRec||recording)return;audio.pause();pendingRec=true;let stream,timer,ctx;
 try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('请使用 HTTPS 网站或本机服务，或直接导入已有录音。');
 ctx=context();await ctx.resume();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,autoGainControl:false,noiseSuppression:false}});
 let chunks=[],r=recorder=new MediaRecorder(stream),start=performance.now(),an=ctx.createAnalyser(),buffer=new Uint8Array(1024);an.fftSize=1024;ctx.createMediaStreamSource(stream).connect(an);discard=false;
 r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
 r.onstop=async()=>{clearInterval(timer);stream.getTracks().forEach(t=>t.stop());recording=false;recorder=null;if(!discard){close();try{await done(new Blob(chunks,{type:r.mimeType}))}catch(e){warn(e.message)}}};
-r.start();recording=true;modal(title,'<p>保持麦距不变，使用舒适音量。需要时可以提前停止。</p><h1 id="rt">00:00</h1><progress max="1" id="meter"></progress><div class="flex">'+button('stopRec','结束并分析','primary')+button('cancelRec','放弃')+'</div>');
+r.start();recording=true;modal(title,'<p>保持麦距不变，使用舒适音量。需要时可以提前停止。</p><h1 id="rt">00:00</h1><progress max="1" id="meter"></progress><div class="flex">'+button('stopRec',esc(accept),'primary')+button('cancelRec','放弃')+'</div>');
 on('stopRec',()=>{if(r.state!=='inactive')r.stop()});on('cancelRec',close);
 timer=setInterval(()=>{if(!recording)return;let t=(performance.now()-start)/1000;an.getByteTimeDomainData(buffer);if($('meter'))$('meter').value=Math.max(...buffer.map(v=>Math.abs(v-128)))/128;if($('rt'))put('rt',time(t));if(t>limit-.45&&r.state==='recording')r.stop()},100)
 }catch(e){stream?.getTracks().forEach(t=>t.stop());recorder=null;recording=false;modal('没有启动录音','<p>'+esc(e.message)+'。可授权麦克风后再试，或导入本地音视频。</p>')}finally{pendingRec=false}}
@@ -10582,6 +10582,272 @@ let x=part().filter(valid).map(v=>v.f);
 if(!x.length||mid(q(x,.95))-mid(q(x,.05))<5)return '选区音域不足。请用同一元音平顺地上行和下行，覆盖舒适的五度或更宽音程。';
 if(!intervals.length)return '没有找到可靠的音色转折点。无明显断层也可能是平滑过渡。';
 return intervals.slice(0,12).map(z=>{let f=q(section(z.start,z.end).filter(valid).map(v=>v.f));return '<button class="chip" data-jump="'+evs.indexOf(z)+'">'+time(z.start)+' · '+note(f)+' '+nameOf(z.id)+'</button>'}).join(' ')}
+// Local practice only. No reference audio, catalog or anchors enter the analysis,
+// project, practice history or network. Times belong to each track separately.
+window.VoiceDuet=(()=>{
+ const rate=16000,at=t=>Math.round(t*rate),tools=new Set();
+ const keys=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+ const fields={refStart:'duetRefStart',takeStart:'duetTakeStart',duration:'duetDuration',shift:'duetShift'};
+ const range={refStart:0,takeStart:0,duration:8,shift:0};
+ let rows=[],reference=null,ref=null,take=null,matched=false,tonic='',slot=null;
+ let revision=0,loading=0,linking=0,importing=0,playback=0,player=null;
+ const active=()=>slot&&slot===$('duetBox')&&!$('lab').hidden;
+ const snapshot=()=>({revision,reference,take,attached:!!ref,...range,matched});
+ function mountTools(){
+   if(!active())return;
+   const root=$('duetTools');root.innerHTML='';
+   for(const fn of tools){
+     const el=document.createElement('div');root.append(el);
+     try{fn(el,snapshot())}catch{el.textContent='附加工具未能加载，可继续手动对听。'}
+   }
+ }
+ function registerTool(fn){
+   tools.add(fn);mountTools();
+   return ()=>{tools.delete(fn);mountTools()};
+ }
+ function notice(s){if(active())put('duetStatus',s)}
+ function stop(){
+   playback++;
+   if(player){player.onended=null;player.stop();player=null}
+   if(active())put('duetPlaying','');
+ }
+ function change(message,confirmed=false){
+   stop();matched=confirmed;revision++;
+   if(active()){refresh();notice(message);mountTools()}
+ }
+ // Accept only the offline library export. Never resolve paths or remote URLs.
+ function validate(doc){
+   const check=ok=>{if(!ok)throw Error('曲库条目、授权或时段无效，请重新导出本机曲库。')};
+   check(doc?.format==='VoiceTrace.Library.1'&&Array.isArray(doc.recordings));
+   const ids=new Set(),id=n=>Number.isSafeInteger(n)&&n>0,label=s=>typeof s==='string'&&s.trim();
+   for(const r of doc.recordings){
+     check(r&&id(r.workId)&&id(r.recordingId)&&!ids.has(r.recordingId));
+     ids.add(r.recordingId);
+     check(label(r.title)&&label(r.version)&&label(r.featureVersion)&&typeof r.sha256==='string'&&
+       /^[a-f0-9]{64}$/.test(r.sha256)&&['self_recorded','authorized'].includes(r.permission)&&
+       ['manual','dry','mix','separated','instrumental'].includes(r.source));
+     const inTrack=t=>Number.isFinite(t)&&t>=0&&t<=r.duration;
+     check(Number.isFinite(r.duration)&&r.duration>0&&r.duration<=600&&r.step===.01&&
+       Array.isArray(r.f0)&&r.f0.length>0&&Math.abs(r.f0.length-Math.ceil(r.duration*100))<=1&&
+       r.f0.every(f=>Number.isFinite(f)&&f>=0&&f<=13000));
+     check(Array.isArray(r.onsets)&&r.onsets.every(inTrack)&&Array.isArray(r.sections)&&
+       r.sections.every(z=>Array.isArray(z)&&z.length===2&&z.every(inTrack)&&z[1]>z[0]));
+   }
+   return doc.recordings;
+ }
+ async function loadCatalog(input){
+   const token=++loading;
+   stop();
+   if(input.size>64*1024*1024)throw Error('目录超过 64 MiB，请分批导出。');
+   const data=await input.text();
+   if(token!==loading)return false;
+   let doc;
+   try{doc=JSON.parse(data)}catch{throw Error('请选本机曲库导出的 JSON 目录。')}
+   rows=validate(doc);
+   if(active())$('duetSearch').value='';
+   select(null);notice(rows.length?'请选择作品和版本，再核对本地 WAV。':'目录为空，仍可练唱。');
+   return true;
+ }
+ function select(id){
+   const next=id==null?null:rows.find(r=>r.recordingId===id);
+   if(next===undefined)throw Error('当前目录中没有此版本。');
+   loading++;linking++;reference=next;ref=null;tonic='';
+   range.refStart=range.shift=0;
+   if(next)range.duration=Math.min(8,next.duration);
+   fitSolo();
+   sources();change(next?'请确认使用许可，选择此版本的原轨 WAV。':'未匹配作品，可单独录唱。');
+ }
+ function cancel(){select(null)}
+ function fitSolo(){
+   if(!take||bounds(take,range.takeStart,range.duration))return;
+   if(!bounds(take,range.takeStart,1/rate))range.takeStart=0;
+   const remaining=(take.length-at(range.takeStart))/rate;
+   if(active())$('duetPart').value='';
+   range.duration=Math.min(range.duration>0?range.duration:8,remaining);
+ }
+ function detach(){
+   linking++;ref=null;fitSolo();
+   change('已断开原轨，可继续听自己的录音。');
+ }
+ async function attach(input){
+   if(!reference)throw Error('请先选择作品和版本。');
+   const token=++linking;
+   ref=null;change('正在核对原轨…');
+   if(!globalThis.crypto?.subtle)throw Error('当前环境不能核对文件，请在本机安全环境中打开。');
+   if(input.size>240*1024*1024)throw Error('原轨超过 240 MiB。');
+   const bytes=await input.arrayBuffer();
+   if(token!==linking)return false;
+   const header=String.fromCharCode(...new Uint8Array(bytes,0,Math.min(bytes.byteLength,12)));
+   if(!header.startsWith('RIFF')||header.slice(8)!=='WAVE')throw Error('请选择普通 WAV 原轨。');
+   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+   if(token!==linking)return false;
+   if(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')!==reference.sha256)
+     throw Error('原轨与所选版本不一致，请重新选择 WAV。');
+   const x=await decode(bytes);
+   if(token!==linking)return false;
+   if(Math.abs(x.length/rate-reference.duration)>.001)throw Error('原轨时长与目录不一致。');
+   ref=x;change('原轨已核对，请分别设置两轨起点。');return true;
+ }
+ function useTake(x){
+   if(!(x instanceof Float32Array)||!x.length||x.length>rate*600)throw Error('练唱音频无效。');
+   importing++;take=x.slice();range.takeStart=0;
+   if(active()&&range.duration>x.length/rate)$('duetPart').value='';
+   range.duration=Math.min(reference&&range.duration>0?range.duration:8,x.length/rate);
+   change('已换练唱录音，请试听后标出自己的起点。');
+ }
+ async function importTake(input){
+   const token=++importing;
+   stop();
+   if(input.size>210*1024*1024)throw Error('练唱录音超过 210 MiB。');
+   const x=await decode(await input.arrayBuffer());
+   if(token===importing)useTake(x);
+ }
+ function bounds(x,start,duration){
+   const first=at(start),length=at(duration);
+   return x&&Number.isFinite(start)&&start>=0&&length>0&&first+length<=x.length;
+ }
+ function anchor({refStart,takeStart,duration,shift=0}){
+   if(!Number.isInteger(shift)||Math.abs(shift)>12||
+      !Number.isFinite(duration)||!bounds(ref,refStart,duration)||!bounds(take,takeStart,duration))
+     throw Error('请核对调高与两轨范围。起点加时长不能超过任一轨的长度。');
+   for(const [k,v] of Object.entries({refStart,takeStart,duration}))range[k]=at(v)/rate;
+   range.shift=shift;change('已手动标记相同乐段，可交替回听。',true);
+   return snapshot();
+ }
+ async function play(mode,loop=false){
+   stop();
+   if(!['ref','take','ab'].includes(mode)||mode==='ab'&&!matched)throw Error('请先确认两轨起点。');
+   if(!active()||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
+   const tracks=mode==='ab'?['ref','take']:[mode];
+   const plan=tracks.map(k=>{
+     const x=k==='ref'?ref:take,start=range[k+'Start'];
+     if(!bounds(x,start,range.duration))throw Error('请检查此轨的起点和时长，确认音频覆盖了整段。');
+     return x.subarray(at(start),at(start)+at(range.duration));
+   });
+   const token=playback,ac=context();
+   audio.pause();if(abPlayer)abPlayer.stop();
+   await ac.resume();
+   if(token!==playback)return false;
+   const buffers=plan.map(x=>{
+     const buf=ac.createBuffer(1,x.length,rate);buf.copyToChannel(x,0);return buf;
+   });
+   function next(i){
+     if(token!==playback)return;
+     const node=player=ac.createBufferSource();node.buffer=buffers[i];node.connect(ac.destination);
+     node.onended=()=>{
+       if(token!==playback||node!==player)return;
+       player=null;
+       if(i+1<tracks.length||loop)next((i+1)%tracks.length);
+       else put('duetPlaying','');
+     };
+     put('duetPlaying',(tracks[i]==='ref'?'A 原轨':'B 我的录音')+(loop?' · 循环':''));
+     node.start();
+   }
+   notice('');next(0);return true;
+ }
+ function filterSongs(){
+   const term=$('duetSearch').value.trim().toLowerCase();
+   const choices=rows.filter(r=>(r.title+' '+r.version).toLowerCase().includes(term)||r===reference);
+   $('duetSong').innerHTML=opt('',choices.length?'请选择作品和版本':rows.length?'没有匹配的版本':'先打开曲库目录')+
+     choices.map(r=>opt(r.recordingId,r.title+' · '+r.version+' (#'+r.workId+'/'+r.recordingId+')',r===reference)).join('');
+ }
+ function refresh(){
+   const shift=range.shift,relative=(shift>0?'+':'')+shift+' 半音';
+   const key=s=>tonic===''?'':keys[(+tonic+s+12)%12];
+   put('duetKey',reference?'原调 '+(key(0)||'未标记')+'　·　练习调 '+key(shift)+'（'+relative+'）':'无参考 · 自由练唱');
+   put('duetRefInfo',ref?'已核对 · '+time(ref.length/rate,2):reference?'未连接 · '+time(reference.duration,2):'未选曲');
+   put('duetTakeInfo',take?'已录入 · '+time(take.length/rate,2):'未录入');
+   put('duetRecord',take?'重新录唱':'录一遍');
+   put('duetPair',matched?'手动匹配 · 仅回听':'未匹配 · 不评分');
+   $('duetPickRef').disabled=$('duetCancel').disabled=$('duetShift').disabled=$('duetTonic').disabled=!reference;
+   $('duetDetach').disabled=$('duetPlayRef').disabled=!ref;
+   $('duetPlayTake').disabled=!take;
+   $('duetMatch').disabled=!ref||!take;
+   $('duetAB').disabled=!matched;
+   $('duetTonic').value=tonic;
+   for(const [name,id] of Object.entries(fields)){
+     if(document.activeElement!==$(id))$(id).value=Number.isFinite(range[name])?range[name]:'';
+   }
+   for(const k of ['ref','take']){
+     const slider=$('duetSlide'+k),length=k==='ref'?reference?.duration:take?.length/rate;
+     slider.disabled=!length;slider.max=length||0;slider.value=range[k+'Start']||0;
+   }
+ }
+ function sources(){
+   if(!active())return;
+   filterSongs();
+   const spans=reference?.sections||[];
+   $('duetPart').innerHTML=opt('','手动选段')+spans.map(([a,b],i)=>opt(i,time(a,2)+' – '+time(b,2))).join('');
+   $('duetPart').disabled=!spans.length;
+ }
+ const picker=(id,t,accept)=>button('duetPick'+id,t)+'<input hidden id="duetFile'+id+'" type="file" accept="'+accept+'">';
+ const startField=(k,id,label)=>'<label>'+label+'起点（秒） <input type="number" min="0" step="any" style="width:8em" id="'+id+'"></label>'+
+   '<input type="range" min="0" step="0.01" class="wide" aria-label="调整'+label+'起点" id="duetSlide'+k+'">';
+ function mount(){
+   slot=$('duetBox');
+   slot.innerHTML='<details open><summary>手动选歌 · 原轨与我的录音</summary>'+
+    '<p class="note">打开本机曲库导出的 JSON，选定作品与版本后再选有使用权的原轨。仅本页临时保留，不写入工程。</p>'+
+    '<div class="wrapflex">'+picker('Index','打开曲库目录','.json')+'<input type="search" id="duetSearch" placeholder="搜索作品或版本" aria-label="搜索作品或版本">'+
+    '<select id="duetSong" aria-label="作品和版本"></select>'+button('duetCancel','取消匹配','plain')+'</div>'+
+    '<div class="cols"><article class="boxnote"><div class="wrapflex"><b>A　原唱 / 参考</b><span id="duetRefInfo"></span></div>'+
+    '<div class="wrapflex">'+picker('Ref','连接原轨 WAV','.wav')+button('duetDetach','断开')+'<select id="duetPart" aria-label="按停顿选段"></select></div>'+
+    startField('ref','duetRefStart','原轨')+button('duetPlayRef','听原轨')+'</article>'+
+    '<article class="boxnote"><div class="wrapflex"><b>B　我的录音</b><span id="duetTakeInfo"></span></div>'+
+    '<div class="wrapflex">'+button('duetRecord','录一遍','primary')+picker('Take','导入练唱','audio/*')+button('duetCopy','用分析台选区')+'</div>'+
+    startField('take','duetTakeStart','我的录音')+button('duetPlayTake','听我的录音')+'</article></div>'+
+    '<div class="wrapflex"><label>每轨时长（秒） <input id="duetDuration" type="number" min="0" step="any" style="width:7em"></label>'+
+    '<label>原调主音 <select id="duetTonic">'+opt('','未知')+keys.map((k,i)=>opt(i,k)).join('')+'</select></label>'+
+    '<label>练习移调 <select id="duetShift">'+Array.from({length:25},(_,i)=>opt(i-12,(i>12?'+':'')+(i-12)+' 半音')).join('')+'</select></label></div>'+
+    '<p class="note"><b id="duetKey"></b>　手动标记，回放保持录音原速和音高。可从空拍处开始，两轨保留相同时长。</p>'+
+    '<div class="wrapflex">'+button('duetMatch','确认两轨起点')+button('duetAB','A / B 交替听','primary')+
+    '<label><input id="duetLoop" type="checkbox">循环</label>'+button('duetStop','停止')+'<span class="badge" id="duetPair"></span>'+
+    '<b id="duetPlaying" role="status"></b></div><p id="duetStatus" role="status"></p><div id="duetTools"></div></details>';
+   const attempt=fn=>async()=>{
+     try{await fn()}catch(e){notice(e instanceof Error?e.message:'未能读取录音，请重新选择。')}
+   };
+   for(const [k,fn] of Object.entries({Index:loadCatalog,Ref:attach,Take:importTake})){
+     const el=$('duetFile'+k);
+     on('duetPick'+k,()=>el.click());
+     el.onchange=attempt(()=>{const f=el.files[0];el.value='';if(f)return fn(f)});
+   }
+   $('duetSearch').oninput=filterSongs;
+   $('duetSong').onchange=()=>select(+$('duetSong').value||null);
+   $('duetPart').onchange=()=>{
+     const val=$('duetPart').value;
+     if(val==='')return;
+     const [a,b]=reference.sections[+val];
+     range.refStart=a;range.duration=rnd(b-a,6);change('可再微调起点与时长。');
+   };
+   for(const [k,id] of Object.entries(fields))$(id).oninput=()=>{
+     const v=$(id).value;
+     range[k]=v===''?NaN:+v;
+     if(k==='refStart'||k==='duration')$('duetPart').value='';
+     change('');
+   };
+   for(const k of ['ref','take'])$('duetSlide'+k).oninput=()=>{
+     const el=$(fields[k+'Start']);el.value=$('duetSlide'+k).value;el.oninput();
+   };
+   $('duetTonic').onchange=()=>{tonic=$('duetTonic').value;change('')};
+   $('duetLoop').onchange=stop;slot.querySelector?.('details').addEventListener('toggle',e=>{if(!e.target.open)stop()});
+   on('duetRecord',()=>{
+     stop();if(abPlayer)abPlayer.stop();
+     record(attemptTake,'录制我的练唱',600,'结束并保留');
+   });
+   async function attemptTake(blob){await attempt(()=>importTake(blob))()}
+   on('duetCopy',attempt(()=>{
+     if(editDirty||!selection||!samples)throw Error('请先在分析台确认选区。');
+     useTake(samples.subarray(at(selection[0]),at(selection[1])));
+   }));
+   on('duetCancel',cancel);on('duetDetach',detach);on('duetStop',stop);
+   on('duetMatch',attempt(()=>anchor(range)));
+   for(const [id,k] of Object.entries({PlayRef:'ref',PlayTake:'take',AB:'ab'}))
+     on('duet'+id,attempt(()=>play(k,$('duetLoop').checked)));
+   sources();refresh();mountTools();
+ }
+ function leave(){stop();slot=null}
+ document.addEventListener?.('click',e=>{if(active()&&!slot.contains(e.target))stop()},true);
+ return {catalog:()=>rows.slice(),snapshot,loadCatalog,select,attach,useTake,anchor,play,stop,detach,cancel,registerTool,mount,leave};
+})();
 let manualPair=[],reviewPair=[],abPlayer=null;
 function openPractice(s,recordAgain){
  if(editDirty||s&&s!==checkedSegment())return;
@@ -10608,11 +10874,13 @@ function lab(practice){
  const [a,b]=practice?[practice.start,practice.end]:wind(),frames=practice?practice.frames:part();
  const result=exercise(frames),s=practice?practice.s:checkedSegment();
  const first=(!practice&&selection&&!s)?null:reviewData(s).issues[0];
- $('lab').innerHTML='<div class="pagehead"><div><h1>练习室</h1><p class="muted">'+(practice?'本次对比':'当前范围')+'　'+esc(file)+'　'+issueTime({start:a,end:b})+'</p></div>'+button('return','回分析台选区')+'</div><div class="cols">'+
+ $('lab').innerHTML='<div class="pagehead"><div><h1>练习室</h1><p class="muted">'+(practice?'本次对比':'当前范围')+'　'+esc(file)+'　'+issueTime({start:a,end:b})+'</p></div>'+button('return','回分析台选区')+'</div>'+
+ (practice?'':'<article class="panel padded" id="duetBox" style="margin-bottom:18px"></article>')+'<div class="cols">'+
 '<article class="panel padded"><h2>同音强弱控制</h2><p>用一个舒适的音唱 5–8 秒，先轻，逐渐增强，再收轻，保持同一个元音。唱到不适就停。</p><div class="boxnote">'+(mode==='mix'?'请使用清唱，避免鼓点影响电平。':result.text)+'</div><div class="wrapflex">'+button('refTone','听参考音')+'<select id="refPitch">'+Array.from({length:29},(_,i)=>opt(i+45,nn(i+45),i===12)).join('')+'</select>'+button('messa','录一遍','primary')+'</div></article>'+
 '<article class="panel padded"><h2>换声区复听</h2><p>轻声唱连续的“呜”，从低到高再回到低音。用两三次相同练习核对反复出现的音色变化。</p><div class="boxnote">'+transition()+'</div><p class="note">显示转折处附近的音名。元音切换、破音和换气也会产生变化，单次测试不确定生理换声点。</p>'+button('siren','录制滑音','primary')+'</article>'+
 '<article class="panel padded"><h2>两遍对听</h2><p>'+(practice?'A 为本次分析轨上的原句。按同一练法录 B，分别试听两遍。':'可在分析台选择同一句的两次演唱，依次存入 A、B。')+'</p><div id="abbox"></div><div class="wrapflex">'+button('setA','选区存入 A')+button('setB','选区存入 B')+button('abrec',practice?'录第二遍':'录制一遍')+'</div></article>'+
 '<article class="panel padded"><h2>本次练习建议</h2><div id="todo"></div><div class="wrapflex">'+button('saveLab','保存练习')+button('sample','打开合成练习')+'</div></article></div>';
+if(!practice)window.VoiceDuet.mount();
 on('return',()=>go('desk'));on('refTone',()=>{let ac=context();ac.resume();let t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=freq(+$('refPitch').value);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.04);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+1.5)});
 let take=label=>record(f=>loadTake(f,label,'dry',{after:()=>{selection=selectedEvent=null;zoom(1000);go('lab')}}),label,30);on('messa',()=>take('同音渐强渐弱'));on('siren',()=>take('换声区滑音'));
 $('todo').innerHTML=first?'<div class="coach"><strong>'+issueTime(first)+'　'+esc(first.title)+'</strong>'+esc(first.advice)+'<p>'+esc(first.check)+'</p>'+button('hearPractice','听问题处','small')+'</div>':'<p>当前范围暂无针对性建议。</p>';

@@ -74,6 +74,16 @@ const whole = evidenceStatus({frames: F, events: evs, against, mode, start: 0, e
 ]
 ```
 
+## 练习室手动对听
+
+经典工作台 `#classic` 的「练习室 → 手动选歌」使用 `window.VoiceDuet`。独立于分析台的谱面、偏移、选区和两遍对听。无需打开麦克风即可用合成 WAV 验证，运行 `node studio_test.cjs`。原轨与练唱均在浏览器内解码为 16 kHz 单声道，沿用现有解码的 0.3 至 600 秒限制。目录、音频和匹配只在本页内存中保留，刷新即丢失，不写入工程、分析报告或练习历史。
+
+- 由用户明确选择本机导出的 `VoiceTrace.Library.1` JSON 文件并调用 `await loadCatalog(file)`。上限 64 MiB。`catalog()` 取出 `recordings` 列表。`select(recordingId)` 指定作品版本并清空先前的原轨、标调和匹配。不会自动猜歌或根据路径取音频。只接受标明自录或已有授权的条目，使用前仍须自行核对许可。
+- `await attach(file)` 在解码前核对本机 WAV 的 SHA-256 与所选版本一致，原轨上限 240 MiB。调用 `useTake(pcm)` 复制练唱的 `Float32Array`。可以重录、导入或手动复制分析台选区。换练唱后原轨保留，练唱起点归零，需要重新确认。
+- `anchor({refStart,takeStart,duration,shift:0})` 要求两轨均有音频。前两项分别为原轨秒、练唱秒，第三项是共同持续秒数。起点和时长各自四舍五入到采样点，取左闭右开区间，拒绝越界。`shift` 为用户标记的练习调相对原调的半音差（整数 −12 至 +12）。仅用于标记，播放不转调。手动匹配只用于对听，不代表获得可评分的对齐证据。
+- `await play('ref'|'take'|'ab', loop=false)` 在练习室中试听单轨或依次听 A、B，循环时从头重复。单轨只检查自身区间，交替听要求已匹配。`stop()` 停止，`detach()` 断开原轨并保留选曲，`cancel()` 同时取消选曲。两者都保留练唱。切歌或离开练习室时停止播放。文件或范围错误抛出异常，被新选择取代的异步操作返回 false。
+- `snapshot()` 返回 `{revision,reference,take,attached,refStart,takeStart,duration,shift,matched}`。未选曲或未录入时对应的 `reference`、`take` 为 null，编辑未完成的秒数可为 NaN。引用的目录行和练唱 PCM 供本机只读，禁止修改、外传或持久化。`registerTool((container, snapshot) => {...})` 在 `#duetTools` 内分配独立容器，返回注销函数。每次挂载或数据改变重建工具，播放进度不触发重建。异步结果应复核容器仍连接、版本号仍相同。
+
 ## 结果怎样展示
 
 | 字段 | 读取规则 |

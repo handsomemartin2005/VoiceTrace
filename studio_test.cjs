@@ -45,6 +45,87 @@ const ctx=vm.createContext(sandbox);
  run('backend.lyrics=true;backend.loading=false;renderStatus()');assert(!registry.asr.disabled);
  run('close();backend=null');
  if(!process.argv[2]){
+ // Manual duet. Simulate only the device/decode boundary. Use real file bytes,
+ // SHA-256, UI state transitions and scheduled audio slices from the built page.
+ {
+   run('go("lab")');
+   const duet=sandbox.window.VoiceDuet, snap=()=>duet.snapshot();
+   assert(duet&&registry.duetTools);
+   const before=run('JSON.stringify([score,offset,against,historyList,manualPair,reviewPair])');
+   const channels=[],players=[];
+   sandbox.device={
+     resume:async()=>{},createBuffer(n,length,rate){
+       assert.equal(n,1);assert.equal(rate,16000);
+       return {copyToChannel(x){assert.equal(length,x.length);this.pcm=x.slice()}};
+     },
+     createBufferSource(){const p={connect(){},start(){players.push(p);channels.push(p.buffer.pcm)},stop(){this.stopped=true}};return p}
+   };
+   sandbox.oldDecode=run('decode');
+   run('actx=device;decode=async ab=>Float32Array.from(new Int16Array(ab,44),v=>v/32768)');
+   const tone=(intro,f)=>Float32Array.from({length:64000},(_,i)=>i<16000*intro?0:.3*Math.cos(2*Math.PI*f*i/16000));
+   const a=sandbox.duetPCM=tone(.75,330),b=tone(.25,440);
+   const wav=run('wav(duetPCM)'),hash=require('node:crypto').createHash('sha256')
+     .update(Buffer.from(await wav.arrayBuffer())).digest('hex');
+   const row={workId:1,recordingId:1,title:'<b>合成曲</b>',version:'版本甲',permission:'authorized',
+      source:'manual',featureVersion:'melody-1',duration:4,step:.01,f0:Array(400).fill(0),beat:null,
+      sha256:hash,sections:[[.75,1.25],[2,3]],onsets:[.75,2]};
+   const catalog=(...rows)=>new Blob([JSON.stringify({format:'VoiceTrace.Library.1',recordings:rows})]);
+   const render=[];
+   const unsubscribe=duet.registerTool((el,s)=>{assert(el);render.push(s.revision)});
+   duet.useTake(b);
+   await duet.play('take');assert.equal(channels.at(-1).length,64000);
+   await duet.loadCatalog(catalog(row,{...row,version:'版本乙',recordingId:2,sha256:'0'.repeat(64)},
+     {...row,workId:2,recordingId:3,title:'另一首',sha256:'1'.repeat(64)}));
+   assert.equal(duet.catalog().length,3);assert.equal(snap().reference,null);
+   assert.doesNotMatch(registry.duetSong.innerHTML,/<b>/);
+   registry.duetSearch.value='版本乙';registry.duetSearch.oninput();
+   assert.match(registry.duetSong.innerHTML,/版本乙/);assert.doesNotMatch(registry.duetSong.innerHTML,/版本甲/);
+   registry.duetSearch.value='';registry.duetSearch.oninput();
+   await assert.rejects(duet.loadCatalog(catalog({...row,permission:''})));
+   await assert.rejects(duet.loadCatalog(catalog(row,row)));
+   await assert.rejects(duet.loadCatalog(catalog({...row,sections:[[3,5]]})));
+   await duet.loadCatalog(catalog(row,{...row,recordingId:2,sha256:'0'.repeat(64)}));
+   duet.select(1);
+   await assert.rejects(duet.attach(run('wav(new Float32Array(64000))')));
+   assert(!snap().attached);await duet.attach(wav);
+   assert(snap().attached);assert(!snap().matched);await assert.rejects(duet.play('ab'));
+   assert.throws(()=>duet.anchor({refStart:2,takeStart:3,duration:1.1}));
+   for(const [refStart,takeStart,duration] of [[.75,.25,.5],[2,1.5,1]]){
+     duet.anchor({refStart,takeStart,duration,shift:-2});
+     assert(snap().matched);assert.equal(snap().shift,-2);
+     const count=render.length;
+     await duet.play('ab',true);
+     assert.equal(channels.at(-1).length,duration*16000);
+     assert(Math.abs(channels.at(-1)[0]-a[refStart*16000])<.0001);
+     players.at(-1).onended();assert.deepEqual(channels.at(-1),b.slice(takeStart*16000,(takeStart+duration)*16000));
+     players.at(-1).onended();assert(Math.abs(channels.at(-1)[0]-a[refStart*16000])<.0001);
+     assert.equal(render.length,count);
+     const stale=players.at(-1).onended,n=players.length;
+     duet.stop();stale();assert.equal(players.length,n);
+   }
+   registry.duetTakeStart.value='';registry.duetTakeStart.oninput();
+   assert(!snap().matched);assert(registry.duetAB.disabled);
+   duet.anchor({refStart:2,takeStart:1.5,duration:1});
+   await duet.play('ab',true);duet.useTake(tone(.5,220));
+   assert(!snap().matched&&players.at(-1).stopped&&snap().attached);
+   duet.anchor({refStart:2,takeStart:1.75,duration:1});
+   run('saveSession()');
+   assert(!(await downloads.pop()[1].text()).includes(hash));
+   duet.detach();assert(!snap().attached&&!snap().matched&&snap().take);
+   await duet.play('take');duet.stop();
+   let release;
+   const late=duet.attach({size:wav.size,arrayBuffer:()=>new Promise(ok=>release=ok)});
+   duet.select(2);release(await wav.arrayBuffer());await late;
+   assert(!snap().attached&&!snap().matched&&snap().reference.recordingId===2);
+   await assert.rejects(duet.attach(wav));duet.cancel();
+   assert(snap().takeStart+snap().duration<=snap().take.length/16000,'cancel preserves playable B');
+   assert(!snap().reference&&snap().take);
+   await duet.play('take',true);run('go("desk")');assert(players.at(-1).stopped);
+   assert(render.length>8);unsubscribe();
+   assert.equal(run('JSON.stringify([score,offset,against,historyList,manualPair,reviewPair])'),before);
+   run('decode=oldDecode;actx=null');
+   console.log('PASS private manual duet, SHA-256, separate starts, A/B loop, retake, stale song switch and detach.');
+ }
  // Selection re-extraction in the compiled app. No manually injected diagnoses.
  await run("demoReviewTrack()");check();
  assert.equal(run('words.length'),3);
