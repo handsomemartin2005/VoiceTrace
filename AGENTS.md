@@ -1,6 +1,6 @@
 # VoiceTrace 协作规范
 
-适用仓库 [handsomemartin2005/VoiceTrace](https://github.com/handsomemartin2005/VoiceTrace)。主线为 `main`。双方使用自己的 GitHub 账号和独立工作区。**一个人同时只开发一张已指派的 Issue，一张 Issue 对应一个任务分支、一个 PR。主线只通过评审后的 PR 更新。**
+适用仓库 [handsomemartin2005/VoiceTrace](https://github.com/handsomemartin2005/VoiceTrace)。主线为 `main`。双方使用自己的 GitHub 账号和独立工作区。**一个人同时只开发一张已指派的 Issue，一张 Issue 对应一个任务分支、一个 PR。主线只通过验收后的 PR 更新。审批要求以本文第 3 节为准，取代公共流程和 CODEOWNERS 注释中的互审说明。**
 
 ## 1. Codex 每次先做什么
 
@@ -45,7 +45,7 @@ git diff --cached --stat
 3. 只修改约定文件和必要测试。新增依赖、跨模块、数据格式变动、共享函数冲突、自动化权限调整或目标不明确时，先在 Issue 写明原因、影响和建议，等维护者确认该部分。独立部分可以继续。
 4. 提交前重读规范，逐个审查新增、未跟踪、暂存及分支累计差异。按路径暂存，运行 `git diff --cached --check` 和对应测试。提交例 `fix(ui): 避免旧选区覆盖新结果 (#27)`。不夹带格式化全仓、无关重构或他人改动。
 5. 仅在用户授权后推送自己的任务分支，按 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) 向 `main` 提交。正文单独写 `Closes #实际编号` 及 `Rules-Blob: 完整文件对象ID`，保留三个隐藏标记，逐项如实勾选。缺证据时保留 Draft。修订沿用原 PR，并补上复测结果。
-6. 另一位真人审查最新提交。若有新改动则重新审查。维护者核对 Issue 验收、CI、实际产品表现、已解决的评审讨论与最新主线，执行 Squash merge。确认 Issue 已关闭、状态为 `done`，再清理已合并任务分支。未授权合并时止于建议。
+6. 按 PR 作者核对审批。**协作者的 PR 必须由维护者 @handsomemartin2005 本人审查并在 GitHub 批准最新改动**，后续改动须重新批准，禁止使用豁免代替审批。**维护者自己的 PR 无需他人批准**，可邀请协作者提供意见。维护者仅可对自己的 PR 使用审批豁免。双方都必须通过基础保护检查。维护者核对 Issue 验收、CI、实际产品表现、已解决的评审讨论与最新主线，执行 Squash merge。确认 Issue 已关闭、状态为 `done`，再清理已合并任务分支。未授权合并时止于建议。
 7. 禁止强推、改写共享历史、直接推主线、替他人删除分支、清空未知改动或擅自打标签。线上回退走新 Issue 和反向提交 PR，保留历史。
 
 ## 4. VoiceTrace 的技术底线
