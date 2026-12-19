@@ -1,0 +1,44 @@
+name: 声乐误判反馈
+description: 反馈音高、混声强弱、音色、气息稳定性或挤卡感等分析问题。
+title: "[声乐误判] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        一次只描述一个片段。**仓库公开**，请勿上传真实人声、视频、工程、歌词、模型、分析导出文件、密钥或个人信息。只写匿名时间点和必要数值，优先用「问题示范」复现。
+  - type: input
+    id: context
+    attributes:
+      label: 版本与分析条件
+      description: 写明基础版或增强版、清唱或带伴奏、是否分离人声、是否使用个人范例或模型。
+      placeholder: "例如 2.4，基础版，清唱，未分离，无自定义模型"
+    validations:
+      required: true
+  - type: input
+    id: selection
+    attributes:
+      label: 时间范围与复现操作
+      description: 按原曲起止秒数填写，说明如何选中以及是否看到「选区已重算」。
+      placeholder: "例如 4.71–8.35 秒，在音高图拖选，已重算"
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: 软件实际显示了什么
+      description: 记录音高、候选标签、证据或提示缺失的位置。若全曲与选区结果不同，请分别写明。
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: 你听到了什么，为什么觉得有偏差
+      description: 可分别描述力度、音色或音高变化。拿不准时写明疑点即可。
+      placeholder: "例如持续音很有力度，同时有偏头色彩。希望核对混声强弱为何显示为偏弱。"
+    validations:
+      required: true
+  - type: textarea
+    id: controls
+    attributes:
+      label: 对照结果（选填）
+      description: 重新分析同一选区、切换原音和分离人声或改选相邻片段时，结果有何变化？

@@ -1,0 +1,34 @@
+name: 功能建议
+description: 提议新增功能，或改进已有操作。
+title: "[建议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        每条建议聚焦一个场景。**仓库公开**，请勿上传真实人声、视频、工程、歌词、模型、密钥或个人信息。
+  - type: textarea
+    id: situation
+    attributes:
+      label: 使用场景和困难
+      placeholder: "例如反复听一个长音时，每次调整选区都要重新定位。"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 希望怎样操作
+      description: 从用户角度写出想做的动作和期待的反馈，无需提供代码。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 怎样验证改进有效
+      placeholder: "例如使用内置示范，缩放后仍能看到选区，回放起止时间不变。"
+    validations:
+      required: true
+  - type: input
+    id: constraints
+    attributes:
+      label: 希望保留的行为（选填）
+      placeholder: "例如已有键盘快捷键保持不变。"
