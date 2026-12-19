@@ -9819,6 +9819,280 @@ function startBlind(){
  });
 }
 
+// Keep manual timing separate from the automatic evidence and the two PCM buffers.
+window.VoiceAlignment=(()=>{
+ const duet=()=>window.VoiceDuet;
+ let panel,revision,serial=0,session=null,job=null;
+ const live=id=>id===serial&&panel?.isConnected&&!$('lab').hidden&&duet().snapshot().revision===revision;
+ const ready=s=>s.take&&s.attached&&s.reference&&s.reference.source!=='instrumental'&&
+   ['self_recorded','authorized'].includes(s.reference.permission);
+ const tell=t=>put('alignNotice',t);
+ const changed=()=>window.dispatchEvent?.(new Event('vtalignment'));
+ const candidate=()=>session.manual||session.matches[session.index];
+ function current(){
+   if(!session||!live(serial)||session.editing||!candidate())return null;
+   const {recording,reference,ref,take,confirmed,manual}=session;
+   return {recording,reference,ref,take,candidate:candidate(),manual:!!manual,confirmed:!manual&&confirmed};
+ }
+ // Dedicated worker. Never transfer the practice buffer or interrupt the desk.
+ function frames(take){
+   if(job?.take===take)return job.promise;
+   job?.cancel();
+   const work={take};
+   job=work;
+   work.promise=new Promise((resolve,reject)=>{
+     let worker;
+     function finish(rows){
+       worker?.terminate();
+       if(job===work)job=null;
+       if(Array.isArray(rows))resolve(rows);
+       else reject(Error('未能提取练唱旋律。'));
+     }
+     work.cancel=()=>finish();
+     let url;
+     try{
+       url=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}));
+       worker=new Worker(url);
+       worker.onerror=worker.onmessageerror=work.cancel;
+       worker.onmessage=({data})=>{if(data.p==null)finish(data.out?.frames)};
+       worker.postMessage({x:take,mode:'dry'});
+     }catch{finish()}finally{if(url)URL.revokeObjectURL(url)}
+   });
+   return work.promise;
+ }
+ function invalidate(){
+   serial++;job?.cancel();session=null;
+ }
+ function clear(){
+   invalidate();duet().stop();
+   if(live(serial))paint();
+   changed();
+ }
+ const limits=()=>({reference:session.ref.duration,recording:session.take.length/16000});
+ const axes=['reference','recording'];
+ const times=axes.flatMap(k=>[k+'Start',k+'End']);
+ function validSpan(span){
+   const upper=limits();
+   return times.every(k=>Number.isFinite(span?.[k]))&&axes.every(k=>{
+     const a=span[k+'Start'],b=span[k+'End'];
+     return a>=0&&b<=upper[k]&&Math.round(b*16000)>Math.round(a*16000);
+   });
+ }
+ // Clamp the last feature frame to the duration of its original audio.
+ function spans(){
+   const d=limits();
+   return (candidate()?.intervals||[]).map(s=>({...s,
+     recordingEnd:Math.min(s.recordingEnd,d.recording),referenceEnd:Math.min(s.referenceEnd,d.reference)
+   })).filter(validSpan);
+ }
+ function manualMap(s){
+   if(!validSpan(s))throw Error('请按先后顺序标同一句的起点和终点，不能超过任一轨的长度。');
+   const {recordingStart:a,recordingEnd:b,referenceStart:c,referenceEnd:d}=s;
+   const rate=(d-c)/(b-a);
+   return {rate,offset:c-rate*a,intervals:[{recordingStart:a,recordingEnd:b,referenceStart:c,referenceEnd:d}]};
+ }
+ async function listen(mode,start,end){
+   if(!current()||!['take','ref'].includes(mode))throw Error('请先对齐。');
+   const key=mode==='take'?'recording':'reference',limit=limits()[key];
+   // A 100 Hz feature frame can end just beyond the last PCM sample.
+   if(Number.isFinite(end)&&end>limit&&end<limit+.01)end=limit;
+   return duet().play(mode,false,{[key+'Start']:start,[key+'End']:end});
+ }
+ // Recompute the original automatic mapping on import. Reject a changed
+ // catalogue entry, audio, feature track or algorithm result before reuse.
+ async function hash(value){
+   const bytes=value instanceof Float32Array?value:new TextEncoder().encode(JSON.stringify(value));
+   const digest=await crypto.subtle.digest('SHA-256',bytes);
+   return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ async function identity(ref,take){
+   const {workId,recordingId,sha256,title,version,source,featureVersion,step,f0,sections}=ref;
+   return {format:'VoiceTrace.Alignment.1',workId,recordingId,sha256,take:await hash(take),
+     catalogue:await hash([title,version,source,featureVersion,step,f0,sections])};
+ }
+ async function saveMap(){
+   const id=serial,{ref,take,matches,index,manual,part,autoPart}=session;
+   try{
+     const doc={...await identity(ref,take),automatic:await hash(matches[index]||null),
+       index,part,autoPart:manual?autoPart:part,anchors:manual?.intervals[0]||null};
+     if(live(id))download('声迹_对齐.json',JSON.stringify(doc));
+   }catch{if(live(id))tell('未能保存，请核对浏览器是否支持本机文件指纹。')}
+ }
+ async function open(index,file){
+   if(!live(serial))return;
+   clear();
+   const id=serial,s=duet().snapshot(),{reference:ref,take}=s;
+   if(!ready(s))return tell('请先连接获准的原轨和练唱，伴奏不能用于旋律对齐。');
+   tell('正在本机核对双轨并提取旋律…');
+   try{
+     let saved=null;
+     if(file){
+       if(file.size>8192)throw Error();
+       saved=JSON.parse(await file.text());
+       if(!live(id))return;
+       const keys=await identity(ref,take);
+       if(Object.keys(keys).some(k=>saved?.[k]!==keys[k]))throw Error();
+       index=saved.index;
+     }
+     if(!live(id))return;
+     const recording=await frames(take);
+     if(!live(id))return;
+     const reference=ref.f0.map((f,i)=>({t:i*ref.step,f}));
+     const matches=alignMelody(recording,reference);
+     const chosen=index===undefined?(matches.length?0:-1):index;
+     if(!Number.isInteger(chosen)||(matches.length?!matches[chosen]:chosen!==-1||index!==undefined&&!saved))throw Error();
+     if(saved&&saved.automatic!==await hash(matches[chosen]||null))throw Error();
+     if(!live(id))return;
+     session={recording,reference,ref,take,matches,index:chosen,part:0,confirmed:index!==undefined&&!saved};
+     if(saved){
+       if(!Number.isInteger(saved.autoPart)||!(spans()[saved.autoPart]||chosen===-1&&saved.autoPart===0))throw Error();
+       session.autoPart=saved.autoPart;
+       if(saved.anchors!==null)session.manual=manualMap(saved.anchors);
+       if(!Number.isInteger(saved.part)||!spans()[saved.part])throw Error();
+       session.part=saved.part;
+     }
+     paint();changed();
+     if(file)tell('已核对版本与两轨。自动位置须重新确认后才能比较。');
+     panel.scrollIntoView?.({block:'nearest'});
+   }catch{
+     if(!live(id))return;
+     clear();
+     tell(file?'无法恢复。请核对保存的文件、目录版本、原轨及练唱，勿混用不同录音。':
+       '无法对齐，请检查音频和候选位置。当前不评分。');
+   }
+ }
+ function lane(key,label,series,regions,active){
+   const duration=limits()[key],x=t=>Math.round(t/duration*1200);
+   // Same pitch scale on both tracks. Break the stroke across unvoiced frames.
+   let line='',prev=null;
+   for(const v of series){
+     if(!(v.f>0)||(v.conf??1)<.53||v.valid===false||v.octaveUncertain){prev=null;continue}
+     const at=x(v.t);
+     if(at===prev)continue;
+     const y=clamp(Math.round(53-12*Math.log2(v.f/220)),3,89);
+     line+=(prev===null?'M':'L')+at+' '+y;
+     prev=at;
+   }
+   const shade=regions.map((s,i)=>{
+     const a=x(s[key+'Start']),b=x(s[key+'End']);
+     return '<rect x="'+a+'" width="'+Math.max(1,b-a)+'" height="92" fill="'+(i===active?'#92e1cd':'#dcf5ed')+'"/>';
+   }).join('');
+   return '<div class="flex spread"><b>'+label+'</b><small>0 – '+time(duration,2)+'</small></div>'+
+     '<svg id="alignPlot'+key+'" style="width:100%;height:84px;cursor:crosshair;background:#e1e5ec" '+
+     'role="img" aria-label="'+label+'旋律和匹配区域" viewBox="0 0 1200 92" preserveAspectRatio="none">'+shade+
+     '<path fill="none" stroke="'+(key==='reference'?'#254fa7':'#7139a1')+'" stroke-width="1.7" vector-effect="non-scaling-stroke" d="'+line+'"/></svg>';
+ }
+ function editor(){
+   const {matches,index,manual,part,recording,reference}=session;
+   const regions=spans(),selected=regions[part];
+   const list=matches.map((m,i)=>({i,start:m.intervals[0].referenceStart})).sort((a,b)=>a.start-b.start);
+   const options=list.map((m,i)=>opt(m.i,'位置 '+(i+1)+' · 原轨 '+time(m.start,2),m.i===index)).join('');
+   const field=(k,label)=>'<label>'+label+' <input id="align'+k+'" type="number" min="0" step="any" style="width:7em" value="'+
+     (selected?rnd(selected[k],6):'')+'"></label>';
+   const pair=(k,label)=>'<div class="wrapflex"><b>'+label+'</b>'+field('reference'+k,'A 原轨')+field('recording'+k,'B 练唱')+'</div>';
+   const auto=options?'<div class="wrapflex"><label>自动候选 <select id="alignChoice">'+options+'</select></label>'+
+     button('alignConfirm','确认此位置','primary')+button('alignReject','没对上，停评分')+'</div>':'';
+   const partList=regions.map((s,i)=>opt(i,'第 '+(i+1)+' 段 · A '+time(s.referenceStart,2)+' – '+time(s.referenceEnd,2),i===part)).join('');
+   const span=(s,k)=>time(s[k+'Start'],2)+' – '+time(s[k+'End'],2);
+   const play=selected?'<div class="wrapflex"><select id="alignPart" aria-label="连续对应段">'+partList+'</select>'+
+     button('alignA','听 A')+button('alignB','听 B')+button('alignAB','同句 A / B','primary')+
+     button('alignStop','停止')+'</div><p>A '+span(selected,'reference')+'　 B '+span(selected,'recording')+'</p>':'';
+   return auto+'<p id="alignVerdict" role="status">'+(manual?'人工双锚点 · 仅供回听，不评分。':
+     !selected?'未找到可靠对应，不评分。仍可标记两个锚点回听。':
+     session.confirmed?'已确认自动位置。仅比较可靠重叠部分。':
+     (matches.length>1?'发现多处相似旋律，请核对副歌位置。':'')+'尚未确认，不评分。请先对听。')+'</p>'+
+     lane('reference','A 原轨',reference,regions,part)+lane('recording','B 我的录音',recording,regions,part)+
+     '<p class="note">各轨按原时长显示。灰色未对应，浅绿已对应，深绿为当前回听段。回放保留原速和音高。</p>'+
+     play+'<h4>用两个锚点校正同一句（秒）</h4><p class="note">输入相同歌词的起止时间，或选定锚点后分别点两条旋律。</p>'+
+     '<label>点图设置 <select id="alignEdge">'+opt('Start','锚点 1 · 起点')+opt('End','锚点 2 · 终点')+'</select></label>'+
+     pair('Start','锚点 1')+pair('End','锚点 2')+
+     '<div class="wrapflex">'+button('alignApply','应用人工锚点')+button('alignUndo','撤销校正，切回自动')+
+     button('alignSave','保存对齐 JSON')+'</div>';
+ }
+ function paint(){
+   const s=duet().snapshot();
+   panel.innerHTML='<article class="boxnote"><h3>双轨旋律对齐</h3><p class="note">独立于上方手动起点。重开时请先选回同一版本并接入同一对录音。对齐文件仅含编号、指纹及位置，不含音频，请留在本机。</p>'+
+     '<div class="wrapflex">'+button('alignFind','自动找位置','primary')+button('alignRead','恢复对齐 JSON')+
+     '<input hidden id="alignFile" type="file" accept=".json"></div><p id="alignNotice" role="status"></p>'+
+     (session?editor():'')+'</article>';
+   $('alignRead').disabled=$('alignFind').disabled=!ready(s);
+   if(!ready(s))tell('请连接人声参考和练唱，当前不评分。');
+   on('alignFind',()=>open());
+   on('alignRead',()=>$('alignFile').click());
+   const input=$('alignFile');
+   input.onchange=()=>{
+     const file=input.files[0];input.value='';
+     if(file&&input===$('alignFile'))return open(undefined,file);
+   };
+   if(!session)return;
+   const {manual,matches,part}=session;
+   const span=spans()[part];
+   function refresh(){
+     serial++;duet().stop();session.editing=false;
+     paint();changed();
+   }
+   if(matches.length){
+     $('alignChoice').disabled=$('alignConfirm').disabled=!!manual;
+     $('alignChoice').onchange=()=>{
+       session.index=+$('alignChoice').value;
+       session.part=0;session.confirmed=false;refresh();
+     };
+     on('alignConfirm',()=>{session.confirmed=true;refresh()});
+     on('alignReject',()=>{session.confirmed=false;refresh()});
+   }
+   if(span){
+     $('alignPart').onchange=()=>{session.part=+$('alignPart').value;refresh()};
+     for(const [suffix,mode] of [['A','ref'],['B','take'],['AB','ab']]){
+       on('align'+suffix,async()=>{
+         const id=serial;
+         try{await duet().play(mode,false,span)}
+         catch{if(live(id))tell('无法回听，请核对两轨范围。')}
+       });
+     }
+     on('alignStop',duet().stop);
+   }
+   function edit(){
+     if(session.editing)return;
+     serial++;duet().stop();session.editing=true;
+     for(const k of ['Choice','Confirm','Reject','Part','A','B','AB','Save'])if($('align'+k))$('align'+k).disabled=true;
+     $('alignUndo').disabled=false;
+     put('alignVerdict','锚点编辑中，暂不评分。请应用或撤销。');changed();
+   }
+   for(const k of times)$('align'+k).oninput=edit;
+   for(const key of axes){
+     const plot=$('alignPlot'+key);
+     plot.onclick=e=>{
+       const rect=plot.getBoundingClientRect();
+       const t=clamp((e.clientX-rect.left)/rect.width,0,1)*limits()[key];
+       $('align'+key+$('alignEdge').value).value=rnd(t,6);edit();
+     };
+   }
+   on('alignApply',()=>{
+     const pairs=Object.fromEntries(times.map(k=>[k,$('align'+k).valueAsNumber]));
+     try{
+       const map=manualMap(pairs);
+       if(!session.manual)session.autoPart=session.part;
+       session.manual=map;session.part=0;refresh();
+     }catch(e){tell(e.message)}
+   });
+   $('alignUndo').disabled=!manual;
+   on('alignUndo',()=>{
+     if(session.manual)session.part=session.autoPart||0;
+     session.manual=null;refresh();
+   });
+   $('alignSave').disabled=!span;
+   on('alignSave',saveMap);
+ }
+ function render(el,s){
+   if(revision!==s.revision)invalidate();
+   panel=el;revision=s.revision;paint();
+   // Other duet tools can mount first and read the old, detached panel.
+   changed();
+ }
+ Promise.resolve().then(()=>window.VoiceDuet?.registerTool(render));
+ return {open,clear,frames,listen,current};
+})();
+
 function showTrainer(){
  modal('训练我的模型','<p>只用你手动确认过的正例和反例。自动候选不会当作训练答案。训练在本机运行，不上传音频。</p>'+
  '<div class="boxnote">同一技巧至少标注两段存在、两段明确不存在的样本。每段至少 0.35 秒，建议 0.8–3 秒。将清唱和带伴奏的样本分开训练。单人模型只供个人比较。</div>'+
@@ -11114,15 +11388,22 @@ window.VoiceDuet=(()=>{
    range.shift=shift;change('已手动标记相同乐段，可交替回听。',true);
    return snapshot();
  }
- async function play(mode,loop=false){
+ // A verified alignment can play independent half-open spans, leaving the
+ // equal-duration manual player and its confirmation untouched.
+ async function play(mode,loop=false,region=null){
    stop();
-   if(!['ref','take','ab'].includes(mode)||mode==='ab'&&!matched)throw Error('请先确认两轨起点。');
+   if(!['ref','take','ab'].includes(mode)||mode==='ab'&&region===null&&!matched)throw Error('请先确认两轨起点。');
    if(!active()||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
    const tracks=mode==='ab'?['ref','take']:[mode];
    const plan=tracks.map(k=>{
-     const x=k==='ref'?ref:take,start=range[k+'Start'];
-     if(!bounds(x,start,range.duration))throw Error('请检查此轨的起点和时长，确认音频覆盖了整段。');
-     return x.subarray(at(start),at(start)+at(range.duration));
+     const x=k==='ref'?ref:take,key=k==='ref'?'reference':'recording';
+     const start=region===null?range[k+'Start']:region[key+'Start'];
+     let end=region===null?at(start)+at(range.duration):at(region[key+'End']);
+     // attach() accepts a sub-millisecond duration difference after decoding.
+     if(x&&region!==null&&end>x.length&&end-x.length<=16)end=x.length;
+     if(!x||!Number.isFinite(start)||start<0||!Number.isSafeInteger(end)||end<=at(start)||end>x.length||
+        region!==null&&!Number.isFinite(region[key+'End']))throw Error('请检查此轨的起点和时长，确认音频覆盖了整段。');
+     return x.subarray(at(start),end);
    });
    const token=playback,ac=context();
    audio.pause();if(abPlayer)abPlayer.stop();
@@ -11158,7 +11439,7 @@ window.VoiceDuet=(()=>{
    put('duetRefInfo',ref?'已核对 · '+time(ref.length/rate,2):reference?'未连接 · '+time(reference.duration,2):'未选曲');
    put('duetTakeInfo',take?'已录入 · '+time(take.length/rate,2):'未录入');
    put('duetRecord',take?'重新录唱':'录一遍');
-   put('duetPair',matched?'手动匹配 · 仅回听':'未匹配 · 不评分');
+   put('duetPair',matched?'手动匹配 · 仅回听':'手动起点未确认 · 仅回听');
    $('duetPickRef').disabled=$('duetCancel').disabled=$('duetShift').disabled=$('duetTonic').disabled=!reference;
    $('duetDetach').disabled=$('duetPlayRef').disabled=!ref;
    $('duetPlayTake').disabled=!take;

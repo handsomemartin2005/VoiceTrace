@@ -752,15 +752,22 @@ window.VoiceDuet=(()=>{
    range.shift=shift;change('已手动标记相同乐段，可交替回听。',true);
    return snapshot();
  }
- async function play(mode,loop=false){
+ // A verified alignment can play independent half-open spans, leaving the
+ // equal-duration manual player and its confirmation untouched.
+ async function play(mode,loop=false,region=null){
    stop();
-   if(!['ref','take','ab'].includes(mode)||mode==='ab'&&!matched)throw Error('请先确认两轨起点。');
+   if(!['ref','take','ab'].includes(mode)||mode==='ab'&&region===null&&!matched)throw Error('请先确认两轨起点。');
    if(!active()||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
    const tracks=mode==='ab'?['ref','take']:[mode];
    const plan=tracks.map(k=>{
-     const x=k==='ref'?ref:take,start=range[k+'Start'];
-     if(!bounds(x,start,range.duration))throw Error('请检查此轨的起点和时长，确认音频覆盖了整段。');
-     return x.subarray(at(start),at(start)+at(range.duration));
+     const x=k==='ref'?ref:take,key=k==='ref'?'reference':'recording';
+     const start=region===null?range[k+'Start']:region[key+'Start'];
+     let end=region===null?at(start)+at(range.duration):at(region[key+'End']);
+     // attach() accepts a sub-millisecond duration difference after decoding.
+     if(x&&region!==null&&end>x.length&&end-x.length<=16)end=x.length;
+     if(!x||!Number.isFinite(start)||start<0||!Number.isSafeInteger(end)||end<=at(start)||end>x.length||
+        region!==null&&!Number.isFinite(region[key+'End']))throw Error('请检查此轨的起点和时长，确认音频覆盖了整段。');
+     return x.subarray(at(start),end);
    });
    const token=playback,ac=context();
    audio.pause();if(abPlayer)abPlayer.stop();
@@ -796,7 +803,7 @@ window.VoiceDuet=(()=>{
    put('duetRefInfo',ref?'已核对 · '+time(ref.length/rate,2):reference?'未连接 · '+time(reference.duration,2):'未选曲');
    put('duetTakeInfo',take?'已录入 · '+time(take.length/rate,2):'未录入');
    put('duetRecord',take?'重新录唱':'录一遍');
-   put('duetPair',matched?'手动匹配 · 仅回听':'未匹配 · 不评分');
+   put('duetPair',matched?'手动匹配 · 仅回听':'手动起点未确认 · 仅回听');
    $('duetPickRef').disabled=$('duetCancel').disabled=$('duetShift').disabled=$('duetTonic').disabled=!reference;
    $('duetDetach').disabled=$('duetPlayRef').disabled=!ref;
    $('duetPlayTake').disabled=!take;
