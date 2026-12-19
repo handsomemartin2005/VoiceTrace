@@ -6,16 +6,39 @@ const [workerScript,uiScript]=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/scrip
 let downloads=[],blobs=new Map(),sequence=0;
 let context=new Proxy({measureText:s=>({width:s.length*8}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(t,k)=>t[k]??(()=>{})});
 let registry={};
+function registerElements(html){
+ for(const match of html.matchAll(/\bid="([a-zA-Z0-9_-]+)"/g))registry[match[1]]=make(match[1]);
+}
 function make(id){
  let node={id,style:{},dataset:{},classList:{toggle(){},add(){},remove(){}},isConnected:true,scrollIntoView(){},clientWidth:800,clientHeight:240,
   getContext:()=>context,value:id==='speed'?'1':'',files:[],textContent:'',hidden:false,paused:true,currentTime:0,
   click(){if(this.download)downloads.push([this.download,blobs.get(this.href)]);if(this.onclick)return this.onclick({target:this})},
   pause(){this.paused=true},async play(){this.paused=false},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},append(){},
-  set innerHTML(s){this.raw=s;for(let m of s.matchAll(/\bid="([a-zA-Z0-9_-]+)"/g))registry[m[1]]=make(m[1])},
+  set innerHTML(s){this.raw=s;registerElements(s)},
+  insertAdjacentHTML(position,markup){
+   assert.equal(position,'beforeend','Only appending child markup is supported');
+   this.raw=this.innerHTML+markup;
+   // Register only the new markup. Re-parsing the host would discard existing handlers.
+   registerElements(markup);
+  },
   get innerHTML(){return this.raw||''}};
  return node;
 }
-for(let m of html.slice(0,html.indexOf('<script')).matchAll(/\bid="([a-zA-Z0-9_-]+)"/g))registry[m[1]]=make(m[1]);
+{
+ const host=make('testHost');
+ host.innerHTML='<button id="originalButton"></button>';
+ const original=registry.originalButton;
+ original.onclick=()=>42;
+ host.insertAdjacentHTML('beforeend','<button id="addedButton"></button>');
+ assert.equal(host.innerHTML,'<button id="originalButton"></button><button id="addedButton"></button>');
+ assert.equal(registry.originalButton,original);
+ assert.equal(registry.originalButton.click(),42);
+ registry.addedButton.onclick=()=>43;
+ assert.equal(registry.addedButton.click(),43);
+ delete registry.originalButton;
+ delete registry.addedButton;
+}
+registerElements(html.slice(0,html.indexOf('<script')));
 registry.worker=make('worker');registry.worker.textContent=workerScript;
 const document={getElementById:id=>registry[id]||null,querySelectorAll:()=>[],querySelector:()=>make('progress'),createElement:make};
 const workerFunction=vm.runInThisContext('(function(self,postMessage){'+workerScript+'\n})');
