@@ -755,6 +755,26 @@ dialog p {
   font-size: 14px;
   line-height: 1.8;
 }
+dialog .reviewItem {
+  border-block-start: 1px solid var(--hair);
+  margin-top: 14px;
+  padding: 14px 0 4px;
+  overflow-wrap: anywhere;
+}
+dialog .reviewItem .hear {
+  min-height: 44px;
+  margin: 0;
+}
+dialog .reviewItem label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+dialog .reviewItem select {
+  min-height: 44px;
+}
 dialog .line {
   padding: 11px 0;
   gap: 10px;

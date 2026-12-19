@@ -431,7 +431,7 @@ function deck() {
  <div class="waveBox" title="点击切换乐句，拖动选择时间范围"><canvas></canvas><div id="pin"></div></div>
  <div class="spread scale"><span>00:00</span><span>${tm(track.len / 2)}</span><span>${tm(track.len)}</span></div>
  <div id="notes"></div>
- <div class="spread tail">${bt("detail", "查看判断依据", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
+ <div class="spread tail">${bt("detail", "判断依据与反馈", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
  </div>`
  }</section></div>`;
   if (index !== lastSleeve) $(".case").classList.add("swapped");
@@ -653,6 +653,7 @@ function check() {
         title: reliable ? (highs ? "逐段查看" : m?.result || "无持续高音") : "暂不判断",
         note: highs ? highs.length + " 段" : h ? pitch(Math.round(midi(h.hz))) : "",
         highs,
+        reviews: reviewRows(out.guidance.issues, x1, x2),
         strength: m?.strength,
         color: m?.color,
         issue: ad?.title || (reliable ? "暂无明确复听点" : "有效人声较少"),
@@ -660,9 +661,6 @@ function check() {
         why: ad?.evidence || out.limitations[0] || "可复听当前片段。",
         how: ad?.advice || ad?.practice || (highs ? "打开判断依据，逐段回听高音，分别比较力度和音色。" : "选择人声清楚且持续的片段，检查起音和收尾。"),
         info: [
-          ad?.evidence,
-          ad?.cause,
-          ad?.check,
           h ? "主高音范围 " + tm(h.start, 1) + " – " + tm(h.end, 1) : "",
           m?.evidence,
           ...out.limitations,
@@ -691,6 +689,54 @@ function check() {
     fail();
   }
 }
+// Keep corrections on this recording, separate from the original analysis.
+const feedbackByTrack = new WeakMap();
+const feedbackChoices = ["认可", "位置不准", "判断不符", "暂不确定"];
+function getFeedback(row) {
+  return feedbackByTrack.get(track)?.get(row.key) || "";
+}
+function setFeedback(row, value) {
+  if (!row || (value !== "" && !feedbackChoices.includes(value))) return;
+  if (!value) {
+    feedbackByTrack.get(track)?.delete(row.key);
+    return;
+  }
+  if (!feedbackByTrack.has(track)) feedbackByTrack.set(track, new Map());
+  feedbackByTrack.get(track).set(row.key, value);
+}
+function reviewRows(issues, x1, x2) {
+  return issues.map((issue) => {
+    const start = Math.max(a, issue.start), end = Math.min(b, issue.end);
+    const label = tm(start, 1) + " – " + tm(end, 1);
+    const lines = [
+      ["依据", issue.evidence],
+      ["可能原因", issue.cause],
+      ["练习", issue.advice || issue.practice],
+      ["复验", issue.check],
+    ].filter(([, value]) => value).map(([name, value]) => name + " · " + value);
+    const key = JSON.stringify([x1, x2, start, end, issue.kind, issue.title, issue.evidence]);
+    return { key, start, end, label, title: issue.title, lines };
+  }).filter((row) => row.end > row.start);
+}
+function reviewDetails(rows) {
+  if (!rows?.length) return "";
+  return `<h3>逐条复听 · ${rows.length} 处</h3><p>反馈仅保留在本页，随报告导出。选“未标记”可撤销。</p>
+    ${rows.map((row, i) => `<section class="reviewItem">
+      <h4>${i + 1} · ${esc(row.title)}</h4>
+      <button class="hear" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
+      <p>${row.lines.map(esc).join("<br>")}</p>
+      <label>我的反馈<select data-feedback="${i}" aria-label="第 ${i + 1} 处反馈">
+        ${["", ...feedbackChoices].map((v) => `<option value="${v}"${getFeedback(row) === v ? " selected" : ""}>${v || "未标记"}</option>`).join("")}
+      </select></label>
+    </section>`).join("")}`;
+}
+function reviewText(rows) {
+  return (rows || []).flatMap((row, i) => {
+    const feedback = getFeedback(row);
+    return ["第 " + (i + 1) + " 处 · " + row.label + " · " + row.title, ...row.lines,
+      feedback && "我的反馈 · " + feedback];
+  });
+}
 function readout() {
   if (!$(".digest")) {
     brief();
@@ -702,7 +748,7 @@ function readout() {
   let d = report;
   $(".digest").innerHTML = !d
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
-    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">${d.highs ? "逐段依据" : "依据"} ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
+    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">${d.reviews?.length ? "依据与反馈" : d.highs ? "逐段依据" : "依据"} ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
  <section><div class="cap ${d.good ? "good" : d.status === "建议复听" ? "warn" : ""}">${ic(d.good ? "ok" : d.status === "建议复听" ? "flag" : "head")}${d.status}</div><h2>${esc(d.issue)}</h2><p>${esc(d.why)}</p><button class="hear" data-act="spot">${ic("head")}${d.target || "回听片段"}　${tm(d.spot?.[0] ?? a, 1)}</button></section>
  <section><div class="cap">${ic("target")}${d.unavailable ? "如何重新选段" : d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p>${d.unavailable ? "" : `<button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button>`}</section>`;
 }
@@ -1254,9 +1300,7 @@ function exportFile() {
           d.note,
           d.strength,
           d.color,
-          d.issue,
-          d.why,
-          d.how,
+          ...(d.reviews?.length ? reviewText(d.reviews) : [d.issue, d.why, d.how]),
           d.info,
           ...(d.highs || []).flatMap((row) => [row.label, row.description, row.evidence]),
         ]
@@ -1493,12 +1537,17 @@ function act(key) {
         pop(
           "判断依据",
           `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3>
+          ${reviewDetails(report.reviews)}
           ${(report.highs || []).map((row, i) =>
             `<section><div class="line"><button class="hear" data-high="${i}" aria-label="回听${esc(row.label)}">${ic("play")}${esc(row.label)}</button></div>
             <p><strong>${esc(row.description)}</strong><br>${esc(row.evidence)}</p></section>`
           ).join("")}
-          <p>${esc(report.info || report.why)}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
+          <p>${esc(report.info || (report.reviews?.length ? "" : report.why))}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
         );
+      all("dialog[open] [data-feedback]").forEach((input) => {
+        const row = report.reviews[+input.dataset.feedback];
+        input.onchange = () => setFeedback(row, input.value);
+      });
       break;
     case "settings":
       pop(
@@ -1520,6 +1569,11 @@ document.addEventListener("click", (e) => {
   if (!btt) return;
   let data = btt.dataset;
   if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (data.review != null) {
+    const row = report?.reviews?.[+data.review];
+    if (row) start(row.start, row.end, "spot", a);
+    return;
+  }
   if (data.high != null) {
     const row = report?.highs?.[+data.high];
     if (row) start(row.start, row.end, "spot", a);
