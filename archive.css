@@ -2341,6 +2341,51 @@ dialog::backdrop {
 dialog kbd {
   color: var(--ink);
 }
+#lessonOpen {
+  width: 100%;
+}
+#lessonPanel {
+  overflow-wrap: anywhere;
+}
+#lessonPanel section {
+  border-block-start: 1px solid var(--hair);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.lessonClip, .lessonActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 10px;
+}
+.lessonClip span, #lessonStatus {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+#lessonPanel button, #lessonOpen {
+  min-height: 44px;
+  white-space: normal;
+}
+#lessonPanel select, #lessonPanel textarea {
+  display: block;
+  margin: 6px 0 10px;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  padding: 10px;
+}
+#lessonPanel textarea {
+  resize: vertical;
+}
+.lessonText {
+  white-space: pre-wrap;
+}
+
 /* Keep the current track and its analysis out of sight throughout a blind round. */
 #popup:has(.blindAnonymous)::backdrop {
   background: #dcd7ce;

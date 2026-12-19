@@ -1430,6 +1430,149 @@ function blindTakes() {
   }, options);
   select();
 }
+// One in-page handoff. Retain the actual bookmark, never its mutable list index.
+let lesson = null;
+function openLesson() {
+  pause();
+  pop("课堂作业", '<div id="lessonPanel"></div>');
+  const d = modal(), panel = $("#lessonPanel");
+  const events = new AbortController(), options = { signal: events.signal };
+  const sample = (t) => Math.round(t * 16000);
+  const same = (m, n) => m.track === n.track && sample(m.a) === sample(n.a) && sample(m.b) === sample(n.b);
+  const available = (m) => marks.includes(m) && (!lesson ||
+    (!same(m, lesson.example) && !lesson.takes.some((t) => same(m, t.clip))));
+  const describe = (m) => esc(m.track.name) + " · " + tm(m.a, 1) + "–" + tm(m.b, 1);
+  const status = (text) => { panel.querySelector("#lessonStatus").textContent = text; };
+  let preview = null;
+
+  function stopPreview() {
+    if (!preview) return;
+    preview.onended = null;
+    preview.stop();
+    preview.disconnect();
+    preview = null;
+    status("已停止");
+  }
+  function listen(m) {
+    stopPreview();
+    if (!marks.includes(m)) return status("该收藏已移除，无法回听。");
+    if (muted || !volume) return status("音量已关闭，请先退出并调整音量。");
+    const ac = engine(), node = ac.createBufferSource();
+    const pcm = m.track.x.subarray(sample(m.a), sample(m.b));
+    node.buffer = ac.createBuffer(1, pcm.length, 16000);
+    node.buffer.copyToChannel(pcm, 0);
+    node.connect(gain);
+    node.onended = () => {
+      if (preview !== node) return;
+      node.disconnect();
+      preview = null;
+      status("已播完");
+    };
+    node.start();
+    preview = node;
+    status("正在原速回听");
+  }
+  function leave() {
+    stopPreview();
+    events.abort();
+    panel.replaceChildren();
+  }
+  d.querySelector("[data-act=close]").addEventListener("click", leave, options);
+  d.addEventListener("cancel", leave, options);
+  d.addEventListener("close", () => { if (!d.open || !panel.isConnected) leave(); }, options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopPreview(); }, options);
+  panel.addEventListener("click", (event) => event.stopPropagation(), options);
+
+  function render() {
+    stopPreview();
+    const phase = lesson?.phase || "setup", takes = lesson?.takes || [];
+    const setup = phase === "setup", student = phase === "student", teacher = phase === "teacher";
+    const title = { setup: "教师 · 布置作业", student: "学生 · 提交第 " + (takes.length + 1) + " 遍",
+      teacher: "教师 · 复听第 " + takes.length + " 遍", done: "已确认完成", ended: "已结束" };
+    const choices = setup || student ? marks.filter(available) : [];
+    const clips = [];
+    function clip(m, label) {
+      const live = marks.includes(m);
+      return `<div class="lessonClip"><span>${describe(m)}</span>
+        <button class="btn" data-lesson-hear="${clips.push(m) - 1}" ${live ? "" : "disabled"}>${live ? label : "收藏已移除"}</button></div>`;
+    }
+    const history = takes.map((t, i) =>
+      `<section><b>第 ${i + 1} 遍 · ${t.result || (phase === "ended" ? "未反馈" : "待教师反馈")}</b>
+        ${clip(t.clip, "听第 " + (i + 1) + " 遍")}
+        ${t.feedback ? '<p class="lessonText">教师反馈 · ' + esc(t.feedback) + '</p>' : ""}</section>`).reverse();
+    panel.innerHTML = `<p>仅限师生在同一设备、同一页面手动交接。无登录或身份验证，不远程传输、不导入导出、不自动点评。仅本页临时保留，刷新或关闭页面即丢失。</p>
+      <h3 tabindex="-1">${title[phase]}</h3>
+      <div class="lessonActions"><span id="lessonStatus" role="status">回听不改动选区</span><button class="btn" id="lessonStop">停止</button></div>
+      ${lesson ? '<section><b>教师范例</b>' + clip(lesson.example, "听范例") +
+        '<p class="lessonText">练习要求 · ' + esc(lesson.task) + '</p></section>' : ""}
+      ${teacher ? history.shift() : ""}
+      ${setup || student ? `<label>${setup ? "选择范例" : "选择本遍录音"}<select id="lessonPick">
+        <option value="">请选择收藏片段</option>${choices.map((m, i) => `<option value="${i}">${describe(m)}</option>`).join("")}</select></label>
+        <button class="btn" id="lessonTry">试听所选片段</button>
+        <p>${student ? "范例和已交过的片段不能重复提交。" : ""}可关闭弹窗，收藏新片段后再回到课堂。</p>` : ""}
+      ${setup || teacher ? `<label>${setup ? "练习要求" : "本遍反馈"}<textarea id="lessonText" rows="3" required autocomplete="off" spellcheck="false"></textarea></label>` : ""}
+      <div class="lessonActions">${setup || student ? `<button class="btn solid" id="lessonSend">${setup ? "布置并交给学生" : "提交并交给教师"}</button>` : ""}
+      ${teacher ? '<button class="btn" id="lessonRetry">要求重唱</button><button class="btn solid" id="lessonDone">确认完成</button>' : ""}</div>
+      ${history.join("")}
+      <div class="lessonActions">${student || teacher ? '<button class="btn" id="lessonEnd">结束作业</button>' : ""}
+      ${lesson ? '<button class="btn" id="lessonClear">清除作业</button>' : ""}</div>`;
+    d.scrollTop = 0;
+    panel.querySelector("h3").focus({ preventScroll: true });
+    const pick = $("#lessonPick"), text = $("#lessonText");
+    const latest = takes.at(-1);
+    function validText() {
+      text.setCustomValidity(text.value.trim() ? "" : setup ? "请填写练习要求。" : "请填写本遍反馈。");
+      return text.reportValidity();
+    }
+    const selected = () => pick.value === "" ? null : choices[+pick.value];
+    const bind = (selector, fn) => {
+      const button = panel.querySelector(selector);
+      if (button) button.onclick = () => { if (d.open && button.isConnected) fn(); };
+    };
+    bind("#lessonStop", stopPreview);
+    clips.forEach((m, i) => bind(`[data-lesson-hear="${i}"]`, () => listen(m)));
+    if (pick) {
+      pick.onchange = () => {
+        stopPreview();
+        $("#lessonTry").disabled = $("#lessonSend").disabled = !selected();
+      };
+      pick.onchange();
+    }
+    bind("#lessonTry", () => listen(selected()));
+    bind("#lessonSend", () => {
+      const m = selected();
+      if (!m || !available(m)) return status("请选择尚未使用的收藏片段。");
+      if (setup) {
+        if (!validText()) return;
+        lesson = { example: m, task: text.value.trim(), takes: [], phase: "student" };
+      } else {
+        takes.push({ clip: m });
+        lesson.phase = "teacher";
+      }
+      render();
+    });
+    function review(retry) {
+      if (!validText()) return;
+      latest.feedback = text.value.trim();
+      latest.result = retry ? "要求重唱" : "已完成";
+      lesson.phase = retry ? "student" : "done";
+      render();
+    }
+    bind("#lessonRetry", () => review(true));
+    bind("#lessonDone", () => review(false));
+    bind("#lessonEnd", () => {
+      if (!confirm("结束作业后不能继续提交或反馈。保留本页已有结果并结束？")) return;
+      lesson.phase = "ended";
+      render();
+    });
+    bind("#lessonClear", () => {
+      if (!confirm("清除本页的作业和每遍反馈？个人收藏不受影响。")) return;
+      lesson = null;
+      render();
+    });
+  }
+  render();
+}
 const keyHelp = () =>
   pop(
     "键盘快捷键",
@@ -1547,6 +1690,11 @@ function act(key) {
       $("#blindBegin").onclick = (e) => {
         e.stopPropagation();
         blindTakes();
+      };
+      modal().insertAdjacentHTML("beforeend", '<button id="lessonOpen" class="btn">课堂作业 · 同机交接</button>');
+      $("#lessonOpen").onclick = (e) => {
+        e.stopPropagation();
+        openLesson();
       };
       break;
     case "save": {
