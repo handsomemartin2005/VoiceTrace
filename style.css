@@ -434,3 +434,9 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #review .voicechecks summary b{margin:0}#review .scopePick{margin-bottom:12px}
 @media(max-width:370px){.voicechecks{grid-template-columns:1fr}.voicechecks summary b,.voicechecks summary span{display:inline;margin-right:5px}}
 
+#voiceProfileForm fieldset{min-width:0;max-height:35dvh;overflow:auto;margin:10px 0;padding:0 12px;border:1px solid var(--line);border-radius:10px}
+#voiceProfileForm label{padding:8px 2px;line-height:1.55;cursor:pointer}
+#voiceProfileForm label+label{border-top:1px solid var(--line2)}
+#voiceProfileForm label:has(:disabled){cursor:default;color:var(--muted)}
+#voiceProfileForm label:has(:checked){background:var(--tint)}
+#profileReport:not(:empty){margin-top:16px;scroll-margin-top:80px}

@@ -481,9 +481,83 @@ function trend(arr){
  }).join('');
  return cards?'<div class="boxnote"><b>'+esc(first.name)+'</b>　最近 '+same.length+' 次 · 按时间先后排列，跳过缺失值<div class="wrapflex">'+cards+'</div></div>':'';
 }
+// The history stores whole-take summaries, not frames. Use the same 10-frame
+// minimum as stats(), and never infer a person's identity from a title.
+function voiceProfileExclusion(row){
+ if(row?.mode!=='dry')return row?.mode==='mix'?'伴奏录音，不参与':'录音类型未知，不参与';
+ const s=row.stats;
+ if(!(Number.isFinite(s?.validSeconds)&&s.validSeconds>=.1&&Number.isFinite(s.lowHz)&&s.lowHz>0&&Number.isFinite(s.highHz)&&s.highHz>=s.lowHz))return '缺少可靠音高，不参与';
+ return '';
+}
+function voiceProfileSummary(rows){
+ const dry=rows.filter(z=>!voiceProfileExclusion(z)),groups=new Map();
+ function median(records,key){
+  const values=records.map(z=>z.stats[key]).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
+  const count=values.length,i=Math.floor(count/2);
+  return {count,value:!count?null:count%2?values[i]:(values[i-1]+values[i])/2};
+ }
+ for(const z of dry){
+  if(typeof z.name!=='string'||!z.name.trim()||!Number.isInteger(z.ref))continue;
+  const key=JSON.stringify([z.name,z.ref,z.mode]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(z);
+ }
+ const scores=Array.from(groups.values(),group=>({
+  name:group[0].name,ref:group[0].ref,count:group.length,cents:median(group,'cents'),ms:median(group,'ms')
+ }));
+ return {count:dry.length,low:median(dry,'lowHz').value,high:median(dry,'highHz').value,level:median(dry,'dynamic'),scores};
+}
+function voiceProfileReport(rows){
+ const p=voiceProfileSummary(rows);
+ if(!p.count)return '<p>没有可用的清唱记录。</p>';
+ const pitch=hz=>note(hz)+'（'+rnd(hz,3)+' Hz）';
+ const metric=(x,unit)=>(x.count?rnd(x.value,3)+' '+unit:'缺失')+' · '+x.count+' 条';
+ const scores=p.scores.map(g=>'<div class="boxnote"><b>'+esc(g.name)+'</b> · 清唱 · 参考谱编号 '+g.ref+' · '+g.count+' 条<br>音准绝对偏差 '+metric(g.cents,'音分')+'<br>起音绝对偏差 '+metric(g.ms,'ms')+'</div>').join('');
+ return '<h3>所选清唱 · '+p.count+' 条</h3><b>估计主要音域</b> '+pitch(p.low)+' – '+pitch(p.high)+'<br><b>录音电平跨度</b> '+metric(p.level,'dB')+
+  '<p class="note">来自勾选记录的整段分析。音域取有效帧的第 2 和 98 百分位，电平跨度取第 90 与第 10 百分位之差。各项按记录取中位数，偶数条取中间两值的平均，缺失项跳过。麦距和增益会影响电平，所选音域不能代表演唱极限。</p>'+
+  '<h3>同名练习、同谱、同录音类型</h3><p class="note">分别汇总每条记录的绝对偏差中位数。缺少练习名或参考谱编号的记录不参与对谱。</p>'+(scores||'<p>没有可分组的对谱记录。</p>');
+}
+function mountVoiceProfile(){
+ const tools=$('hfilter').closest?.('.wrapflex');
+ if(!tools)return;
+ const entry=document.createElement('button');
+ entry.type='button';entry.id='voiceProfile';entry.textContent='个人练习档案';
+ tools.append(entry);
+ entry.onclick=()=>{
+  const key=$('hfilter').value.trim().toLowerCase();
+  const rows=historyList.filter(z=>z.name.toLowerCase().includes(key));
+  if(!rows.length)return modal('个人练习档案','<p>当前筛选下没有记录。请先保存清唱练习，或调整筛选。</p>');
+  const sources=rows.map(z=>{
+   const reason=voiceProfileExclusion(z),date=new Date(z.date);
+   const when=Number.isFinite(date.getTime())?date.toLocaleString():'时间未知';
+   const s=z.stats,field=(value,unit)=>Number.isFinite(value)&&value>=0?value+' '+unit:'缺失';
+   const info=reason||'清唱 · 有效 '+s.validSeconds+' 秒 · '+s.lowHz+' – '+s.highHz+' Hz · 跨度 '+field(s.dynamic,'dB')+
+    (Number.isInteger(z.ref)?'<br>参考谱编号 '+z.ref+' · 音准 '+field(s.cents,'音分')+' · 起音 '+field(s.ms,'ms'):' · 无谱');
+   return '<label><input type="checkbox" '+(reason?'disabled':'')+'><b>'+esc(z.name)+'</b> · '+when+'<br><span class="muted">'+info+'</span></label>';
+  }).join('');
+  modal('个人练习档案','<div id="voiceProfileForm"><p>请只勾选同一位演唱者的清唱记录。仅在本页查看，关闭后清空选择。</p>'+
+   '<fieldset tabindex="0"><legend>当前筛选 · '+rows.length+' 条</legend>'+sources+'</fieldset>'+
+   '<div class="wrapflex"><button id="showProfile" class="primary" disabled>确认同一人并查看</button><span id="profileCount" role="status">已选 0 条</span></div>'+
+   '<section id="profileReport" tabindex="-1" aria-label="本次汇总"></section></div>');
+  const form=$('voiceProfileForm'),checks=Array.from(form.querySelectorAll('input')),report=$('profileReport');
+  const selected=()=>rows.filter((z,i)=>checks[i].checked&&!checks[i].disabled);
+  form.onchange=()=>{
+   const count=selected().length;
+   $('showProfile').disabled=!count;
+   put('profileCount','已选 '+count+' 条');
+   report.replaceChildren();
+  };
+  on('showProfile',()=>{
+   report.innerHTML=voiceProfileReport(selected());
+   report.focus();
+  });
+  $('dialog').addEventListener('close',()=>form.remove(),{once:true});
+ };
+}
 function records(){let list=historyList;$('history').innerHTML='<div class="pagehead"><div><h1>练习记录</h1><p class="muted">保存在当前设备。建议对比同一首歌、同一谱面、同一录音条件。</p></div>'+button('log','导出记录')+'</div><div class="panel padded"><div class="wrapflex"><label>筛选 <input id="hfilter" placeholder="歌名或练习名"></label></div><div id="trends"></div><div id="htable"></div></div>';
 function filter(){let arr=list.filter(z=>z.name.toLowerCase().includes($('hfilter').value.trim().toLowerCase()));$('trends').innerHTML=trend(arr);$('htable').innerHTML=arr.length?'<div class="hscroll"><table class="tbl"><thead><tr><th>练习 / 本地时间</th><th>音域</th><th>偏差中位数</th><th>复听</th><th>同音电平（前 / 中 / 后）</th><th>笔记</th><th></th></tr></thead><tbody>'+arr.map(z=>'<tr><td>'+esc(z.name)+'<br><small>'+new Date(z.date).toLocaleString()+'</small></td><td>'+esc(z.stats.range)+'</td><td>'+(z.stats.cents??'—')+' 音分<br>'+(z.stats.ms??'—')+' ms</td><td>'+z.stats.flags+' 处</td><td>'+(z.ex?[z.ex.low,z.ex.peak,z.ex.tail].join(' / ')+' dBFS':'—')+'</td><td>'+esc(z.notes)+'</td><td><button data-remove="'+list.indexOf(z)+'">删除</button></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">还没有匹配记录。完成分析后点击「保存练习」。</div>';
 $$('[data-remove]').forEach(el=>el.onclick=()=>{if(confirm('删除这条本机练习记录？')){list.splice(+el.dataset.remove,1);save('history',list);filter()}})}
+mountVoiceProfile();
 $('hfilter').oninput=filter;filter();on('log',()=>download('声迹_练习记录.json',JSON.stringify(list,null,2)))}
 const papers=[['声质紧张感的声学研究综述','https://doi.org/10.1016/j.jvoice.2025.08.018'],['Dromey 等 · 颤音中的幅度调制','https://pubmed.ncbi.nlm.nih.gov/17658720/'],['Collyer 等 · 歌唱中的呼吸模式','https://pubmed.ncbi.nlm.nih.gov/18506039/'],['YIN · 清唱基频','https://pubmed.ncbi.nlm.nih.gov/12002874/'],['Salamon 与 Gómez · 主旋律提取','https://mtg.upf.edu/node/2436'],['Ellis · 节拍跟踪','https://www.ee.columbia.edu/~dpwe/pubs/Ellis07-beattrack.pdf'],['Nakano 等 · 演唱颤音分析','https://staff.aist.go.jp/m.goto/PAPER/INTERSPEECH2006nakano.pdf'],['FMP · 谐波掩膜分离','https://www.audiolabs-erlangen.de/resources/MIR/FMP/C8/C8S2_MelodyExtractSep.html'],...lex.references.map(z=>[z.title,z.url])];
 on('sources',()=>modal('方法与依据','<h3>音高、节拍与频谱</h3><p>音频转为 16 kHz 单声道，每 10 毫秒分析一帧。清唱用 YIN 差分与累积均值归一化，混音用频谱峰、多谐波显著性和跨帧路径选择。人声增强用谐波软掩膜，只影响回听。频谱使用 1024 点 Hann 窗，显示至 6 kHz。</p><p>主要音域取连续 100 毫秒以上、质量指标至少 0.53 的音高第 2 至 98 百分位。电平跨度取第 90 和第 10 百分位之差。节拍用起音包络自相关和匀速拍点，不跟踪自由变速。</p><h3>气息和挤卡感</h3><p>气息稳定性检查同音长音内多次减弱后恢复。挤卡感检查同音突然加重时，谐波分布和周期性是否同步变化。尽量排除换字、规律颤音和渐弱。证据不足表示没有合适的对照片段。未检出线索仅指符合条件的窗口。音频不能测出气流或喉部肌肉紧张程度。这两项为复听提示，工程阈值未用独立演唱者盲标验证。</p><h3>技巧与复听</h3><p>每段可跟踪的高音都会进入混声分析。默认从 G4 起，同时检查相对高音，起始音可在高音页调整。增强版分离成功后还会独立分析分离前的原音轨，方便比较。音名只决定是否检查。强混候选综合稳定时长、音高分布、原始 H1−H2、第三至八次谐波与前两次谐波的功率比、周期性和相对电平。先检查突出峰值是否为第二谐波，再分别给出混声强弱和偏头、偏胸等音色线索。两者可以并存，偏头不自动解释为弱混。2.4 版在拖选或改时间后直接用这段采样重算。整段音频只提供相对音区和电平参照，原音轨可用时也会单独重算。只有音高线索时会说明证据不足。选区中位音和局部高音分别计算。橙红短线表示待复听区间。</p><p>颤音基于音分轨迹峰谷、周期及幅度的规则判别。音色约每 100 毫秒移动一次，综合约 260 毫秒窗内音高位置、相对电平、谐波、频谱重心和周期性。基于研究线索设计的阈值未经过跨歌手校准。</p><p>清唱模式可比较同音高音色，第三谐波、2.5–3.5 kHz 频带与起音动态只提供咽音色彩、哭腔等非特异性线索。具体失真类型、鼻化、遮盖、紧压感等需要范例或训练模型。个人范例按同模式、音高相差不超过 4.5 半音匹配。喊感提示可以与 Belting 重叠。原始 H1−H2 受元音影响，不等于闭合率。混音中的乐器、和声、压缩与混响都会影响结果。</p><h3>参考谱和字界</h3><p>音高偏差为 1200 × log₂(实测频率 / 参考频率)，起音偏差用毫秒表示。歌词估时按发声长度分配，校正后可导出。参考音符和音频必须对齐。</p><details open><summary>研究论文和资料</summary><ol>'+papers.map(([t,u])=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(u)+'">'+esc(t)+'</a></li>').join('')+'</ol></details>'));
