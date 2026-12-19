@@ -212,15 +212,47 @@ const ctx=vm.createContext(sandbox);
  run('close();lab()');assert.doesNotMatch(registry.todo.innerHTML,/class="coach"/);
  assert(registry.reviewCount.hidden);
  registry.sa.value='8';registry.sb.value='0';registry.rescan.click();assert.match(registry.scopeStatus.textContent,/时间无效/);
+ // A draft range must never authorize actions on the previous result.
+ run('select(words[1],false)');
+ const originalB=run('checkedSegment()'),priorCount=requests.length;
+ const invalid=(a,b)=>{
+   input(a,b);assert.match(registry.scopeStatus.textContent,/时间无效/);
+   assert(registry.export.disabled&&registry.playSel.disabled&&registry.contextPlay.disabled);
+   assert.equal(run('checkedSegment()'),null);assert.doesNotMatch(registry.details.innerHTML,/同音突然加重|选区已重算/);
+   assert.match(registry.details.innerHTML,/恢复上次范围/);
+ };
+ for(const [a,b] of [[0,0],['',2],[1,''],[7.8,4.2],[-.1,.2],[1,12.001],[4,4.00002]]){
+   invalid(a,b);drag(4,4);run('render()');
+   assert.match(registry.scopeStatus.textContent,/时间无效/);assert.equal(registry.sa.value,String(a));
+   assert.equal(registry.sb.value,String(b));assert(registry.export.disabled);
+   registry.restoreScope.click();assert(run('checkedSegment()')===originalB);assert.equal(registry.sa.value,4.2);
+   assert.equal(registry.sb.value,7.8);assert(!registry.export.disabled);
+ }
+ assert.equal(requests.length,priorCount);
+ registry.sa.value='3';registry.sa.oninput();assert(registry.export.disabled);assert(run('editDirty'));
+ registry.sa.onkeydown({key:'Escape',preventDefault(){}});assert.equal(registry.sa.value,4.2);
+ assert(run('checkedSegment()')===originalB);
+ input(4.2,5.1999375);assert(run('checkedSegment().eligibility.listenOnly'));
+ assert.equal(+registry.sb.value,5.1999375);assert.equal(requests.length,priorCount);
+ input(4.2,5.2);assert.equal(requests.length,priorCount+1);
+ run('select(words[1],false)');
  // An already terminated worker's late answer must not replace a new selection.
  const prevWorker=sandbox.Worker, delayed=[];
  sandbox.Worker=class{terminate(){}postMessage(data){delayed.push({w:this,data})}};
+ const reply=({w,data})=>{let self={};workerFunction(self,r=>w.onmessage({data:r}));self.onmessage({data})};
+ const okB=run('checkedSegment()');
+ run('select(words[0],false)');assert(registry.export.disabled&&registry.playSel.disabled);
+ invalid(0,0);
+ const late=delayed.pop();reply(late);
+ assert.equal(run('checkedSegment()'),null);assert(registry.export.disabled);
+ assert.match(registry.scopeStatus.textContent,/时间无效/);
+ registry.restoreScope.click();assert(run('checkedSegment()')===okB);
+ assert.equal(run('audio.currentTime'),4.2);assert.equal(delayed.length,0);
  run('select(words[0],false);select(words[1],false);select(words[2],false)');
  assert.equal(delayed.length,3);assert.equal(delayed[0].data.x.length,57600);
  run('reviewPanel()');assert.doesNotMatch(registry.review.innerHTML,/气息稳定性|全曲优先点评/);
  assert(registry.reviewExport.disabled);
  assert.equal(delayed[1].data.first,67200);assert(!delayed[1].data.frames);
- const reply=({w,data})=>{let self={};workerFunction(self,r=>w.onmessage({data:r}));self.onmessage({data})};
  reply(delayed[2]);assert.equal(run('checkedSegment().start'),8.2);
  const last=registry.details.innerHTML;assert.match(last,/丙/);
  reply(delayed[1]);reply(delayed[0]);assert.equal(run('checkedSegment().start'),8.2);assert.equal(registry.details.innerHTML,last);
@@ -228,6 +260,30 @@ const ctx=vm.createContext(sandbox);
  run('select(words[0],false);select({start:4.33,end:4.46},false)');
  assert.equal(delayed.length,5);reply(delayed[4]);assert(run('checkedSegment().eligibility.listenOnly'));
  sandbox.Worker=prevWorker;
+ // HTMLAudio clock simulation, including 1.5x outside the real menu.
+ sandbox.requestAnimationFrame=()=>1;
+ for(const speed of [.5,1,1.25,1.5]){
+   registry.speed.value=String(speed);registry.speed.onchange();
+   run('select({start:1,end:2},false);playPart();audio.currentTime=1.3');
+   registry.play.click();assert(registry.audio.paused);
+   registry.play.click();assert(!registry.audio.paused);assert.equal(run('stopAt'),2);
+   assert.equal(registry.audio.currentTime,1.3);
+   run('audio.currentTime=2.01;tick()');assert(registry.audio.paused);assert.equal(registry.audio.currentTime,2);
+   registry.repeat.click();assert(run('repeat'));run('seek(1.5)');assert.equal(run('stopAt'),2);
+   run('audio.currentTime=1.98;tick()');assert.equal(registry.audio.currentTime,1.98);
+   for(let lap=0;lap<10;lap++){
+     run('audio.currentTime=2.01;tick()');assert.equal(registry.audio.currentTime,1);assert.equal(run('stopAt'),2);
+   }
+   run('audio.currentTime=1.4;audio.pause()');
+   registry.contextPlay.click();assert.equal(registry.audio.currentTime,0);assert.equal(run('stopAt'),3);assert(!run('repeat'));
+   run('audio.currentTime=3.02;tick()');
+   assert(registry.audio.paused);assert(run('repeat'));assert.equal(registry.audio.currentTime,1.4);assert.equal(run('stopAt'),2);
+   registry.play.click();run('playWindow(1.6,1.8);audio.currentTime=1.81;tick()');
+   assert(run('repeat&&!audio.paused'));assert.equal(registry.audio.currentTime,1.4);
+   run('seek(2.1)');assert(!run('repeat'));assert.equal(run('stopAt'),null);assert.match(registry.toast.textContent,/退出循环/);
+   run('audio.pause()');
+ }
+ registry.speed.value='1';registry.speed.onchange();
  const synth=require('./probes.cjs').note('steady',609);
  for(const n of [15999,16000,16001]){
    sandbox.pcm=synth.slice(4800,4800+n);

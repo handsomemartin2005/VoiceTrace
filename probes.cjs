@@ -74,7 +74,34 @@ function evaluate(x,mode='dry',baseDb){
  const band=(name)=>!usable.length?'—':[.1,.9].map(p=>Math.round(quant(usable.map(v=>v[name]),p))).join('~');
  return {ratio:Math.round(good.length/frames.length*100),f:band('f'),db:band('db'),hnr:band('hnr'),bright:band('bright'),result,events,rows,frames};
 }
-module.exports={note,evaluate,tests,SR,DURATION};
+// Fixed synthetic inputs for both the 2.4 and candidate selection Workers.
+function regressionCases(){
+ const sustained=note('steady',609).slice(4800,20801);
+ const hard=note('hard'),steady=note('steady');
+ const backing=x=>x.map((v,i)=>v+.012*Math.sin(2*pi*164.81*i/SR)+.008*Math.sin(2*pi*246.94*i/SR));
+ const h2=Float32Array.from({length:2*SR},(_,i)=>{
+   const t=2*pi*392*i/SR;
+   return .035*Math.sin(t)+.16*Math.sin(2*t)+.05*Math.sin(3*t);
+ });
+ const padded=new Float32Array(2*SR);
+ padded.set(sustained.slice(0,1760),8000);
+ const cases=[];
+ for(const mode of ['dry','mix']){
+   for(const n of [1760,15999,16000,16001]){
+     const x=sustained.slice(0,n),at=4.94,end=(79040+n)/SR;
+     const words=[{start:4,end:at,text:'前'},{start:at,end,text:'中'},{start:end,end:7,text:'后'}];
+     cases.push({id:mode+'-'+n,x:mode==='dry'?x:backing(x),mode,at,
+       opts:{words,score:words.map(z=>({...z,midi:75}))}});
+   }
+ }
+ cases.push({id:'short-transition',x:hard.slice(Math.round(1.57*SR),Math.round(1.87*SR)),at:5.77},
+   {id:'padded',x:padded},{id:'steady',x:steady},{id:'backing',x:backing(steady),mode:'mix'},
+   {id:'h2',x:h2},{id:'vibrato',x:note('vibrato')},{id:'decay',x:note('decay')},
+   {id:'clipped',x:steady.map(v=>Math.max(-1,Math.min(1,v*20)))},{id:'silent',x:note('silent')},
+   {id:'waver',x:note('waver')},{id:'hard',x:hard,opts:{words:[{start:4.2,end:7.8,text:'乙'}]}});
+ return cases;
+}
+module.exports={note,evaluate,tests,SR,DURATION,regressionCases};
 if(require.main===module){
  const hz=Number(process.argv.find(a=>a.startsWith('--hz='))?.split('=')[1])||392;
  const mode=process.argv.includes('--mix')?'mix':'dry';
