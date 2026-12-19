@@ -629,6 +629,7 @@ window.VoiceDuet=(()=>{
  const range={refStart:0,takeStart:0,duration:8,shift:0};
  let rows=[],reference=null,ref=null,take=null,matched=false,tonic='',slot=null;
  let revision=0,loading=0,linking=0,importing=0,playback=0,player=null;
+ let mix=null,balance=50;
  const active=()=>slot&&slot===$('duetBox')&&!$('lab').hidden;
  const snapshot=()=>({revision,reference,take,attached:!!ref,...range,matched});
  function mountTools(){
@@ -647,6 +648,14 @@ window.VoiceDuet=(()=>{
  function stop(){
    playback++;
    if(player){player.onended=null;player.stop();player=null}
+   if(mix){
+     for(const {node,gain} of mix.tracks){
+       node.onended=null;
+       try{node.stop()}catch{} // Also clean up a partial start.
+       node.disconnect();gain.disconnect();
+     }
+     mix=null;
+   }
    if(active())put('duetPlaying','');
  }
  function change(message,confirmed=false){
@@ -749,16 +758,44 @@ window.VoiceDuet=(()=>{
       !Number.isFinite(duration)||!bounds(ref,refStart,duration)||!bounds(take,takeStart,duration))
      throw Error('请核对调高与两轨范围。起点加时长不能超过任一轨的长度。');
    for(const [k,v] of Object.entries({refStart,takeStart,duration}))range[k]=at(v)/rate;
-   range.shift=shift;change('已手动标记相同乐段，可交替回听。',true);
+   range.shift=shift;change('已手动标记相同乐段，可交替回听或同步混听。',true);
    return snapshot();
+ }
+ // Only confirmed manual pairs share equal-length buffers. Native loops keep one audio clock.
+ function updateBalance(){
+   const label='原唱 '+balance+'% · 我的录音 '+(100-balance)+'%';
+   put('duetMixLevels',label);
+   $('duetBalance').setAttribute?.('aria-valuetext',label);
+   if(!mix)return;
+   const when=mix.ac.currentTime;
+   mix.tracks[0].gain.gain.setValueAtTime(balance/100,when);
+   mix.tracks[1].gain.gain.setValueAtTime((100-balance)/100,when);
+ }
+ function startMix(ac,buffers,token,loop){
+   mix={ac,tracks:[]};
+   try{
+     for(const buffer of buffers){
+       const node=ac.createBufferSource(),gain=ac.createGain();
+       mix.tracks.push({node,gain});
+       node.buffer=buffer;node.loop=!!loop;
+       node.connect(gain);gain.connect(ac.destination);
+       node.onended=()=>{if(token===playback)stop()};
+     }
+     updateBalance();
+     // Schedule both starts after building the graph, never from separate ended callbacks.
+     const when=ac.currentTime+.02;
+     for(const {node} of mix.tracks)node.start(when);
+     put('duetPlaying','同步混听'+(loop?' · 循环':''));
+   }catch(e){stop();throw e}
  }
  // A verified alignment can play independent half-open spans, leaving the
  // equal-duration manual player and its confirmation untouched.
  async function play(mode,loop=false,region=null){
    stop();
-   if(!['ref','take','ab'].includes(mode)||mode==='ab'&&region===null&&!matched)throw Error('请先确认两轨起点。');
-   if(!active()||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
-   const tracks=mode==='ab'?['ref','take']:[mode];
+   if(mode==='mix'&&(!matched||region!==null))throw Error('同步混听请先手动确认两轨起点与共同片段。');
+   if(!['ref','take','ab','mix'].includes(mode)||mode==='ab'&&region===null&&!matched)throw Error('请先确认两轨起点。');
+   if(!active()||slot.closest?.('[hidden]')||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
+   const tracks=mode==='ab'||mode==='mix'?['ref','take']:[mode];
    const plan=tracks.map(k=>{
      const x=k==='ref'?ref:take,key=k==='ref'?'reference':'recording';
      const start=region===null?range[k+'Start']:region[key+'Start'];
@@ -788,7 +825,10 @@ window.VoiceDuet=(()=>{
      put('duetPlaying',(tracks[i]==='ref'?'A 原轨':'B 我的录音')+(loop?' · 循环':''));
      node.start();
    }
-   notice('');next(0);return true;
+   notice('');
+   if(mode==='mix')startMix(ac,buffers,token,loop);
+   else next(0);
+   return true;
  }
  function filterSongs(){
    const term=$('duetSearch').value.trim().toLowerCase();
@@ -808,7 +848,7 @@ window.VoiceDuet=(()=>{
    $('duetDetach').disabled=$('duetPlayRef').disabled=!ref;
    $('duetPlayTake').disabled=!take;
    $('duetMatch').disabled=!ref||!take;
-   $('duetAB').disabled=!matched;
+   $('duetAB').disabled=$('duetMix').disabled=$('duetBalance').disabled=!matched;
    $('duetTonic').value=tonic;
    for(const [name,id] of Object.entries(fields)){
      if(document.activeElement!==$(id))$(id).value=Number.isFinite(range[name])?range[name]:'';
@@ -844,9 +884,17 @@ window.VoiceDuet=(()=>{
     '<label>原调主音 <select id="duetTonic">'+opt('','未知')+keys.map((k,i)=>opt(i,k)).join('')+'</select></label>'+
     '<label>练习移调 <select id="duetShift">'+Array.from({length:25},(_,i)=>opt(i-12,(i>12?'+':'')+(i-12)+' 半音')).join('')+'</select></label></div>'+
     '<p class="note"><b id="duetKey"></b>　手动标记，回放保持录音原速和音高。可从空拍处开始，两轨保留相同时长。</p>'+
-    '<div class="wrapflex">'+button('duetMatch','确认两轨起点')+button('duetAB','A / B 交替听','primary')+
+    '<div class="wrapflex">'+button('duetMatch','确认两轨起点')+button('duetAB','A / B 交替听','primary')+button('duetMix','同步混听')+
     '<label><input id="duetLoop" type="checkbox">循环</label>'+button('duetStop','停止')+'<span class="badge" id="duetPair"></span>'+
-    '<b id="duetPlaying" role="status"></b></div><p id="duetStatus" role="status"></p><div id="duetTools"></div></details>';
+    '<b id="duetPlaying" role="status"></b></div>'+
+    '<p class="wrapflex"><label for="duetBalance">混听 · 原唱增益（%）</label>'+
+    '<input type="range" id="duetBalance" min="0" max="100" step="1" aria-describedby="duetMixHint">'+
+    '<output id="duetMixLevels" for="duetBalance"></output></p>'+
+    '<small id="duetMixHint">确认两轨起点后可同步混听。向左减小原唱，0% 只听自己，100% 只听原唱。两轨增益之和为 100%。</small>'+
+    '<p id="duetStatus" role="status"></p><div id="duetTools"></div></details>';
+   $('duetBalance').value=balance;
+   $('duetBalance').oninput=()=>{balance=clamp(+$('duetBalance').value||0,0,100);updateBalance()};
+   updateBalance();
    const attempt=fn=>async()=>{
      try{await fn()}catch(e){notice(e instanceof Error?e.message:'未能读取录音，请重新选择。')}
    };
@@ -885,7 +933,7 @@ window.VoiceDuet=(()=>{
    }));
    on('duetCancel',cancel);on('duetDetach',detach);on('duetStop',stop);
    on('duetMatch',attempt(()=>anchor(range)));
-   for(const [id,k] of Object.entries({PlayRef:'ref',PlayTake:'take',AB:'ab'}))
+   for(const [id,k] of Object.entries({PlayRef:'ref',PlayTake:'take',AB:'ab',Mix:'mix'}))
      on('duet'+id,attempt(()=>play(k,$('duetLoop').checked)));
    sources();refresh();mountTools();
  }
