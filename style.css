@@ -438,3 +438,20 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #review .voicechecks summary b{margin:0}#review .scopePick{margin-bottom:12px}
 @media(max-width:370px){.voicechecks{grid-template-columns:1fr}.voicechecks summary b,.voicechecks summary span{display:inline;margin-right:5px}}
 
+.selectionLayer{position:absolute;inset-block:0;pointer-events:none;background:#3264ee1a;border-inline:1px solid #5b83ec}
+#plotbox .selectionLayer{bottom:29px}
+#wavebox .selectionLayer{background:#2652db32;border:0}
+#plotEvidence{margin:3px 0;color:#586b86;font-size:12px;line-height:1.5}
+.plotTrack{position:relative;padding-right:6px;margin-top:4px}
+.plotTrack span{position:absolute;left:2px}
+.plotTrack>div{position:relative;height:18px;background:#f3f6fb;border-radius:4px;overflow:hidden}
+#plotEvidence .plotTrack button{position:absolute;top:1px;height:16px;min-height:0;min-width:1px;border-radius:3px;padding:0;border:0;box-shadow:inset -1px 0 #ffffff80}
+#plotEvidence .plotTrack button:hover{filter:brightness(.85)}
+#plotEvidence .pass{background:#49bb95;color:#0d493b}
+#plotEvidence .review{background:#f5c751;color:#5a3a05}
+#plotEvidence .unknown,.plotReadout span{background:#dce3ef}
+.plotReadout{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:6px}
+.plotReadout span{padding:1px 6px;border-radius:5px;font-size:11px;font-weight:600}
+#plotChoice{flex:1 1 125px;min-height:30px;min-width:0;padding:2px 6px;font-size:12px;text-overflow:ellipsis}
+#plotReason:not(:empty){padding:7px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#plotReason button{min-height:32px}
