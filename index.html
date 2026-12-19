@@ -134,8 +134,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .row .time{font-size:12px}
 .wordLine{display:flex;gap:12px;align-items:flex-start;padding:12px 20px;border-bottom:1px solid var(--line2);font-size:13px;overflow-wrap:anywhere}
 .wordLine button{flex-direction:column;white-space:normal;gap:2px;padding:7px 10px}
-.wordLine>button{width:96px;flex:none;padding-inline:5px}
-.wordLine>button b{font-size:17px}
+.wordButtons{display:flex;flex-direction:column;gap:6px;width:96px;flex:none}
+.wordButtons button{padding-inline:5px}
+.wordButtons b{font-size:17px}
+.wordButtons [data-wordmemo]{font-size:12px;color:var(--blue-ink)}
 .wordLine small{display:block;color:var(--muted);font-size:12px}
 .wordBody{min-width:0}
 .wordSteps{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
@@ -9520,6 +9522,112 @@ baseStats={range:span,lowHz:rnd(a),highHz:rnd(b),dynamic,bpm:beat.bpm||null,cent
 let cell=(k,v,u='')=>'<div class="stat"><small>'+k+'</small><b>'+v+'<sup>'+u+'</sup></b></div>';
 $('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · 已指定':' · 估计'),beat.bpm?Math.round(beat.bpm):'—','BPM')+(score.length?cell('音准绝对偏差',baseStats.cents??'—','音分')+cell('起音绝对偏差',baseStats.ms??'—','ms'):cell('电平跨度',dynamic??'—','dB')+cell('重点复听',flags,'处'));
 put('quality',(mode==='mix'?'伴奏模式跟踪主旋律，乐器与和声可能混入。':isDemo&&refFormat==='示范谱'?'合成信号用于检查曲线，不用于评价歌手。':'清唱模式适合单人、无修音的干声。')+(score.length?'偏差取中位数，成功匹配 '+c.length+' / '+score.length+' 个音。':'导入参考谱可对照音准和节奏。'))}
+// Read a single note on demand. Persist only its text under two opaque digests.
+const lyricAudioIds=new WeakMap();
+async function lyricMemoKey(pcm,position){
+ async function digest(bytes){
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+ }
+ if(!pcm?.length||!globalThis.crypto?.subtle)throw Error();
+ let track=lyricAudioIds.get(pcm);
+ if(!track){track=await digest(pcm);lyricAudioIds.set(pcm,track)}
+ return track+':'+await digest(new TextEncoder().encode(track+':'+position));
+}
+function lyricMemoStore(key,action,current,previous,text){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open('VoiceTrace.LyricNotes.1',1);
+  let blocked=false;
+  request.onblocked=()=>{blocked=true;reject()};
+  request.onerror=()=>reject();
+  request.onupgradeneeded=()=>request.result.createObjectStore('notes');
+  request.onsuccess=()=>{
+   const db=request.result;
+   try{
+    if(blocked||!current())return resolve();
+    const tx=db.transaction('notes',action==='read'?'readonly':'readwrite'),store=tx.objectStore('notes');
+    let result;
+    tx.oncomplete=()=>resolve(result);
+    tx.onabort=()=>reject();
+    // Check and write in the same transaction so two tabs cannot silently replace each other's edits.
+    const read=store.get(key);
+    read.onsuccess=()=>{
+     if(!current())return;
+     const old=read.result;
+     if(old!==undefined&&typeof old!=='string'){tx.abort();return}
+     if(action==='read'){result=old;return}
+     if(old!==previous){result='conflict';return}
+     if(action==='save')store.put(text,key);
+     else if(action==='delete')store.delete(key);
+     else if(action==='clear'){
+      const prefix=key.slice(0,key.indexOf(':')+1);
+      store.delete(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+     }
+    };
+   }catch{reject()}finally{db.close()}
+  };
+ });
+}
+async function openLyricMemo(list,i){
+ const word=words[i],pcm=samples,epoch=version;
+ if(!word||!pcm)return;
+ const position=()=>JSON.stringify([i,Math.round(word.start*16000),Math.round(word.end*16000),word.text]);
+ const original=position();
+ modal('本机笔记 · 第 '+(i+1)+' 字',
+  '<label for="lyricMemo"><b>'+esc(word.text)+'</b>　'+time(word.start,3)+'–'+time(word.end,3)+'</label>'+
+  '<textarea id="lyricMemo" autocomplete="off" spellcheck="false" disabled placeholder="记下这次想调整的地方"></textarea>'+
+  '<p id="lyricMemoStatus" role="status">正在读取本机笔记…</p>'+
+  '<div class="wrapflex">'+button('memoSave','保存笔记','primary')+button('memoCancel','取消')+button('memoDelete','删除本条')+'</div>'+
+  '<p class="note">只在此浏览器的当前站点保存笔记和识别码，不写入工程、报告或训练数据。清除站点数据、退出隐私窗口或更换浏览器后可能无法找回。</p>'+
+  '<p class="note">重开时请使用相同录音、字序、文字和字界。更改后不自动套用旧笔记，恢复原字界后可再查看。</p>'+
+  button('memoClear','清除此录音的全部逐字笔记','plain'));
+ const field=$('lyricMemo'),dialog=$('dialog');
+ const current=()=>dialog.open&&field===$('lyricMemo')&&version===epoch&&samples===pcm&&tab==='words'&&
+  list===$('wordNotes')&&words[i]===word&&position()===original;
+ const status=msg=>put('lyricMemoStatus',msg);
+ let key,previous;
+ function lock(busy){
+  field.disabled=$('memoSave').disabled=$('memoClear').disabled=busy;
+  $('memoDelete').disabled=busy||previous===undefined;
+ }
+ dialog.addEventListener('close',function discard(){
+  if(dialog.open&&field===$('lyricMemo'))return;
+  dialog.removeEventListener('close',discard);field.value='';
+  if(!dialog.open&&field===$('lyricMemo'))$('mbody').replaceChildren();
+ });
+ on('memoCancel',close);
+ lock(true);
+ try{
+  key=await lyricMemoKey(pcm,original);
+  if(!current())return;
+  previous=await lyricMemoStore(key,'read',current);
+ }catch{
+  if(current())status('无法读取本机笔记。请检查浏览器的本地存储权限和安全环境。');
+  return;
+ }
+ if(!current())return;
+ field.value=previous??'';
+ status(previous===undefined?'本字还没有笔记。点击保存后才会保留。':'已读入本机笔记。编辑后请点保存。');
+ lock(false);field.focus();
+ async function write(action){
+  if(!current()||field.disabled)return;
+  if(action==='save'&&!field.value.trim()){status('请填写笔记，或用删除本条移除旧笔记。');return}
+  if(action==='delete'&&!confirm('删除这个字的本机笔记？'))return;
+  if(action==='clear'&&!confirm('永久清除此录音的全部逐字笔记，包括旧字界的笔记？此操作无法撤销。'))return;
+  lock(true);
+  try{
+   const result=await lyricMemoStore(key,action,current,previous,field.value);
+   if(!current())return;
+   if(result==='conflict'){
+    status('笔记已在别处更改，本次未覆盖。请先复制草稿，再关闭重开。');lock(false);return;
+   }
+   close();notify(action==='save'?'笔记已保存到本机':action==='delete'?'已删除本条笔记':'已清除此录音的逐字笔记');
+  }catch{
+   if(current()){status('写入失败，未更改笔记。请检查本机存储空间或权限。');lock(false)}
+  }
+ }
+ on('memoSave',()=>write('save'));on('memoDelete',()=>write('delete'));on('memoClear',()=>write('clear'));
+}
 // Use the same 16 kHz sample boundaries as select(). against is already shifted by compareScore.
 function renderWordNotes(target){
  const refs=against.slice().sort((a,b)=>a.start-b.start),clips=[];
@@ -9557,8 +9665,9 @@ function renderWordNotes(target){
   }
   const source=word.source||'来源未知',uncertain=/估|均分|普通歌词/.test(source);
   const candidate=candidates.get(key(word));
-  return '<div class="wordLine"><button data-row="'+i+'" class="'+(word===selectedEvent?'chosen':'')+'">'+
+  return '<div class="wordLine"><div class="wordButtons"><button data-row="'+i+'" class="'+(word===selectedEvent?'chosen':'')+'">'+
    '<b>'+esc(word.text)+'</b><small>第 '+(i+1)+' 字 · 听整字</small></button>'+
+   '<button data-wordmemo="'+i+'" aria-label="第 '+(i+1)+' 字的本机笔记">本机笔记</button></div>'+
    '<div class="wordBody"><div>实测中位音 '+note(measured(a,b))+' · '+span(a,b)+'</div>'+
    '<small>字界 · '+esc(source)+(uncertain?' · 时间为估算，请核对':'')+'</small>'+
    (steps.length?'<div class="wordSteps">'+steps.join('')+'</div>':refs.length?'<small>本字没有重叠的谱音</small>':'')+
@@ -9568,8 +9677,11 @@ function renderWordNotes(target){
  target.innerHTML='<div class="strip">点字回听整字，可微调字界。'+hint+'</div><div id="wordNotes">'+lines.join('')+'</div>';
  const list=$('wordNotes');
  list.onclick=e=>{
+  if(list!==$('wordNotes')||tab!=='words'||editDirty)return;
+  const memo=e.target.closest('[data-wordmemo]');
+  if(memo)return openLyricMemo(list,+memo.dataset.wordmemo);
   const button=e.target.closest('[data-wordclip]');
-  if(!button||list!==$('wordNotes')||tab!=='words'||editDirty)return;
+  if(!button)return;
   const clip=clips[+button.dataset.wordclip];
   if(clip)playWindow(...clip);
  };
