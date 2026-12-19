@@ -46,7 +46,28 @@ for(const [start,end] of [[.23,.75],[.76,1],[0,.25]]){
   assert(!a.some(r=>r.correctedFrom));
   assert(nearby(a[Math.round(50*(start+end))].f,240));
 }
-console.log('PASS: short subharmonic error and harmonic features, real low notes, silence, boundaries, mix unchanged.');
+// Verify that an F0 correction also updates the harmonic measurements.
+function dominant(f,weights,step){
+  let phase=0;
+  return wave(t=>{
+    const freq=step&&t>=.33&&t<.65?2*f:f;
+    phase+=2*Math.PI*freq/sr;
+    return .25*weights.reduce((sum,a,j)=>sum+a*Math.sin(phase*(j+1)),0);
+  });
+}
+for(const f of [110,155.56,220,246.94]){
+  const weights=[.09,1,.12,.21,.075,.025];
+  const a=dry(dominant(f,weights,false)).slice(12,-12);
+  assert(a.every(v=>nearby(v.f,f)&&v.pitchCorrection==='dominant_H2'&&nearby(v.correctedFrom,2*f)));
+  assert(a.every(v=>Math.abs(v.h12-20*Math.log10(weights[0]))<1.6));
+  // Even-only spectra and genuine upward jumps have no resolved odd series
+  // at the proposed sub-octave. Retain the original pitch.
+  const leap=dry(dominant(f,[1,.18,.09,.04],true));
+  assert(leap.slice(40,57).every(v=>nearby(v.f,2*f)&&!v.correctedFrom));
+  const ambiguous=dry(dominant(f,[.09,1,.12,.21],false)).slice(12,-12);
+  assert(ambiguous.every(v=>!v.correctedFrom&&v.octaveUncertain));
+}
+console.log('PASS: pitch corrections, harmonic measurements, ambiguity, real leaps, silence and boundaries.');
 
 for(const [flag,seconds,start,end] of [['--short',6.85,4.02,6.46],['--long',13.83,4.95,7.98]]){
   const i=process.argv.indexOf(flag);
