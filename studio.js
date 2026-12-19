@@ -2,6 +2,167 @@
 let guidance={issues:[],summary:'',drills:[]}, modelReport='', localTimer=0, preparing=false;
 const localEndpoint=location.protocol==='http:'&&location.hostname==='127.0.0.1';
 const isService=()=>!!backend?.ffmpeg;
+// Confirmed phrase comparisons. Timing uses the two original clocks from
+// compareMelody. Keep just one numeric baseline in memory, never the audio.
+(()=>{
+ const metrics=[
+   {key:'cents',label:'音高',unit:'音分',limit:43,low:'偏低',high:'偏高'},
+   {key:'onsetMs',label:'入音',unit:'ms',limit:70,low:'早',high:'晚'},
+   {key:'durationMs',label:'时值',unit:'ms',limit:70,low:'短',high:'长'}
+ ];
+ // A fresh catalogue can reuse every metadata field with a different pitch
+ // track. Keep only ephemeral identities for the imported row and the take.
+ const ids=new WeakMap();
+ function identity(value){
+   if(!ids.has(value))ids.set(value,Symbol());
+   return ids.get(value);
+ }
+ let slot,epoch=0,mode='relative',saved=null;
+ const stamp=(a,b)=>time(a,2)+' – '+time(b,2);
+ const refTime=r=>stamp(r.referenceStart,r.referenceEnd);
+ const takeTime=r=>stamp(r.recordingStart,r.recordingEnd);
+ const n=x=>String(Math.round(x*100)/100);
+ function describe(r,m){
+   const x=r[m.key];
+   return Number.isFinite(x)?(x<0?m.low:x>0?m.high:'')+Math.abs(x)+' '+m.unit:'未评价';
+ }
+ function groupsFor(rows,sections,intervals){
+   // Prefer the catalog's pause boundaries. Without one, never bridge a gap
+   // in the confirmed path by pretending two intervals are a single phrase.
+   const groups=[];
+   let s=0,i=0;
+   for(const [index,r] of rows.entries()){
+     while(sections[s]?.[1]<=r.referenceStart)s++;
+     while(intervals[i]?.referenceEnd<=r.referenceStart)i++;
+     const inSection=sections[s]&&sections[s][0]<=r.referenceStart&&sections[s][1]>=r.referenceEnd;
+     const name=inSection?'参考段 '+(s+1):'匹配段 '+(i+1);
+     if(groups.at(-1)?.name!==name)groups.push({name,indices:[]});
+     groups.at(-1).indices.push(index);
+   }
+   for(const g of groups){
+     const a=rows[g.indices[0]],b=rows[g.indices.at(-1)];
+     g.title=g.name+' · '+stamp(a.referenceStart,b.referenceEnd);
+     g.key=JSON.stringify(g.indices.map(j=>[rows[j].referenceStart,rows[j].referenceEnd]));
+   }
+   return groups;
+ }
+ function marks(rows){
+   return metrics.map(m=>{
+     let pass=null,review=null;
+     for(const [i,r] of rows.entries()){
+       const value=r[m.key];
+       if(!Number.isFinite(value))continue;
+       const magnitude=Math.abs(value);
+       if(magnitude<m.limit){
+         if(!pass||magnitude<pass.magnitude)pass={i,magnitude};
+       }else if(!review||magnitude>review.magnitude)review={i,magnitude};
+     }
+     return {m,pass,review};
+   });
+ }
+ // Equal note weights. With different measured note sets, an apparent
+ // improvement could just be a missing difficult note.
+ function trend(prev,next){
+   if(!prev)return '';
+   if(prev.piece!==next.piece)return '参考条目已切换或曲库已重新导入，请重新记下一遍。';
+   if(prev.segment!==next.segment||prev.mode!==next.mode)
+     return '参照片段或比较模式不同，暂不对比。';
+   if(prev.id===next.id)return '已记下这一遍。再录同一句并确认对齐后可对比。';
+   const rows=metrics.map((m,i)=>{
+     const a=prev.values[i],b=next.values[i];
+     const values=x=>x.filter(Number.isFinite);
+     if(!values(a).length||a.some((v,k)=>Number.isFinite(v)!==Number.isFinite(b[k])))
+       return '<li>'+m.label+'未评价，两遍缺少相同的可测音。</li>';
+     const mean=x=>values(x).reduce((sum,v)=>sum+Math.abs(v),0)/values(x).length;
+     const u=n(mean(a)),v=n(mean(b)),direction=+v<+u?'更近':+v>+u?'更远':'持平';
+     return '<li>'+m.label+'　'+u+' → '+v+' '+m.unit+' · '+direction+'</li>';
+   });
+   return '前一遍 → 这一遍 · 本句逐音平均绝对偏差（越小越接近参考）<ul>'+rows.join('')+'</ul>';
+ }
+ function current(){
+   const a=window.VoiceAlignment?.current(),s=window.VoiceDuet.snapshot();
+   if(a?.confirmed!==true||a.manual||!a.candidate||!a.ref||!a.take||a.ref!==s.reference||a.take!==s.take)return null;
+   return a;
+ }
+ function render(chosen){
+   const root=slot,serial=++epoch;
+   if(!root?.isConnected)return;
+   root.innerHTML='';root.onclick=root.onchange=null;
+   if($('lab').hidden)return;
+   const a=current(),s=window.VoiceDuet.snapshot();
+   const erase=saved?'<button class="plain small" id="phraseErase">删除本页对照记录</button>':'';
+   const title='<h3>同句复练</h3>';
+   const remove=()=>{saved=null;render()};
+   const result=a?compareMelody(a.recording,a.reference,a.candidate,{mode,confirmed:true}):null;
+   if(result?.status!=='ok'){
+     const coverage=result?.totalSeconds?'覆盖率 0% · '+n(result.totalSeconds)+' 秒未评价':'未评价 · 暂无覆盖率';
+     root.innerHTML=title+'<p class="note">'+coverage+' · '+(a?'缺少可靠重叠或对应位置已变化，请重新对齐。':
+       '请先确认自动对齐的段落。手动起点只能用于回听。')+'</p>'+erase;
+     root.onclick=e=>{if(epoch===serial&&e.target.closest('button')?.id==='phraseErase')remove()};
+     return;
+   }
+   const {rows}=result,checks=marks(rows);
+   const groups=groupsFor(rows,a.ref.sections||[],a.candidate.intervals);
+   const focus=checks.filter(x=>x.review).sort((x,y)=>y.review.magnitude/y.m.limit-x.review.magnitude/x.m.limit)[0];
+   const priority=groups.findIndex(g=>g.indices.includes(focus?.review.i));
+   const piece=identity(a.ref);
+   const prior=saved?.piece===piece?groups.findIndex(g=>g.key===saved.segment):-1;
+   const group=groups[chosen]||groups[prior]||groups[priority]||groups[0];
+   const now={piece,mode,id:identity(a.take),segment:group.key,
+     values:metrics.map(m=>group.indices.map(i=>rows[i][m.key]))};
+   const listen=i=>'<div class="wrapflex"><button class="small" data-hear="ref" data-row="'+i+'"'+
+     (s.attached?'':' disabled')+'>原唱 '+refTime(rows[i])+'</button>'+
+     '<button class="small" data-hear="take" data-row="'+i+'">我的 '+takeTime(rows[i])+'</button></div>';
+   function example(hit,m,pass){
+     if(!hit)return '<p class="note">'+(pass?'没有可展示的达标音':'没有可定位的超标音')+'</p>';
+     return '<p><span class="badge '+(pass?'ok':'warn')+'">'+(pass?'达标':'优先复听')+'</span> '+
+       describe(rows[hit.i],m)+'</p>'+listen(hit.i);
+   }
+   const panel=checks.map(({m,pass,review})=>'<article class="boxnote"><b>'+m.label+' · 绝对差小于 '+m.limit+' '+m.unit+
+     '</b>'+(pass||review?example(review,m,false)+example(pass,m,true):'<p>未评价 · 缺少可靠起止边界或时钟。</p>')+'</article>');
+   const first=focus?'<p><b>先练'+groups[priority].title+' 的'+focus.m.label+'</b>　'+describe(rows[focus.review.i],focus.m)+
+     '。先听两轨同一个音，下一遍只调整这一项。</p>'+listen(focus.review.i):'<p>已测音中暂无超出练习目标的片段。</p>';
+   const option=(k,label)=>'<option value="'+k+'"'+(mode===k?' selected':'')+'>'+label+'</option>';
+   root.innerHTML='<article class="boxnote">'+title+'<label>比较模式 <select id="phraseMode">'+
+     option('relative','相对调 · 扣除整体移调')+option('original','原调 · 保留整体移调')+'</select></label>'+
+     '<p>录唱覆盖率 '+n(100*result.coverage)+'%　·　已比较 '+n(result.comparedSeconds)+' / '+n(result.totalSeconds)+
+     ' 秒　·　未评价 '+n(result.uncomparedSeconds)+' 秒</p>'+
+     '<p class="note">静音、缺少可靠基频或重叠不足的部分不计入。遇到跳句或边界不清时，入音或时值可能缺测。'+
+     (s.attached?'':'连接原轨后可听原唱。')+'</p>'+first+
+     '<p class="note">按各项偏差相对练习目标的倍数安排复听。时值暂沿用入音容差。这些目标仅供练习，未经真人校准。匹配只说明位置对应。</p>'+
+     '<div class="cols">'+panel.join('')+'</div><p><label>对照段落 <select id="phraseGroup">'+
+     groups.map((g,i)=>'<option value="'+i+'"'+(g===group?' selected':'')+'>'+g.title+'</option>').join('')+'</select></label></p>'+
+     '<div class="wrapflex"><button id="phraseSave">记下这一遍</button><button id="phraseRepeat" class="primary">记下并录 B 遍</button>'+erase+'</div>'+
+     '<p class="note">只在本页保留一条数值记录，重新记下会替换。复测时选同一版本、同一段和同一模式。</p>'+
+     '<div role="status">'+trend(saved,now)+'</div><details><summary>逐音差异和回听 · '+group.indices.length+' 个音</summary>'+
+     '<div class="hscroll"><table class="tbl"><tr><th>两轨原时间</th><th>音高</th><th>入音</th><th>时值</th></tr>'+
+     group.indices.map(i=>'<tr><td>'+listen(i)+'</td>'+metrics.map(m=>'<td>'+describe(rows[i],m)+'</td>').join('')+'</tr>').join('')+
+     '</table></div></details><p id="phraseError" role="alert"></p></article>';
+   const live=()=>epoch===serial&&root.isConnected&&!$('lab').hidden&&window.VoiceDuet.snapshot().revision===s.revision&&
+     current()?.candidate===a.candidate;
+   root.onchange=e=>{
+     if(!live())return;
+     if(e.target.id==='phraseMode'){mode=e.target.value;render(groups.indexOf(group))}
+     if(e.target.id==='phraseGroup')render(+e.target.value);
+   };
+   root.onclick=async e=>{
+     const el=e.target.closest('button');if(!el||!live())return;
+     if(el.id==='phraseErase')return remove();
+     if(el.id==='phraseSave'||el.id==='phraseRepeat'){
+       saved=now;render(groups.indexOf(group));
+       if(el.id==='phraseRepeat')$('duetRecord').click();
+       return;
+     }
+     const {hear,row}=el.dataset,r=rows[+row];
+     if(!r||!['ref','take'].includes(hear))return;
+     const field=hear==='ref'?'reference':'recording';
+     try{await window.VoiceAlignment.listen(hear,r[field+'Start'],r[field+'End'])}
+     catch{if(live())$('phraseError').textContent='暂时无法回听，请核对音轨和对应时间。'}
+   };
+ }
+ window.addEventListener?.('vtalignment',()=>render());
+ Promise.resolve().then(()=>window.VoiceDuet?.registerTool(el=>{slot=el;render()}));
+})();
 function reviewRecording(){
  if(expireBlind)expireBlind();
  const skip=VoiceHigh.listenOnly(samples?.length);
