@@ -10250,7 +10250,7 @@ function brief() {
       ]
         .map(([e, c, v]) => `<div><div class="micro">${e} / ${c}</div><b>${esc(v)}</b></div>`)
         .join("")}</div>
- <div class="spread advice"><b>${esc(d.issue)}</b>${bt("spot", d.target || "听这一处", "head", "labelBtn", true)}</div><p>${esc(d.how)}</p>`
+ <div class="spread advice"><b>${esc(d.issue)}</b>${bt("spot", d.target || "听这一处", "head", "labelBtn", true)}</div><p>${esc(d.unavailable ? d.why + d.how : d.how)}</p>`
     : "<p>正在本机分析选区…</p>";
   drawWave();
 }
@@ -10383,8 +10383,25 @@ function check() {
         return;
       }
       if (!e.data.out) return;
-      let out = e.data.out,
-        h = out.highs.slice().sort((x, y) => y.end - y.start - (x.end - x.start))[0],
+      const out = e.data.out;
+      worker.terminate();
+      worker = null;
+      // Voiced coverage alone cannot establish continuous support for coaching.
+      if (out.eligibility.referenceRanges.length === 0) {
+        report = {
+          title: "暂不判断",
+          issue: "发声依据不足",
+          status: "仅供回听",
+          why: out.eligibility.reason,
+          how: "请重新框选一段有连续发声的清唱，至少保留一秒。",
+          target: "回听选区",
+          spot: [a, b],
+          unavailable: true,
+        };
+        readout();
+        return;
+      }
+      const h = out.highs.slice().sort((x, y) => y.end - y.start - (x.end - x.start))[0],
         m = h?.mix,
         ad = out.guidance.issues[0],
         reliable = out.metrics.voicedPct >= 35;
@@ -10410,8 +10427,6 @@ function check() {
         target: ad ? "听这一处" : "回听选区",
         spot: ad ? [Math.max(a, ad.start - 0.3), Math.min(b, ad.end + 0.3)] : [a, b],
       };
-      worker.terminate();
-      worker = null;
       readout();
     };
     worker.postMessage(
@@ -10444,7 +10459,7 @@ function readout() {
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
     : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">依据 ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
  <section><div class="cap ${d.good ? "good" : d.status === "建议复听" ? "warn" : ""}">${ic(d.good ? "ok" : d.status === "建议复听" ? "flag" : "head")}${d.status}</div><h2>${esc(d.issue)}</h2><p>${esc(d.why)}</p><button class="hear" data-act="spot">${ic("head")}${d.target || "回听片段"}　${tm(d.spot?.[0] ?? a, 1)}</button></section>
- <section><div class="cap">${ic("target")}${d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p><button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button></section>`;
+ <section><div class="cap">${ic("target")}${d.unavailable ? "如何重新选段" : d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p>${d.unavailable ? "" : `<button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button>`}</section>`;
 }
 function makeWorker() {
   let u = URL.createObjectURL(new Blob([$("#worker").textContent], { type: "text/javascript" }));
