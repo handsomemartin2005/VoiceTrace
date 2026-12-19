@@ -1244,28 +1244,43 @@ function exportFile() {
 }
 let fileToken = 0,
   importWorker;
+function retireImport() {
+  fileToken++;
+  importWorker?.terminate();
+  importWorker = null;
+}
 function startImport() {
+  retireImport();
   pop(
     "导入本地音频",
     `<p>声音只在这台设备上解码与分析。唱片档案支持浏览器可解码、时长不超过 3 分钟的音频。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
   );
+  // A dialog's close event is queued. Invalidate before that event so a
+  // completed Worker cannot commit between the user's click and cleanup.
+  modal().querySelector('[data-act="close"]').onclick = retireImport;
 }
 $("#choose").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
-  if (!file) return;
-  let token = ++fileToken;
-  const notify = (s) => {
-    if ($("#upload") && token === fileToken) $("#upload").textContent = s;
+  const upload = $("#upload");
+  if (!file || !modal().open || !upload) return;
+  retireImport();
+  const token = fileToken;
+  const current = () => token === fileToken && modal().open && $("#upload") === upload;
+  const fail = (message) => {
+    if (!current()) return;
+    retireImport();
+    upload.textContent = message;
   };
   try {
     let kind = $("#kind").value;
     if (file.size > 64 * 1024 * 1024) throw Error("请选择小于 64 MiB 的音频");
     pause();
-    notify("正在解码…");
-    let ctx = engine(),
-      buf = await ctx.decodeAudioData(await file.arrayBuffer());
-    if (token !== fileToken) return;
+    upload.textContent = "正在解码…";
+    const ctx = engine(), bytes = await file.arrayBuffer();
+    if (!current()) return;
+    const buf = await ctx.decodeAudioData(bytes);
+    if (!current()) return;
     if (buf.duration > 180 || buf.duration < 0.1) throw Error("请选择 0.1 秒至 3 分钟的音频。");
     const off = new OfflineAudioContext(1, Math.round(buf.duration * 16000), 16000),
       node = off.createBufferSource();
@@ -1273,21 +1288,15 @@ $("#choose").onchange = async (e) => {
     node.connect(off.destination);
     node.start();
     let x = (await off.startRendering()).getChannelData(0);
-    if (token !== fileToken) return;
-    notify("正在提取音高…");
-    importWorker?.terminate();
-    let worker = (importWorker = makeWorker());
-    worker.onerror = () => notify("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
+    if (!current()) return;
+    upload.textContent = "正在提取音高…";
+    const worker = (importWorker = makeWorker());
+    worker.onerror = worker.onmessageerror = () => fail("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
     worker.onmessage = ({ data }) => {
-      if (token !== fileToken) return;
-      if (data.error) {
-        worker.terminate();
-        importWorker = null;
-        notify("无法分析，请使用另一段录音。");
-        return;
-      }
+      if (!current()) return;
+      if (data.error) return fail("无法分析，请使用另一段录音。");
       if (data.p != null) {
-        notify("正在分析音轨　" + Math.round(data.p * 100) + "%");
+        upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
         return;
       }
       let t = {
@@ -1301,21 +1310,20 @@ $("#choose").onchange = async (e) => {
       };
       makeWave(t);
       tracks.push(t);
-      worker.terminate();
-      importWorker = null;
+      retireImport();
       modal().close();
       page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
   } catch (e) {
-    notify(e.message.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
+    fail(e.message?.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
   }
 };
+modal().oncancel = retireImport;
 modal().onclose = () => {
-  fileToken++;
-  importWorker?.terminate();
-  importWorker = null;
+  // An earlier close may arrive after the next import dialog has opened.
+  if (!modal().open) retireImport();
 };
 function zoomTo(k) {
   if (page !== "studio") return;
