@@ -56,6 +56,23 @@
 
 保留旧工程读取与错误提示。变更格式须用合成音做旧版读取、新版往返和损坏输入测试。**工程本身含录音。** 禁止将真实工程、原媒体、歌词、模型、缓存、未脱敏报告或调试响应附在公开 Issue、PR、日志及构建产物中。
 
+## 对齐后的逐音比较
+
+`compareMelody(recording, reference, candidate, options)` 接受下节的两份原始帧数组和其中一个匹配候选。换录音、参考曲目或范围后应重新对齐。若有多个相近解，先让用户确认对应段落，再传 `confirmed: true`。相同候选可以直接切换比较模式。
+
+```js
+const relative = compareMelody(recording, reference, candidate, {mode: 'relative', confirmed})
+const original = compareMelody(recording, reference, candidate, {mode: 'original', confirmed})
+```
+
+- 默认 `relative` 扣除已识别的整体移调，`original` 保留原调差异。返回 `mode`、`status`、`transpose`、`rate`、`offset`。仅 `status === 'ok'` 有比较结果。歧义未确认时为 `ambiguous`，资料不足或锚点与输入不符时为 `insufficient`。两者都返回空的 `rows` 和空值摘要。
+- `rows[]` 按原时间记录 `recordingStart`、`recordingEnd`、`referenceStart`、`referenceEnd` 和有效重叠秒数 `comparedSeconds`。`originalCents` 为重叠帧 1200 × log₂(录唱频率 / 参考频率) 按实际重叠秒数加权的中位数，`relativeCents` 再减 100 × `transpose`，`cents` 取所选模式的值。正值偏高。
+- `onsetMs` 为录唱起点减去按全局时钟换算的参考起点，正值表示晚进。`durationMs` 为录唱时值减参考时值除以 `rate` 的结果，正值表示拉长，单位均为毫秒。首尾被截断或边界不可靠时对应项为 `null`。跨越明显跳句后至少需要三个锚点支持新的重叠范围，原时钟不再适用时起音偏差留空。不会用局部路径拉平节奏差。
+- 只计两条时间轴上都有可靠基频的交集，单音至少重叠 80 ms 且覆盖较短一方的 45%。`totalSeconds` 按录唱输入从第一帧到最后一帧末端计算，包含静音。`comparedSeconds` 与 `uncomparedSeconds` 分别给出参与和未参与比较的秒数，`unmatched` 列出未比较录唱区间 `{start,end}`。`coverage` 是参与秒数除以完整录唱秒数，和定位阶段的可用帧覆盖率分母不同。
+- `summary` 给出逐音绝对值中位数 `medianAbsCents`、`medianAbsOnsetMs`、`medianAbsDurationMs`，忽略未测项，无有效值时为 `null`。这些指标不计音色或身份相似度，不提供总分。未匹配音不进入误差统计，应同时查看未比较时长。
+
+`node align_test.js` 使用独立合成输入分别改变移调、整体速度和延迟、单音音高、起音、时值、停顿与音色。整体升 5 半音后额外升 65 音分，原调显示 +565 音分，相对模式显示 +65 音分。人为推迟 200 ms 的单音仍显示 +200 ms。
+
 ## 局部旋律对齐
 
 `align.js` 单独导出 `alignMelody(recording, reference)`，网页全局和 CommonJS 均可调用。它只对调用者指定的两份旋律做比较，不检索歌曲、不改输入、不替换原有 `compareScore` 或 Worker 消息。
