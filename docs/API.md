@@ -36,6 +36,44 @@
 - `referenceRanges=[{start,end,role}]` 记录当前问题的对照依据。气息回落的每个落点分别有前、后两段参照。突然加重有变化前、后两段参照。角色为 `before` 和 `after`。相邻窗合并的音色或重音事件仅保留包围区间 `event`，无法还原获选的单个窗口。没有已知时段时返回空数组。这里与判断整段连续性的 `eligibility.referenceRanges` 用途不同。
 - 气息和挤卡的诊断及对应事件也带上述范围。旧结果没有新字段时用原问题起止播放，未知参照留空。只有明确选择新范围后才重算，不能把回放长度当作原分析时长。
 
+## 有证据的练习状态
+
+`coach.js` 新增可选的纯函数 `evidenceStatus` 和 `evidenceClipped`。原有 `buildCoach`、`compareScore`、Worker 消息和工程格式均不变。状态带和报告可在同一份分析结果上计算一次，共用返回数组。
+
+```js
+// 已完成复算的选区。只用该选区的原曲坐标与测量，不要再加 origin。
+const local = evidenceStatus({...scope, against: scope.comparisons, clipped: scope.metrics.clipped})
+// 全曲。更换录音后，按本次实际分析的 PCM 重新检查削波。
+const clipped = evidenceClipped(samples)
+const whole = evidenceStatus({frames: F, events: evs, against, mode, start: 0, end: dur, clipped})
+```
+
+- `frames` 为目标内逐帧完整的 100 Hz 序列，第一帧在 `start`。区间为原曲绝对秒 `[start,end)`，时间非法返回空数组。`events` 和 `against` 必须来自同一录音、模式、范围和参考谱版本。无谱时传 `against: []`。不要直接用 `VoiceSection.run` 内部的相对时间调用。
+- `evidenceClipped(samples)` 检查 16 kHz 单声道采样。绝对值超过 0.998 的样本占比大于 0.001 时返回 true。缺失、空数组、非有限值返回 null。只有明确的 `clipped: false` 才允许评价，旧工程没有该证据时保留未知。混音、未指定录音模式、已知干扰（可传 `interference: true`）和不足 16,000 样本的独立片段均不可评价。
+- 有效输入按完整参考音、再按长音候选返回各段结果。某项没有候选时仍返回一条覆盖目标范围的不可评价说明。每条含 `kind`、`label`、`state`、`applicable`、`source`、`start`、`end`、`value`、`unit`、`criterion`、`reason`。两个指标可重叠，不能互相代替或合成总分。
+
+| 状态 | 展示与回听 |
+|---|---|
+| `pass` 达标 | 绿色仅表示该时段的实测值满足该项标准。显示参照、实测值和标准 |
+| `review` 需复听 | 黄色需显示实测差异和相应区间的回听入口。保留演唱意图的可能性 |
+| `unknown` 不可评价 | 中性显示原因，`applicable=false`，`source` 与 `value` 均为 null。不能用零代替缺测 |
+
+仅前两态 `applicable=true`。混声强弱、明亮度和 `checks[].state` 的 `clear` 均不产生达标证据。以下阈值只用于练习对照，未做真人准确率验证。
+
+1. 两项均要求测量区间位于至少一秒连续可靠的人声内。逐帧检查 90–950 Hz、电平高于 −62 dB、跟踪可信度至少 0.65、估计谐噪比至少 7 dB、无八度疑点，有谱平坦度时须小于 0.16。遇到断帧、滑音、颤音等装饰时保守拒判。相邻跳变超过 65 音分切开音高轨迹。跨轨迹或同一连续轨迹总跨度超过 119 音分时拒判，避免把慢滑音两端当成直声。
+2. `pitch` 以参考谱为参照（`score`）。完整音长至少 0.18 秒，须有可核对的起音和前一帧。裁切边界本身不能证明对齐。起音绝对偏差须小于 70 ms，中心音绝对偏差须小于 180 音分。至少四个音有两项测量时，若有符号偏差的中位数绝对值达到 70 ms 或 80 音分，先核对时间和调性。按 A4 = 440 Hz 复核音符 17% 至 86% 处的中心音与对谱值是否相符，结果为有符号音分差，绝对值小于 43 音分才达标。
+3. `stability` 以长音自身为参照（`self`），可脱离参考谱使用。对至少 0.78 秒的 `dynamics.sustain`，沿用长音保持段的口径去掉时间首尾各 8%，由其余基频换算音分，计算第 90 与第 10 百分位之差。四舍五入到 0.1 音分后，小于 41 音分才达标。达标只说明这段长音的音高分布较集中。
+
+在仓库根目录运行 `node evidence_status_test.js --examples`。以下为相同合成 440 Hz 长音分别对照 MIDI 69、MIDI 68 和不提供参考谱时的目标音准输出。
+
+```json
+[
+  {"kind":"pitch","label":"目标音准","criterion":"中心音与参考音的偏差绝对值小于 43 音分","state":"pass","applicable":true,"source":"score","start":0.2,"end":1.8,"value":0,"unit":"音分","reason":"参考音 MIDI 69，起音偏差 0 ms，中心音偏差 0 音分。"},
+  {"kind":"pitch","label":"目标音准","criterion":"中心音与参考音的偏差绝对值小于 43 音分","state":"review","applicable":true,"source":"score","start":0.2,"end":1.8,"value":100,"unit":"音分","reason":"参考音 MIDI 68，起音偏差 0 ms，中心音偏差 100 音分。"},
+  {"kind":"pitch","label":"目标音准","criterion":"中心音与参考音的偏差绝对值小于 43 音分","state":"unknown","applicable":false,"source":null,"start":0,"end":2,"value":null,"unit":"音分","reason":"缺少完整的参考谱音符。"}
+]
+```
+
 ## 结果怎样展示
 
 | 字段 | 读取规则 |
