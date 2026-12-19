@@ -2,8 +2,12 @@
 const VoiceSection=(()=>{
  const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
  const median=a=>a.length?a.sort((a,b)=>a-b)[Math.floor((a.length-1)/2)]:null;
- function attach(frames,events,words,mode,baseDb,seconds){
-   const diag=VocalReview.scan(frames,{mode,events,words,baseDb});
+ function attach(frames,events,words,mode,baseDb,seconds,review=VoiceHigh.reviewScope(frames,mode,Math.round(seconds*16000))){
+   events=events.filter(e=>review.referenceRanges.some(r=>VoiceHigh.overlap(r,e)>0));
+   const diag=VocalReview.scan(frames,{mode,events,words,baseDb,review});
+   const canReview={mix:events.some(e=>e.method==='high')};
+   for(const check of diag.checks)canReview[check.kind]=check.state!=='unknown';
+   diag.eligibility={...review,target:{start:0,end:seconds},canReview};
    const extra=[];
    for(const v of diag.issues){
      v.start=clamp(v.start,0,seconds);v.end=clamp(v.end,0,seconds);
@@ -32,19 +36,29 @@ const VoiceSection=(()=>{
    const shift=(d.offset||0)-start;
    const notes=d.score.filter(z=>z.start+shift>=-1e-6&&z.end+shift<=length+1e-6);
    const against=notes.length?bounded(compareScore(frames,notes,{offset:shift})): [];
+   const review=VoiceHigh.reviewScope(frames,mode,x.length);
+   const supported=review.referenceRanges.length>0;
+   const inContext=z=>review.referenceRanges.some(r=>VoiceHigh.overlap(r,z)>0);
 
    const templates=(ctx.templates||[]).map(t=>t.source===ctx.source?
        {...t,start:t.start-start,end:t.end-start}:t);
    const c={...ctx,mode,origin:start,words,segments:words,templates,excludeSelf:true};
-   let events=[...detectPhrases(frames,c),...detectTech(frames,{...c,deferHigh:true})];
-   if(model)events.push(...predictTrained(frames,model,c));
+   let events=supported?[...detectPhrases(frames,c),...detectTech(frames,{...c,deferHigh:true})]:[];
+   if(supported&&model)events.push(...predictTrained(frames,model,c));
    for(const z of against)if(Number.isFinite(z.ms)&&Math.abs(z.ms)>70)
      events.push({id:z.ms>0?'phrasing.behind':'phrasing.ahead',start:z.start,end:z.end,score:.7,
        evidence:'相对参考谱起音'+(z.ms>0?'晚 ':'早 ')+Math.abs(z.ms)+' ms。',advice:'先排除录音延时，再慢速核对字头。'});
-   const batch=VoiceHigh.integrate(frames,bounded(events),words,mode,{entryNote,reference});
+   const batch=VoiceHigh.integrate(frames,bounded(events),words,mode,{entryNote,reference,review});
    const highs=bounded(batch.rows);
-   const {diag,events:local}=attach(frames,bounded(batch.events),words,mode,reference?.baseDb,length);
-   const guidance=buildCoach({frames,words,events:local,mode,against,highs,duration:length,diagnostics:diag,origin:start});
+   const {diag,events:local}=attach(frames,bounded(batch.events),words,mode,reference?.baseDb,length,review);
+   const eligibility={...diag.eligibility,target:{start,end},referenceRanges:review.referenceRanges.map(absolute)};
+   eligibility.canReview.mix=highs.some(h=>h.mix.reg||h.mix.dyn);
+   if(!eligibility.reason&&!Object.values(eligibility.canReview).some(Boolean))eligibility.reason='暂时没有足够的技巧判断依据。';
+   // Keep all measurements for the plot and score. Only coach notes with
+   // their own continuous context, even if another phrase is long enough.
+   const guidance=supported?buildCoach({frames,words:words.filter(inContext),events:local,mode,
+     against:against.filter(inContext),highs,duration:length,diagnostics:diag,origin:start}):
+     {summary:review.reason,issues:[],drills:[]};
    for(const v of diag.issues)if(!guidance.issues.some(w=>w.kind===v.kind&&Math.abs(w.start-v.start)<.001)){
      guidance.issues.push({...v,advice:v.practice});
    }
@@ -53,9 +67,9 @@ const VoiceSection=(()=>{
    }
    guidance.issues.sort((a,b)=>b.priority-a.priority||a.start-b.start);
    if(guidance.issues.length)guidance.summary='优先复听'+guidance.issues[0].title+'。'+(mode==='mix'?'混音中的伴奏和和声可能影响判断。':'');
-   if(raw?.length){
+   if(raw?.length&&highs.length){
      const alt=extract(raw,16000,'mix',p=>progress(.56+p*.40));
-     const rows=highNotes(alt,[],words,'mix',{entryNote,reference:d.rawReference});
+     const rows=highNotes(alt,[],words,'mix',{entryNote,reference:d.rawReference,review:VoiceHigh.reviewScope(alt,'mix',raw.length)});
      for(const z of highs){
        const peer=rows.filter(r=>VoiceHigh.overlap(r,z)>=.38*Math.min(r.end-r.start,z.end-z.start)&&Math.abs(12*Math.log2(r.hz/z.hz))<1.25)
          .sort((a,b)=>VoiceHigh.overlap(b,z)-VoiceHigh.overlap(a,z))[0];
@@ -71,7 +85,7 @@ const VoiceSection=(()=>{
       voicedPct:Math.round(100*voiced.length/frames.length),hz:median(voiced.map(v=>v.f)),db:median(voiced.map(v=>v.db)),
       clipped:clipping/x.length>.001,referenceLevel:reference?.baseDb,highThresholdHz:reference?.hz};
    const limitations=[];
-   if(length<.22)limitations.push('选段太短，无法比较混声强弱。请保留完整的持续元音。');
+   if(review.reason)limitations.push(review.reason);
    else if(voiced.length<12)limitations.push('可靠音高太少，请保留一段清楚的人声。');
    else if(metrics.voicedPct<35)limitations.push('稳定音高覆盖偏低。换气、伴奏或停顿可能干扰判断。');
    if(metrics.clipped)limitations.push('有削波迹象，音色发硬可能来自录音失真。');
@@ -79,7 +93,7 @@ const VoiceSection=(()=>{
    if(d.score.length&&!against.length)limitations.push('当前选区没有完整的参考音，未对谱。');
    if(!d.score.length)limitations.push('未导入参考谱，只检查变化，不判定跑调或抢拍。');
    progress(1);
-   return {start,end,mode,entryNote,engine:'2.4',sampleRate:16000,source:ctx.source,metrics,limitations,
+   return {start,end,mode,entryNote,engine:'2.4',sampleRate:16000,source:ctx.source,metrics,limitations,eligibility,
      checks:diag.checks,words:words.map(absolute),comparisons:against.map(absolute),
      frames:frames.map(v=>({...v,t:actual(v.t)})),events:local.map(absolute),
      highs:highs.map(v=>({...absolute(v),partial:true})),guidance:{...guidance,issues:guidance.issues.map(absolute)}};

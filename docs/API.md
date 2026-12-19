@@ -18,6 +18,15 @@
 - `entryNote` 是 MIDI 起始音，默认 67（G4）。`ctx` 传 `source`、`bpm`、`templates`。`words` 与 `score` 不存在时传空数组。字界使用 `{start,end,text}`，谱音使用 `{start,end,midi}`，谱面按秒加 `offset` 后对齐。选区内裁剪相交字界，只比较完整的参考音。偏差 `cents` 为音分，`ms` 为毫秒，无法测量时可为 `null`。
 - 可附 `model` 和全曲参照 `reference={hz,baseDb}`。有分离前对照时传同范围 `raw` 和 `rawReference`。传输给 Worker 的样本缓冲区应来自副本，保留全曲原数组。
 
+## 独立片段的点评资格
+
+新增可选字段 `eligibility`。选区从 `out.eligibility` 读取，全曲从 `VoiceSection.attach(...).diag.eligibility` 读取。旧结果没有此字段时，有原始 PCM 可按样本数重新计算，否则保留旧数据并标为资格未知。不要用帧数、显示秒数或文案反推一秒边界。
+
+- `VoiceHigh.listenOnly(sampleCount)` 判断独立目标是否不足 16,000 个样本。15999 仅回听，16000 和 16001 进入证据检查。短片段保留绝对位置、音高帧、字界与完整参考音对比。不产生独立技巧、高音结论、问题或练法。原有两个检查项以零窗口的 unknown 占位，界面接入时根据 listenOnly 隐藏。
+- `target` 为本次独立目标，`referenceRanges` 为目标内可用于判断的连续有声区间。都用原曲秒数和左闭右开区间。原曲电平与音区两个标量不扩展区间，原轨对照也不能替短目标补证据。整句内的短转折可以使用同一连续段的前后证据。
+- `listenOnly` 是时长资格，`reason` 说明时长、连续性或证据限制。`canReview` 分别列出 `mix`、`breath`、`pressed` 是否有可判断的依据。false 不代表唱得不好，true 也不代表达标。静音补足一秒仍可能三项均不可判断。
+- `VoiceHigh.integrate` 可传入 `opts.sampleCount` 保留精确边界。仅有帧的旧调用方可用帧时间检查连续性，不能区分末帧是否完整。底层 `highNotes` 与 `VocalReview.scan` 仍可独立用于局部证据复核。
+
 ## 结果怎样展示
 
 | 字段 | 读取规则 |
