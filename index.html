@@ -9709,6 +9709,82 @@ function saveRecord(){let [a,b]=wind(),ex=exercise(part());
 modal('保存到练习记录','<p>仅在本机浏览器保存指标和笔记，不保存录音。主要音域、复听提示与对谱偏差按整段计算。清唱选区音高跨度不超过 120 音分时记录同音强弱。</p><input id="recName" class="wide" value="'+esc(file)+'" maxlength="100"><textarea id="comment" placeholder="本次练习、调性与感受"></textarea>'+button('persist','保存','primary'));
 on('persist',()=>{let name=$('recName').value.trim()||file;historyList.unshift({name,date:new Date().toISOString(),mode,a,b,ref:score.length?JSON.stringify(score.map(z=>[z.start,z.end,z.midi])).split('').reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7):null,stats:baseStats,ex:mode==='dry'&&ex.ok&&ex.range<=120?ex:null,notes:$('comment').value.slice(0,1000)});if(save('history',historyList))notify('已保存在练习记录');close();if(!$('history').hidden)records()})}
 // History contains summary measurements only. Never infer a location or a cause from them.
+function transferStatus(rows,task,now=new Date()){
+ // The current history has no audio. Only link unique records, never infer mastery.
+ const invalid={state:'invalid'},stamp=Date.parse(task?.started),at=+new Date(now);
+ if(!Number.isFinite(stamp)||!Number.isFinite(at)||stamp>at||!transferSkills.includes(task.skill))return invalid;
+ const day=new Date(stamp);
+ day.setHours(0,0,0,0);
+ day.setDate(day.getDate()+1);
+ const due=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');
+ const byDate=new Map();
+ for(const row of rows){
+  if(Number.isFinite(Date.parse(row.date)))byDate.set(row.date,byDate.has(row.date)?null:row);
+ }
+ const from=byDate.get(task.from),to=byDate.get(task.to);
+ if(!from||!to||from.name===to.name||Date.parse(from.date)>Date.parse(to.date)||Date.parse(to.date)>stamp)return invalid;
+ const options=rows.filter(r=>byDate.get(r.date)===r&&r.name===to.name&&r.mode===to.mode&&r.ref===to.ref&&
+   Date.parse(r.date)>=+day&&Date.parse(r.date)<=at);
+ const view={due,from,to,options};
+ if(task.retest||task.result){
+  const record=options.find(r=>r.date===task.retest);
+  if(!record||!transferResults.includes(task.result))return invalid;
+  return {...view,record,state:'done'};
+ }
+ return {...view,state:at<+day?'wait':options.length?'ready':'record'};
+}
+const transferSkills=['滑音','转音','颤音','起音','同音强弱'];
+const transferResults=['能复现','仍需练习','暂不确定'];
+function openTransfer(){
+ const key='vt1.transfer',title='技巧迁移与隔日复测',rows=historyList;
+ const describe=r=>r.name+' · '+(r.mode==='dry'?'清唱':'带伴奏')+' · '+new Date(r.date).toLocaleString();
+ const options=list=>opt('','请选择')+list.map(z=>opt(z.date,describe(z))).join('');
+ const choices=list=>opt('','请选择')+list.map(z=>opt(z,z)).join('');
+ const error='未能读写本机存储，本次操作未保存。';
+ let raw,task;
+ try{raw=localStorage.getItem(key)}catch{return modal(title,'<p>'+error+'</p>')}
+ try{task=raw===null?null:JSON.parse(raw)}catch{task={}}
+ function write(value){
+  try{
+   if(localStorage.getItem(key)!==raw)return modalError('另一页面已经更新，请关闭后重新打开。');
+   if(value)localStorage.setItem(key,JSON.stringify(value));else localStorage.removeItem(key);
+  }catch{return modalError(error)}
+  openTransfer();
+ }
+ if(raw===null){
+  modal(title,'<p>从练习 A 选一种技巧，换到不同练习 B 试唱。两次都保存练习记录后，再登记这次尝试。</p>'+
+   '<label>技巧<select id="transferSkill">'+choices(transferSkills)+'</select></label>'+
+   '<label>A · 原练习<select id="transferFrom" class="wide">'+options(rows)+'</select></label>'+
+   '<label>B · 迁移尝试<select id="transferTo" class="wide">'+options(rows)+'</select></label>'+
+   '<p>每次保留一组。本机仅另存记录时间、技巧和复测自评。次日起请先试唱 B 再听 A。</p>'+
+   button('transferSave','记录本次迁移','primary'));
+  on('transferSave',()=>{
+   const value={from:$('transferFrom').value,to:$('transferTo').value,skill:$('transferSkill').value,started:new Date().toISOString()};
+   if(transferStatus(rows,value).state!=='wait')return modalError('请选择技巧和两项不同名称的练习，B 的记录时间应晚于 A。');
+   write(value);
+  });
+  return;
+ }
+ const v=transferStatus(rows,task);
+ let body='';
+ if(v.state==='invalid')body='<p>关联记录缺失、时间异常或无法唯一辨认。请检查本机日期或清除后重建。</p>';
+ else{
+  body='<h3>'+esc(task.skill)+'</h3><p>A · '+esc(describe(v.from))+'<br>B · '+esc(describe(v.to))+'</p>'+
+   '<p>复测从 '+v.due+' 开始。历史只保留摘要，请自行回听，以下结果由本人填写。</p>';
+  if(v.state==='done')body+='<p>复测记录 · '+esc(describe(v.record))+'</p><b>我的自评 · '+esc(task.result)+'</b>';
+  else body+='<p>先不听 A，按 B 的录音类型和参考谱重录，使用相同名称保存新记录。对比前后两遍中这项技巧出现的位置和稳定性。</p>';
+  if(v.state==='ready')body+='<label>新一遍<select id="transferRepeat" class="wide">'+options(v.options)+'</select></label>'+
+   '<label>回听后自评<select id="transferResult">'+choices(transferResults)+'</select></label>'+button('transferFinish','保存复测自评','primary');
+  if(v.state==='record')body+='<p>暂时没有符合条件的新记录。</p>';
+ }
+ modal(title,body+'<p>'+button('transferClear','清除本组任务')+'</p>');
+ if(v.state==='ready')on('transferFinish',()=>{
+  const value={...task,retest:$('transferRepeat').value,result:$('transferResult').value};
+  if(transferStatus(rows,value).state!=='done')return modalError('请选择本次复测记录和回听结果。');
+  write(value);
+ });
+ on('transferClear',()=>{if(confirm('只清除这组任务和自评，保留练习记录？'))write(null)});
+}
 function dailyPractice(records,now=new Date()){
  const y=now.getFullYear(),m=now.getMonth(),d=now.getDate();
  const date=[y,m+1,d].join('-');
@@ -9747,13 +9823,18 @@ function dailyPractice(records,now=new Date()){
 let practiceChecks={};
 function showDailyPractice(records){
  const plan=dailyPractice(records),host=$('trends');
- if(!plan.steps.length){host.innerHTML='<p class="note">'+esc(plan.reason)+'</p>';return}
+ if(!plan.steps.length){host.innerHTML='<p class="note">'+esc(plan.reason)+'</p>';transferLink();return}
+ function transferLink(){
+  host.insertAdjacentHTML('beforeend','<p>'+button('transferOpen','技巧迁移与隔日复测')+'</p>');
+  on('transferOpen',openTransfer);
+ }
  if(practiceChecks.key!==plan.key)practiceChecks={key:plan.key,done:new Set()};
  host.innerHTML='<section class="boxnote" aria-label="今日练习" style="overflow-wrap:anywhere"><h3>今日练习 · '+esc(plan.date)+'</h3>'+
   '<b>'+esc(plan.name)+' · '+esc(plan.title)+'</b><p>'+esc(plan.reason)+'</p>'+
   plan.steps.map((line,i)=>'<p><label><input type="checkbox" data-daily="'+i+'" '+(practiceChecks.done.has(i)?'checked':'')+'> '+
     ['回听','练习','复验'][i]+' · '+esc(line)+'</label></p>').join('')+
   '<small>按筛选结果中最新一组的可用指标逐日轮换。勾选只记录当前计划的进度，不代表测量结果。</small></section>'+trend(records);
+ transferLink();
  for(const input of host.querySelectorAll('[data-daily]'))input.onchange=()=>{
   if(dailyPractice(records).key!==plan.key){showDailyPractice(records);return}
   const i=Number(input.dataset.daily);
