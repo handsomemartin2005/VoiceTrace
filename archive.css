@@ -2341,6 +2341,58 @@ dialog::backdrop {
 dialog kbd {
   color: var(--ink);
 }
+/* Keep the current track and its analysis out of sight throughout a blind round. */
+#popup:has(.blindAnonymous)::backdrop {
+  background: #dcd7ce;
+  backdrop-filter: none;
+}
+body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
+  visibility: hidden;
+}
+#blindPanel label,
+.blindResult {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+#blindPanel label {
+  cursor: pointer;
+}
+#blindPanel input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+#blindPanel small {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.blindResult b {
+  flex: 0 0 36px;
+}
+.blindPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+#blindPanel .spread {
+  margin-top: 12px;
+}
+#blindPanel button,
+#blindBegin {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+#blindBegin {
+  width: 100%;
+  margin-top: 12px;
+}
 .editor {
   --hd: 78px;
 }

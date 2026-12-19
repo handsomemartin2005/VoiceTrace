@@ -2825,6 +2825,58 @@ dialog::backdrop {
 dialog kbd {
   color: var(--ink);
 }
+/* Keep the current track and its analysis out of sight throughout a blind round. */
+#popup:has(.blindAnonymous)::backdrop {
+  background: #dcd7ce;
+  backdrop-filter: none;
+}
+body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
+  visibility: hidden;
+}
+#blindPanel label,
+.blindResult {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+#blindPanel label {
+  cursor: pointer;
+}
+#blindPanel input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+#blindPanel small {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.blindResult b {
+  flex: 0 0 36px;
+}
+.blindPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+#blindPanel .spread {
+  margin-top: 12px;
+}
+#blindPanel button,
+#blindBegin {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+#blindBegin {
+  width: 100%;
+  margin-top: 12px;
+}
 .editor {
   --hd: 78px;
 }
@@ -11091,6 +11143,112 @@ function zoomTo(k) {
   offset = mid - span() / 2;
   redraw();
 }
+function blindTakes() {
+  pause();
+  pop("收藏盲听", '<div id="blindPanel"></div>');
+  const d = modal(), panel = $("#blindPanel");
+  const events = new AbortController(), options = { signal: events.signal };
+  let chosen = [], order = [], samples = 0, player = null;
+  const describe = (m, end) =>
+    `<span>${esc(m.track.name)}<small>${tm(m.a, 1)}–${tm(end, 1)}</small></span>`;
+
+  function stopTake() {
+    if (!player) return;
+    player.onended = null;
+    player.stop();
+    player.disconnect();
+    player = null;
+    $("#blindStatus").textContent = "已停止";
+  }
+  function closeBlind() {
+    stopTake();
+    events.abort();
+    panel.replaceChildren();
+  }
+  d.querySelector("[data-act=close]").addEventListener("click", closeBlind, options);
+  d.addEventListener("cancel", closeBlind, options);
+  d.addEventListener("close", () => {
+    if (!d.open || !panel.isConnected) closeBlind();
+  }, options);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopTake();
+  }, options);
+
+  function listen(i) {
+    stopTake();
+    const status = $("#blindStatus");
+    if (muted || !volume) {
+      status.textContent = "音量已关闭，请退出后调整音量。";
+      return;
+    }
+    const m = order[i], start = Math.round(m.a * 16000);
+    const ac = engine(), node = ac.createBufferSource();
+    node.buffer = ac.createBuffer(1, samples, 16000);
+    node.buffer.copyToChannel(m.track.x.subarray(start, start + samples), 0);
+    node.connect(gain);
+    node.onended = () => {
+      if (node !== player) return;
+      node.disconnect();
+      player = null;
+      status.textContent = `${pad(i + 1)} 已播完`;
+    };
+    node.start();
+    player = node;
+    status.textContent = `正在播放 ${pad(i + 1)}`;
+  }
+  function show(html) {
+    stopTake();
+    panel.innerHTML = html;
+    d.scrollTop = 0;
+    panel.querySelector("input, button").focus({ preventScroll: true });
+  }
+  function select() {
+    show(`<p>选择 2–5 个片段。从各段起点按最短片段的长度原速播放，保留原有响度差异。</p>
+      ${marks.map((m, i) => `<label><input type="checkbox" value="${i}" ${chosen.includes(m) ? "checked" : ""}>${describe(m, m.b)}</label>`).join("")}
+      <div class="spread"><span id="blindCount" role="status"></span><button class="btn solid" id="blindStart">开始盲听</button></div>`);
+    update();
+  }
+  function update() {
+    const boxes = [...panel.querySelectorAll("input")];
+    chosen = boxes.filter((box) => box.checked).map((box) => marks[box.value]);
+    for (const box of boxes) box.disabled = !box.checked && chosen.length >= 5;
+    $("#blindCount").textContent = `已选 ${chosen.length} / 5`;
+    $("#blindStart").disabled = chosen.length < 2 || chosen.length > 5;
+  }
+  function shuffle() {
+    order = chosen.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    samples = Math.min(...order.map((m) => Math.round(m.b * 16000) - Math.round(m.a * 16000)));
+    show(`<div class="blindAnonymous">
+      <p>编号已打乱，可反复试听。选定偏好后揭晓来源。</p>
+      ${order.map((_, i) => `<div class="blindPair">
+        <button class="btn" data-hear="${i}">试听 ${pad(i + 1)}</button>
+        <button class="btn" data-prefer="${i}">偏好 ${pad(i + 1)}</button>
+      </div>`).join("")}
+      <div class="spread"><span id="blindStatus" role="status">待试听</span><button class="btn solid" id="blindStop">停止</button></div>
+    </div>`);
+  }
+  function reveal(pick) {
+    show(`<p>本轮偏好 <b>${pad(pick + 1)}</b> · 仅本轮有效，不评分。</p>
+      ${order.map((m, i) => `<div class="blindResult"><b>${pad(i + 1)}${i === pick ? " ✓" : ""}</b>${describe(m, m.a + samples / 16000)}</div>`).join("")}
+      <div class="blindPair"><button class="btn solid" id="blindAgain">再来一轮</button><button class="btn" id="blindSelect">重选片段</button></div>`);
+  }
+  panel.addEventListener("change", update, options);
+  panel.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.id === "blindStart" || button.id === "blindAgain") shuffle();
+    else if (button.id === "blindSelect") select();
+    else if (button.id === "blindStop") stopTake();
+    else if (button.dataset.hear != null) listen(+button.dataset.hear);
+    else if (button.dataset.prefer != null) reveal(+button.dataset.prefer);
+  }, options);
+  select();
+}
 const keyHelp = () =>
   pop(
     "键盘快捷键",
@@ -11201,6 +11359,14 @@ function act(key) {
               .join("") + "<p>仅保留至本次会话结束。</p>"
           : "<p>还没有收藏。拖选一段音频，点击收藏即可保留起止位置。</p>",
       );
+      modal().querySelector(".spread").insertAdjacentHTML("afterend",
+        `<button id="blindBegin" class="btn solid" ${marks.length < 2 ? "disabled" : ""}>盲听对比</button>` +
+          (marks.length < 2 ? "<p>至少收藏两段即可盲听。</p>" : ""),
+      );
+      $("#blindBegin").onclick = (e) => {
+        e.stopPropagation();
+        blindTakes();
+      };
       break;
     case "save": {
       let i = marked();
