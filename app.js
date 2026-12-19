@@ -287,6 +287,30 @@ if(b>right||a<left||right-left>40&&b-a<5){let size=Math.min(dur,Math.max(6,(b-a)
 audio.pause();seek(a);draw();detail();if(play)playPart();
 $$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.dataset.row]===z))}
 on('allsel',()=>{resetSegment();selectedEvent=selection=null;stopAt=null;zoom(1000);render()});
+// Match whole-take coaching by note bounds. An ornament is context, never an exemption.
+function pitchContexts(notes,events,issues){
+ const groups=[
+  {name:'滑音候选',ids:['pitch.slide_down','pitch.slide_up','pitch.scoop','pitch.portamento','pitch.bend']},
+  {name:'转音候选',ids:['pitch.run','pitch.melisma','pitch.trill']},
+  {name:'颤音候选',ids:['pitch.vibrato','pitch.delayed_vibrato']}
+ ].map(group=>({...group,next:0,items:events.filter(e=>group.ids.includes(e.id)).sort((a,b)=>a.start-b.start)}));
+ // The coach rounds note boundaries to milliseconds.
+ const key=n=>n.start.toFixed(3)+'/'+n.end.toFixed(3);
+ const flagged=new Set(issues.filter(x=>x.kind==='pitch').map(key));
+ const labels=[];
+ for(const i of notes.map((_,i)=>i).sort((i,j)=>notes[i].start-notes[j].start)){
+  const n=notes[i], parts=[];
+  for(const group of groups){
+   while(group.items[group.next]?.end<=n.start)group.next++;
+   if(group.items[group.next]?.start<n.end)parts.push(group.name);
+  }
+  if(!Number.isFinite(n.cents))parts.push('中心音证据不足');
+  else if(flagged.has(key(n)))parts.push(n.cents>0?'中心音偏高待复听':'中心音偏低待复听');
+  else parts.push('未列为偏差提示');
+  labels[i]=parts.join(' · ');
+ }
+ return labels;
+}
 function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
 displayed=idx||bad?evs.filter(z=>bad?z.id.startsWith('review.'):!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
@@ -305,12 +329,13 @@ let [t,b,act]=({words:['导入歌词后可按字回听。','导入歌词','lyric
 target.innerHTML='<div class="empty">'+t+(b?'<br>'+button('act',b):'')+'</div>';if(b)on('act',()=>act==='mark'?mark():$(act).click());return}
 if(tab==='words'){
 target.innerHTML='<div class="strip">'+esc(words[0].source)+' · 点字回听，右侧可微调时间</div><div class="wordwrap">'+words.map((z,i)=>'<button data-row="'+i+'" class="'+(z===selectedEvent?'chosen':'')+'"><span>'+esc(z.text)+'<small>'+note(q(section(z.start,z.end).filter(valid).map(v=>v.f)))+'</small></span></button>').join('')+'</div>';return}
-if(tab==='score')hdr='相对参考谱，正值为偏高或偏晚。横线表示证据不足。';
+const context=tab==='score'?pitchContexts(against,evs,guidance.issues):null;
+if(context)hdr='正值为偏高或偏晚，横线表示证据不足。装饰音仅表示时间重叠。偏差提示来自全曲点评，未列出也可能因证据不足或需要先校准。';
 if(bad)hdr='点击复听。重音、下滑和喊感可能是风格选择。';
 if(idx)hdr='共 '+displayed.length+' 个片段 · 允许重叠，声区和音色为听感候选';
 target.innerHTML=(hdr?'<div class="strip">'+hdr+'</div>':'')+displayed.map((z,i)=>{
 let label=tab==='score'?nn(z.midi)+(z.text&&z.text!==nn(z.midi)?' '+z.text:''):(z.present===false?'排除 · ':'')+nameOf(z.id),ex=tab==='score'?rel(z.cents,'音分')+'　'+rel(z.ms,'ms'):bad?((words.filter(w=>intersects(w,z.start,z.end)).map(w=>w.text).join(' ').slice(0,14)||'')+'　'+z.evidence):z.evidence||z.memo||'人工标注';
-return '<button data-row="'+i+'" class="row '+(z===selectedEvent?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc(label)+'</b><span>'+esc(ex)+'</span>'+icon('play')+'</button>'}).join('')}
+return '<button data-row="'+i+'" class="row '+(z===selectedEvent?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc(label)+'</b><span'+(context?' class="pitchContext"':'')+'>'+esc(ex)+(context?'<small>'+esc(context[i])+'</small>':'')+'</span>'+icon('play')+'</button>'}).join('')}
 $('rows').onclick=e=>{let r=e.target.closest('[data-row]');if(r)select(displayed[+r.dataset.row])};
 $('filter').innerHTML=opt('','全部类别')+lex.categories.map(z=>opt(z.id,z.name)).join('');
 $('filter').onchange=rows;$('tabs').onclick=e=>{let k=e.target.closest('button')?.dataset.tab;if(k){tab=k;syncTabs();rows();$('rows').scrollTop=0}};
