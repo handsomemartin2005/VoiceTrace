@@ -176,13 +176,45 @@ const ctx=vm.createContext(sandbox);
  input(4.33,4.46);shortAt(4.33,4.46,before+4);
  run('reviewPanel()');assert.match(registry.review.innerHTML,/仅供回听/);assert.doesNotMatch(registry.review.innerHTML,/证据不足|选区重算中/);
  registry.sa.value='8';registry.sb.value='0';registry.rescan.click();assert.match(registry.scopeStatus.textContent,/时间无效/);
+ // A draft range must never authorize actions on the previous result.
+ run('select(words[1],false)');
+ const originalB=run('checkedSegment()'),priorCount=requests.length;
+ const invalid=(a,b)=>{
+   input(a,b);assert.match(registry.scopeStatus.textContent,/时间无效/);
+   assert(registry.export.disabled&&registry.playSel.disabled&&registry.contextPlay.disabled);
+   assert.equal(run('checkedSegment()'),null);assert.doesNotMatch(registry.details.innerHTML,/同音突然加重|选区已重算/);
+   assert.match(registry.details.innerHTML,/恢复上次范围/);
+ };
+ for(const [a,b] of [[0,0],['',2],[1,''],[7.8,4.2],[-.1,.2],[1,12.001],[4,4.00002]]){
+   invalid(a,b);drag(4,4);run('render()');
+   assert.match(registry.scopeStatus.textContent,/时间无效/);assert.equal(registry.sa.value,String(a));
+   assert.equal(registry.sb.value,String(b));assert(registry.export.disabled);
+   registry.restoreScope.click();assert(run('checkedSegment()')===originalB);assert.equal(registry.sa.value,4.2);
+   assert.equal(registry.sb.value,7.8);assert(!registry.export.disabled);
+ }
+ assert.equal(requests.length,priorCount);
+ registry.sa.value='3';registry.sa.oninput();assert(registry.export.disabled);assert(run('editDirty'));
+ registry.sa.onkeydown({key:'Escape',preventDefault(){}});assert.equal(registry.sa.value,4.2);
+ assert(run('checkedSegment()')===originalB);
+ input(4.2,5.1999375);assert(run('checkedSegment().eligibility.listenOnly'));
+ assert.equal(+registry.sb.value,5.1999375);assert.equal(requests.length,priorCount);
+ input(4.2,5.2);assert.equal(requests.length,priorCount+1);
+ run('select(words[1],false)');
  // An already terminated worker's late answer must not replace a new selection.
  const prevWorker=sandbox.Worker, delayed=[];
  sandbox.Worker=class{terminate(){}postMessage(data){delayed.push({w:this,data})}};
+ const reply=({w,data})=>{let self={};workerFunction(self,r=>w.onmessage({data:r}));self.onmessage({data})};
+ const okB=run('checkedSegment()');
+ run('select(words[0],false)');assert(registry.export.disabled&&registry.playSel.disabled);
+ invalid(0,0);
+ const late=delayed.pop();reply(late);
+ assert.equal(run('checkedSegment()'),null);assert(registry.export.disabled);
+ assert.match(registry.scopeStatus.textContent,/时间无效/);
+ registry.restoreScope.click();assert(run('checkedSegment()')===okB);
+ assert.equal(run('audio.currentTime'),4.2);assert.equal(delayed.length,0);
  run('select(words[0],false);select(words[1],false);select(words[2],false)');
  assert.equal(delayed.length,3);assert.equal(delayed[0].data.x.length,57600);
  assert.equal(delayed[1].data.first,67200);assert(!delayed[1].data.frames);
- const reply=({w,data})=>{let self={};workerFunction(self,r=>w.onmessage({data:r}));self.onmessage({data})};
  reply(delayed[2]);assert.equal(run('checkedSegment().start'),8.2);
  const last=registry.details.innerHTML;assert.match(last,/丙/);
  reply(delayed[1]);reply(delayed[0]);assert.equal(run('checkedSegment().start'),8.2);assert.equal(registry.details.innerHTML,last);

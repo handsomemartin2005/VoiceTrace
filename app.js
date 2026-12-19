@@ -301,19 +301,22 @@ $('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · �
 put('quality',(mode==='mix'?'伴奏模式跟踪主旋律，乐器与和声可能混入。':isDemo&&refFormat==='示范谱'?'合成信号用于检查曲线，不用于评价歌手。':'清唱模式适合单人、无修音的干声。')+(score.length?'偏差取中位数，成功匹配 '+c.length+' / '+score.length+' 个音。':'导入参考谱可对照音准和节奏。'))}
 function syncTabs(){for(let [k,v] of Object.entries({tab,view}))$$('[data-'+k+']').forEach(b=>b.classList.toggle('on',b.dataset[k]===v));show('filter',tab==='events')}
 function render(){syncTabs();setEditor();draw();rows();detail()}
-function select(z,play=true,keepWord=null,back=null){
+function select(z,play=true,keepWord=null,back=null,restore=null){
 if(!z||!dur)return;
 let a=clamp(z.start,0,dur-1/16000),b=clamp(z.end,a+1/16000,dur);
 if(!Number.isFinite(a+b))return;
-resetSegment();
+cancelEdits();resetSegment();
 previousScope=back;
 selection=[Math.round(a*16000)/16000,Math.round(b*16000)/16000];selectedEvent=keepWord||z;
+if(restore&&restore===lastScope&&restore.analysis===wholeCheck&&restore.key===sliceKey()){
+ segResult=restore.result;segKey=restore.key;
+}
 preferSection=true;setEditor();
 if(highs.includes(z)&&words.length)selectedEvent=words.find(u=>u.start===z.start&&u.end===z.end)||z;
 if(b>right||a<left||right-left>40&&b-a<5){let size=Math.min(dur,Math.max(6,(b-a)*2.1,Math.min(right-left,14)));left=clamp((a+b-size)/2,0,dur-size);right=left+size}
 audio.pause();seek(a);draw();detail();if(play)playPart();
 $$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.dataset.row]===(keepWord||z)))}
-on('allsel',()=>{resetSegment();selectedEvent=selection=null;stopAt=null;zoom(1000);render()});
+on('allsel',()=>{cancelEdits();resetSegment();selectedEvent=selection=null;stopAt=null;zoom(1000);render()});
 function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
 displayed=idx||bad?evs.filter(z=>bad?z.id.startsWith('review.'):!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
@@ -343,8 +346,11 @@ $('filter').innerHTML=opt('','全部类别')+lex.categories.map(z=>opt(z.id,z.na
 $('filter').onchange=rows;$('tabs').onclick=e=>{let k=e.target.closest('button')?.dataset.tab;if(k){tab=k;syncTabs();rows();$('rows').scrollTop=0}};
 function detail(){
 stopRaw();
+if(editDirty){showDraft();return}
 beginSegment();
 const scope=checkedSegment();
+scopeActions(!!selection&&!scope);
+if(!selection||scope)lastScope={analysis:wholeCheck,version,key:sliceKey(),result:scope,event:selectedEvent,back:previousScope};
 if(!editDirty)put('scopeStatus',!selection?'拖选音高曲线或输入时间，自动重算片段。':scope?
  '选区已重算 · '+scope.metrics.frameCount+' 帧 · 有效音高 '+scope.metrics.voicedPct+'%':segError?'重算失败，请点击重新分析。':'正在重算选区…');
 if(selection&&!scope){
@@ -443,7 +449,7 @@ $('mf').onchange=async e=>{try{let m=JSON.parse(await e.target.files[0].text());
 $('tf').onchange=async e=>{try{let t=JSON.parse(await e.target.files[0].text());if(!Array.isArray(t)||t.length>500||t.some(z=>!z||!Object.hasOwn(titles,z.id)||z.version!==1||!Number.isFinite(z.start)))throw Error('不支持的范例文件');templates.push(...t);save('templates',templates);refresh();$('model').click()}catch(e){modalError(e.message)}};
 on('detach',()=>{model=null;modelReport='';refresh();close()});on('exportTpl',()=>download('声迹_范例.json',JSON.stringify(templates)));
 $$('[data-del]').forEach(b=>b.onclick=()=>{templates.splice(+b.dataset.del,1);save('templates',templates);refresh();$('model').click()})});
-function go(page){stopRaw();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab();else records()}
+function go(page){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}stopRaw();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab();else records()}
 $('nav').onclick=e=>{let k=e.target.closest('button')?.dataset.page;if(k)go(k)};
 function lib(){$('dict').innerHTML='<div class="pagehead"><div><h1>技巧库</h1><p class="muted">62 个教学词条和 6 项复听提示 · 点已检出的片段回听</p></div><div class="wrapflex"><input id="search" placeholder="查找混声、Belting…"><select id="cats">'+$('filter').innerHTML+opt('review','问题复听')+'</select></div></div><div id="cards" class="lib"></div>';
 function search(){let kw=$('search').value.trim().toLowerCase(),cat=$('cats').value;$('cards').innerHTML=lex.labels.concat(lex.review_flags.map(v=>({...v,category:'review',observation:v.check,approach:'复听',en:''}))).filter(z=>(!cat||cat===z.category)&&[z.en,z.zh,z.observation,z.caution].join(' ').toLowerCase().includes(kw)).map(z=>{
@@ -520,7 +526,7 @@ on('sources',()=>modal('方法与依据','<h3>音高、节拍与频谱</h3><p>�
 const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^([=+@-])(?=[^0-9])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
 on('export',()=>{
 const focused=checkedSegment();
-if(selection&&segTask){notify('选区正在重算，完成后再导出。');return}
+if(editDirty||selection&&!focused){notify(editDirty?'请先确认时间或恢复上次范围。':'请等选区分析成功后再导出。');return}
 modal('导出分析','<p>分析数据不含音频。片段导出为 16 kHz 单声道 WAV。规则分数用于排序，不代表概率。</p><div class="wrapflex">'+(focused?button('exportSection','仅选区 · HTML','primary')+button('exportLocalCSV','选区点评 · CSV'):'')+button('report','完整报告 · HTML',focused?'':'primary')+button('json','完整数据 · JSON')+button('ecsv','技巧片段 · CSV')+button('hcsv','高音与混声 · CSV')+button('scsv','对谱偏差 · CSV')+button('downloadAudio','选区音频 · WAV')+'</div><h3>训练用人工标注</h3><p>仅导出手工确认的正反例及声学帧。请用固定代号区分不同歌手。</p><div class="wrapflex"><input id="singer" placeholder="歌手代号">'+button('train','导出样本')+'</div>');
 let title=file.replace(/[^a-zA-Z0-9_一-龥.-]/g,'_').slice(0,60);
 if(focused){

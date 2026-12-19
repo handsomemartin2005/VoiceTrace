@@ -3,41 +3,78 @@ let segTask=null,segResult=null,segError='',segSeq=0,segKey='',editTimer=null,ed
 let songReference=null,rawReference=null,wholeCheck={checks:[],issues:[]};
 const boundsSamples=()=>wind().map(t=>clamp(Math.round(t*16000),0,samples?.length||0));
 const sliceKey=()=>selection&&samples?[version,mode,entryNote,...boundsSamples()].join('/'):null;
-function checkedSegment(){return segResult&&segKey===sliceKey()?segResult:null}
+function checkedSegment(){return !editDirty&&segResult&&segKey===sliceKey()?segResult:null}
 let previousScope=null;
 function resetSegment(keepReturn=false){
  if(!keepReturn)previousScope=null;
  segSeq++;segTask?.terminate();segTask=null;segResult=null;segKey='';segError='';currentHigh=null;
 }
 function cancelEdits(){clearTimeout(editTimer);editDirty=false}
+// Retain just the last completed view of this analysis. processTake replaces
+// wholeCheck when the recording, alignment, model or analysis settings change.
+let lastScope=null;
+function scopeActions(locked){
+ for(const id of ['export','playSel','contextPlay'])$(id).disabled=locked;
+ $('rescan').disabled=!samples||!!segTask;
+}
 function setEditor(){
- cancelEdits();const [a,b]=wind();$('sa').value=rnd(a,3);$('sb').value=rnd(b,3);
- show('contextPlay',!!selection);$('rescan').disabled=!samples;
+ if(lastScope?.analysis!==wholeCheck)lastScope=null;
+ if(editDirty)return;
+ const [a,b]=wind();
+ // 1/16000 s needs seven decimals to round-trip the last sample.
+ $('sa').value=rnd(a,7);$('sb').value=rnd(b,7);
+ show('contextPlay',!!selection);
+ scopeActions(!!selection&&!checkedSegment());
+}
+function draftRange(){
+ const a=+$('sa').value,b=+$('sb').value;
+ if($('sa').value===''||$('sb').value===''||!Number.isFinite(a+b)||a<0||b>dur||
+    Math.round(a*16000)>=Math.round(b*16000))return null;
+ return {start:a,end:b};
+}
+function restoreScope(){
+ const prior=lastScope;
+ cancelEdits();
+ if(prior?.analysis===wholeCheck&&prior.version===version&&prior.result){
+   select(prior.result,false,prior.event,prior.back,prior);
+ }else $('allsel').click();
+ $('sa').focus?.({preventScroll:true});
+}
+function showDraft(){
+ editDirty=true;
+ if(segTask)resetSegment();
+ audio.pause();stopRaw();scopeActions(true);
+ const valid=!!draftRange();
+ put('scopeStatus',valid?'时间尚未提交，按回车确认或按 Esc 撤销。':'时间无效。请在录音范围内输入起止时间，终点须晚于起点。');
+ const prior=lastScope?.analysis===wholeCheck?lastScope.result:null;
+ $('details').innerHTML='<div class="scopeNote">上次有效范围　'+(prior?issueTime(prior):'全曲')+
+   '</div>'+button('restoreScope','恢复上次范围','plain small');
+ on('restoreScope',restoreScope);
 }
 function commitScope(force=false,play=false){
  clearTimeout(editTimer);
- const a=+$('sa').value,b=+$('sb').value;
- if($('sa').value===''||$('sb').value===''||!Number.isFinite(a+b)||a<0||b<=a||a>=dur||b>dur+.005||Math.round((Math.min(b,dur)-a)*16000)<1){
-   put('scopeStatus','时间无效。请输入文件范围内的起止秒数，下方仍是上次选区。');return false;
- }
- const [s,e]=wind(),changed=Math.abs(a-s)>.00051||Math.abs(b-e)>.00051;
- editDirty=false;
- if(!changed&&!force){if(checkedSegment())detail();if(play)playPart();return true}
+ const draft=draftRange();
+ if(!draft){showDraft();return false}
+ const [a,b]=boundsSamples();
+ const changed=a!==Math.round(draft.start*16000)||b!==Math.round(draft.end*16000);
+ cancelEdits();
+ if(!changed&&!force){setEditor();detail();if(play)playPart();return true}
  const word=words.includes(selectedEvent)?selectedEvent:null;
- 
- select({start:a,end:Math.min(b,dur)},play,word);
+ select(draft,play,word);
  return true;
 }
 function installSection(){
  on('voiceExamples',showProblemDemo);
  for(const el of [$('sa'),$('sb')]){
    el.oninput=()=>{
-     clearTimeout(editTimer);editDirty=true;
-     put('scopeStatus','结束输入后自动分析新范围。');
+     clearTimeout(editTimer);showDraft();
      editTimer=setTimeout(()=>commitScope(),420)
    };
    el.onchange=()=>{if(editDirty){clearTimeout(editTimer);editTimer=setTimeout(()=>commitScope(),160)}};
-   el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitScope(true)}};
+   el.onkeydown=e=>{
+     if(e.key==='Enter'){e.preventDefault();commitScope(true)}
+     if(e.key==='Escape'&&editDirty){e.preventDefault();restoreScope()}
+   };
  }
  on('rescan',()=>commitScope(true));on('playSel',()=>commitScope(false,true));
  on('contextPlay',()=>{if(!commitScope())return;const [a,b]=wind();playWindow(a-1,b+1)});
