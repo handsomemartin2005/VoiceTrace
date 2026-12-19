@@ -346,6 +346,7 @@ function updateMarkCount() {
 function head() {
   $("header").innerHTML =
     `<button data-act="home" class="mast" title="返回音轨档案"><strong>VoiceTrace<span>/</span>声迹分析</strong><small>VOCAL LAB　/　MUSIC ARCHIVE</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+  $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
 function cabinet() {
