@@ -24,7 +24,7 @@ const ac={
  }
 };
 const state={window:{},document:{},$,put:(id,s)=>$(id).textContent=s,on:(id,fn)=>$(id).onclick=fn,
- button:id=>id,opt:()=>'',time:t=>t,clamp:(x,a,b)=>Math.min(b,Math.max(a,x)),
+ songLabel:s=>s,button:id=>id,opt:()=>'',time:t=>t,clamp:(x,a,b)=>Math.min(b,Math.max(a,x)),
  context:()=>ac,audio:{pause(){}},abPlayer:null,recording:false,pendingRec:false,
  crypto:crypto.webcrypto,Float32Array,decode:async raw=>new Float32Array(raw,44)};
 vm.runInNewContext(app.match(/^window\.VoiceDuet=\(\(\)=>\{[\s\S]*?^\}\)\(\);/m)[0],state);
