@@ -1,0 +1,47 @@
+name: 开发任务
+description: 为代码、测试、文档或协作流程明确交付范围与验收标准。
+title: "[任务] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        每条任务对应一项可单独验收的改动。维护者在 **Assignees** 指派一名负责人，确认范围与依赖后再开工。
+        **仓库公开**，请勿上传真实人声、视频、工程、歌词、模型、密钥或个人信息。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标与交付物
+      description: 写明要解决的问题，以及本次应交付的具体结果。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 允许修改的范围
+      description: 写明模块、文件或接口。涉及双方共用文件时，说明改动位置和协作顺序。
+    validations:
+      required: true
+  - type: textarea
+    id: excluded
+    attributes:
+      label: 本次不做的事项
+      placeholder: "例如不修改混声判据、工程格式和安装流程。"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收清单
+      description: 每项写明验证步骤、预期结果和需附的证据，列出必须保持的原有行为。
+      placeholder: |
+        - [ ] 用内置示范拖选连续两个片段，最终只显示第二段的分析结果。
+        - [ ] 提交相关测试命令和结果，注明未覆盖的环境。
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: 依赖与阻塞
+      description: 关联前置 Issue 或 PR，说明何时可以开始。无依赖时填「无」。
+    validations:
+      required: true

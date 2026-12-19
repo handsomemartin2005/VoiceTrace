@@ -1,0 +1,39 @@
+name: 软件故障
+description: 报告安装、运行、播放、界面或工程读写异常。声乐判断问题请选「声乐误判反馈」。
+title: "[故障] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里是公开仓库。** 请勿上传真实人声、视频、工程、歌词、模型、完整日志、密钥或个人信息。建议用内置示范复现，报错仅摘录已去除姓名和路径的关键句。
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      placeholder: "例如 2.4，Windows 11，Edge，EXE 启动，基础版"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现
+      description: 按顺序写出从打开软件到出错的最少步骤。
+      placeholder: |
+        1. 打开「问题示范」。
+        2. 选择「乙」，点击「听问题处」。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 写出看见或听见的现象、发生频率以及对使用的影响。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      placeholder: "例如只播放标出的时间范围，并保留原选区。"
+    validations:
+      required: true
