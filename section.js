@@ -12,7 +12,12 @@ const VoiceSection=(()=>{
    for(const v of diag.issues){
      v.start=clamp(v.start,0,seconds);v.end=clamp(v.end,0,seconds);
      if(v.end<=v.start)continue;
-     extra.push({id:'review.'+v.kind,start:v.start,end:v.end,source:'review',method:'listening',score:.65,
+     v.focus={start:v.start,end:v.end};
+     v.analysisRange={start:0,end:seconds};
+     v.referenceRanges=v.referenceRanges.map(r=>({...r,start:Math.max(0,r.start),end:Math.min(seconds,r.end)}))
+       .filter(r=>r.start<r.end);
+     extra.push({focus:v.focus,analysisRange:v.analysisRange,referenceRanges:v.referenceRanges,
+       id:'review.'+v.kind,start:v.start,end:v.end,source:'review',method:'listening',score:.65,
        title:v.title,evidence:v.evidence,cause:v.cause,advice:v.practice,check:v.check,points:v.points||[]});
    }
    return {diag,events:events.concat(extra).sort((a,b)=>a.start-b.start||b.score-a.score)};
@@ -24,11 +29,19 @@ const VoiceSection=(()=>{
    const actual=t=>clamp(Math.round((start+t)*1e7)/1e7,start,end);
    const bounded=rows=>rows.filter(v=>v.end>0&&v.start<length&&v.start<v.end)
     .map(v=>({...v,start:Math.max(v.start,0),end:Math.min(v.end,length)}));
+   const range=v=>({...v,start:actual(v.start),end:actual(v.end)});
    const absolute=v=>{
-     const r={...v,start:actual(v.start),end:actual(v.end)};
+     const r=range(v);
      if(v.compare)r.compare=absolute(v.compare);
      if(v.points)r.points=v.points.map(actual);
      if(v.original)r.original=absolute(v.original);
+     return r;
+   };
+   const withEvidence=v=>{
+     const r=absolute(v);
+     if(v.focus)r.focus=range(v.focus);
+     if(v.analysisRange)r.analysisRange=range(v.analysisRange);
+     if(v.referenceRanges)r.referenceRanges=v.referenceRanges.map(range);
      return r;
    };
    const frames=extract(x,16000,mode,p=>progress(p*(raw?.56:.84)));
@@ -95,8 +108,8 @@ const VoiceSection=(()=>{
    progress(1);
    return {start,end,mode,entryNote,engine:'2.4',sampleRate:16000,source:ctx.source,metrics,limitations,eligibility,
      checks:diag.checks,words:words.map(absolute),comparisons:against.map(absolute),
-     frames:frames.map(v=>({...v,t:actual(v.t)})),events:local.map(absolute),
-     highs:highs.map(v=>({...absolute(v),partial:true})),guidance:{...guidance,issues:guidance.issues.map(absolute)}};
+     frames:frames.map(v=>({...v,t:actual(v.t)})),events:local.map(withEvidence),
+     highs:highs.map(v=>({...absolute(v),partial:true})),guidance:{...guidance,issues:guidance.issues.map(withEvidence)}};
  }
  return {run,attach};
 })();

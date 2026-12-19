@@ -27,6 +27,15 @@
 - `listenOnly` 是时长资格，`reason` 说明时长、连续性或证据限制。`canReview` 分别列出 `mix`、`breath`、`pressed` 是否有可判断的依据。false 不代表唱得不好，true 也不代表达标。静音补足一秒仍可能三项均不可判断。
 - `VoiceHigh.integrate` 可传入 `opts.sampleCount` 保留精确边界。仅有帧的旧调用方可用帧时间检查连续性，不能区分末帧是否完整。底层 `highNotes` 与 `VocalReview.scan` 仍可独立用于局部证据复核。
 
+## 问题焦点与原句证据
+
+`guidance.issues[]` 在原有字段上增加以下可选信息。全曲点评和选区 Worker 输出均用原曲秒数，区间左闭右开。内部 `buildCoach` 和 `VocalReview.scan` 沿用输入坐标。只有 `VoiceSection.run` 在返回时统一平移一次。
+
+- `focus={start,end}` 对应原问题的回听范围，保留旧 `start`、`end` 和原始 `points`。例如句内 0.30 秒的突变可以单独播放。
+- `analysisRange={start,end}` 记录产生判断时实际输入的录音范围。回放不改变它。新选区必须按自己的 PCM 计算，不能复用上句的原因或把前后不同音高拼成一个长音。
+- `referenceRanges=[{start,end,role}]` 记录当前问题的对照依据。气息回落的每个落点分别有前、后两段参照。突然加重有变化前、后两段参照。角色为 `before` 和 `after`。相邻窗合并的音色或重音事件仅保留包围区间 `event`，无法还原获选的单个窗口。没有已知时段时返回空数组。这里与判断整段连续性的 `eligibility.referenceRanges` 用途不同。
+- 气息和挤卡的诊断及对应事件也带上述范围。旧结果没有新字段时用原问题起止播放，未知参照留空。只有明确选择新范围后才重算，不能把回放长度当作原分析时长。
+
 ## 结果怎样展示
 
 | 字段 | 读取规则 |
