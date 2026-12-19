@@ -1,0 +1,1559 @@
+const $ = (s) => document.querySelector(s),
+  all = (s) => [...document.querySelectorAll(s)],
+  esc = (s) =>
+    String(s)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;"),
+  clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
+  pi = Math.PI,
+  sin = Math.sin;
+const paths = {
+  studio: "M2 10v4M6 6v12M10 2v20M14 7v10M18 4v16M22 9v6",
+  mic: "M8 6a4 4 0 1 1 8 0v6a4 4 0 1 1-8 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6",
+  save: "M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1z",
+  list: "M4 6h16M4 12h16M4 18h16",
+  key: "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8",
+  settings: "M4 7h4m4 0h8M4 17h8m4 0h4M8 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0M12 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0",
+  next: "M18 5v14h1V5zM5 5v14l10-7z",
+  prev: "M5 5v14h1V5zM19 5v14L9 12z",
+  play: "M6 4v16l13-8z",
+  pause: "M6 5h3v14H6zM15 5h3v14h-3z",
+  repeat: "M17 2l4 4-4 4M21 6H8a5 5 0 0 0-5 5M7 22l-4-4 4-4M3 18h13a5 5 0 0 0 5-5",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  fit: "M3 5v14M21 5v14M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3",
+  right: "M9 6l6 6-6 6",
+  up: "M5 11v9h14v-9M12 15V3m-4 4 4-4 4 4",
+  vol: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12",
+  silent: "M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5",
+  full: "M8 4H4v4M16 4h4v4m0 8v4h-4M4 16v4h4",
+  head: "M3 13v-1a9 9 0 0 1 18 0v1M3 13h4v7H5q-2 0-2-2zM21 13h-4v7h2q2 0 2-2z",
+  ok: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0m-14 0 3 3 5-6",
+  warn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 3h.01",
+  target: "M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l6-6m-1-1 4-3v4l-4 1z",
+  note: "M9 17V5l11-2v12M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M20 15a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M9 9l11-2",
+  close: "M6 6l12 12M18 6 6 18",
+  cut: "M4 5h3v14H4m16-14h-3v14h3M10 12h4",
+  expand: "M9 4H4v5M4 4l6 6M15 20h5v-5m0 5-6-6M15 4h5v5M4 15v5h5",
+  piano: "M3 5h18v14H3zM9 5v14m6-14v14M8 5v8h2V5m4 0v8h2V5",
+  flag: "M5 21V4m0 1c5-6 10 4 15-1v10c-5 5-10-5-15 1",
+};
+const ic = (k, filled = false) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true" class="ic"><path d="${paths[k]}" style="fill:${filled || ["play", "pause", "next", "prev"].includes(k) ? "currentColor" : "none"}"/></svg>`;
+const bt = (k, label, i = k, style = "ico", show = false) =>
+  `<button class="${style}" data-act="${k}" title="${label}" aria-label="${label}">${ic(i)}${show ? "<span>" + label + "</span>" : ""}</button>`;
+const pad = (n) => ("0" + n).slice(-2),
+  tm = (t, f = 0) => {
+    let n = Math.round(t * 100);
+    return pad(Math.floor(n / 6000)) + ":" + pad(Math.floor(n / 100) % 60) + (f ? "." + pad(n % 100) : "");
+  },
+  sec = (t) => t.toFixed(2) + " 秒",
+  pitch = (n) =>
+    ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][(n + 120) % 12] +
+    (Math.floor(n / 12) - 1);
+let timer;
+function say(s) {
+  clearTimeout(timer);
+  $(".toast").textContent = s;
+  $(".toast").hidden = false;
+  timer = setTimeout(() => ($(".toast").hidden = true), 2500);
+}
+
+// An offline, procedural record sleeve for each take.
+function sleeve(kind) {
+  const c = document.createElement("canvas"),
+    N = 840;
+  c.width = c.height = N;
+  let g = c.getContext("2d"),
+    seed = 1751 + kind * 313;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  function grad(y, end, colors) {
+    let f = g.createLinearGradient(0, y, 0, end);
+    colors.forEach((a, i) => f.addColorStop(i / (colors.length - 1), a));
+    return f;
+  }
+  function disc(x, y, r, fill) {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.arc(x, y, r, 0, pi * 2);
+    g.fill();
+  }
+  function fill(f, x = 0, y = 0, w = N, h = N) {
+    g.fillStyle = f;
+    g.fillRect(x, y, w, h);
+  }
+  let bg = [
+    ["#481c3c", "#be4041", "#ff8150", "#ffcf81"],
+    ["#10143e", "#22418b", "#8196ff", "#e4b0ee"],
+    ["#14353e", "#3f8c85", "#a9cfb1", "#ffe1a0"],
+    ["#251934", "#87428d", "#db7d87", "#fcbfb7"],
+  ][kind];
+  fill(grad(0, 540, bg));
+  let sx = kind === 1 ? 310 : 490,
+    sy = kind === 1 ? 245 : 330;
+  for (let i = 0; i < 850; i++) disc(rand() * N, rand() * 390, rand() * 1.4, "#ffffff60");
+  let glow = g.createRadialGradient(sx, sy, 30, sx, sy, 365);
+  glow.addColorStop(0, kind === 1 ? "#9497ff77" : "#ffb159a1");
+  glow.addColorStop(1, "#ffcd9800");
+  fill(glow);
+  disc(
+    sx,
+    sy,
+    kind === 1 ? 141 : 124,
+    grad(sy - 122, sy + 110, kind === 1 ? ["#efeeff", "#9389fc"] : ["#fffdd1", "#ffdc8a"]),
+  );
+  if (kind === 1) disc(255, 202, 125, grad(55, 340, ["#20266b", "#5051a8"]));
+  for (let i = 0; i < 130; i++) {
+    let y = rand() * 442,
+      w = 32 + rand() * 340;
+    g.globalAlpha = rand() * 0.13;
+    fill(i % 2 ? "#fff3aa" : "#542f49", rand() * 1030 - 200, y, w, 1 + rand() * 4);
+  }
+  g.globalAlpha = 1;
+  let mountains = [
+    ["#ec7751", "#bc4c42", "#853645", "#502338", "#2c1a2c", "#131322"],
+    ["#847ac3", "#554885", "#443568", "#282952", "#181934", "#0d1129"],
+    ["#87ac8f", "#578375", "#345f57", "#254d46", "#143036", "#0b2329"],
+    ["#b66689", "#804475", "#61365e", "#4a3053", "#2d213e", "#140f23"],
+  ][kind];
+  for (let k = 0; k < 6; k++) {
+    let y = 376 + k * 25,
+      r = 0,
+      a = rand() * 6;
+    g.fillStyle = mountains[k];
+    g.beginPath();
+    g.moveTo(0, 560);
+    for (let x = 0; x <= N; x++) {
+      r = 0.96 * r + (rand() - 0.5) * 4.5;
+      let yy =
+        y +
+        (sin(a + x / 98) * 52 + sin(x / 31 + a) * 14 + sin(x / 14 + a) * 6) * (0.92 - k * 0.08) +
+        r * 0.76 -
+        Math.abs(x - sx) * 0.18 +
+        48;
+      g.lineTo(x, yy);
+      if (kind === 2 && k > 2 && rand() > 0.62) {
+        g.lineTo(x + 1, yy - rand() * 40);
+        g.lineTo(x + 2, yy);
+      }
+    }
+    g.lineTo(N, 562);
+    g.fill();
+  }
+  let water =
+    kind === 0 ? ["#ff995e", "#a84041", "#421c38", "#15162a"] : [bg[2], mountains[3], mountains[5]];
+  fill(grad(527, 840, water), 0, 527, 840, 313);
+  for (let i = 0; i < 14900; i++) {
+    let x = rand() * N,
+      y = rand() ** 1.5 * 320,
+      bright = Math.abs(x - sx) < rand() ** 2 * 135 + y * 0.18;
+    g.globalAlpha = rand() * (0.88 - y / 560);
+    fill(
+      bright ? (kind === 1 ? "#bdceff" : "#ffeaa1") : i % 2 ? mountains[3] : mountains[5],
+      x,
+      527 + y,
+      rand() * (y / 10 + 9),
+      0.6 + rand() * 1.5,
+    );
+  }
+  g.globalAlpha = 1;
+  g.fillStyle = "#121421";
+  g.beginPath();
+  g.moveTo(323, 629);
+  g.lineTo(403, 629);
+  g.lineTo(391, 640);
+  g.lineTo(336, 640);
+  g.fill();
+  fill("#131220", 359, 535, 2.8, 97);
+  g.beginPath();
+  g.moveTo(364, 542);
+  g.lineTo(399, 624);
+  g.lineTo(364, 620);
+  g.fill();
+  g.beginPath();
+  g.moveTo(356, 557);
+  g.lineTo(333, 623);
+  g.lineTo(356, 620);
+  g.fill();
+  for (let j = 0; j < 80; j++) fill("#18142999", 333 + rand() * 40, 641 + rand() * 35, rand() * 27, 1.5);
+  for (let j = 0; j < 6; j++) {
+    let x = 140 + rand() * 210,
+      y = 160 + rand() * 110,
+      l = 5 + rand() * 11;
+    g.beginPath();
+    g.moveTo(x - l, y);
+    g.quadraticCurveTo(x - 3, y, x, y + 5);
+    g.quadraticCurveTo(x + 2, y, x + l, y - 2);
+    g.lineWidth = 2;
+    g.strokeStyle = "#25182a";
+    g.stroke();
+  }
+  let im = g.getImageData(0, 0, N, N);
+  for (let j = 0; j < im.data.length; j += 4) {
+    let n = (rand() + rand() - 1) * 18;
+    for (let k = 0; k < 3; k++) im.data[j + k] += n;
+  }
+  g.putImageData(im, 0, 0);
+  return c.toDataURL("image/jpeg", 0.93);
+}
+const tunes = [
+  [60, 62, 64, 67, 64, 62, 60],
+  [62, 64, 67, 69, 67, 64, 62],
+  [64, 67, 69, 67, 65, 67, 69],
+  [67, 69, 72, 71, 69, 67, 72],
+  [67, 69, 72, 74, 72, 69, 67],
+  [67, 69, 71, 72, 74, 76, 74],
+  [72, 71, 69, 67, 64, 67, 69],
+  [67, 65, 64, 62, 64, 62, 60],
+];
+// Display generated scale degrees. No recordings or lyric files are bundled.
+const solfege = tunes.map((row) => row.map((note) => "哆·来·咪发·嗦·啦·西"[note % 12]).join(""));
+const tracks = [0, 1, 2].map((i) => ({
+  name: ["暮色航线", "蓝色回声", "林间来信"][i],
+  art: sleeve(i),
+  lines: solfege,
+  len: 40,
+  bpm: 96,
+  kind: i,
+  shift: [0, -3, 2][i],
+}));
+const marks = [];
+let index = 0,
+  track = tracks[0],
+  a = 15,
+  b = 20,
+  pos = 16.36,
+  view = "pitch",
+  page = location.hash === "#sing" ? "sing" : "home",
+  zoom = 1,
+  offset = 11.36,
+  reference = true,
+  loop = true,
+  volume = 0.68,
+  rate = 1,
+  muted = false,
+  worker,
+  version = 0,
+  ctx,
+  source,
+  gain,
+  when,
+  started,
+  until,
+  action,
+  raf,
+  playing = false,
+  paused = false,
+  geo,
+  drag,
+  report,
+  listenFrom = 0,
+  oldArt;
+const hz = (n) => 440 * 2 ** ((n - 69) / 12),
+  midi = (f) => 69 + 12 * Math.log2(f / 440),
+  part = () => clamp(Math.floor((a + b) / 10), 0, 7);
+const isDemo = () => !!track.lines;
+function phrase(i) {
+  return ["主歌 01", "主歌 02", "预副歌", "副歌 01", "副歌 02", "副歌 03", "过渡句", "尾句"][i];
+}
+const stageTitle = () =>
+  isDemo() && Math.abs(b - a - 5) < 0.001 && Math.abs(a % 5) < 0.001 ? phrase(part()) : "自选片段";
+function notesFor(t) {
+  const edges = [0, 0.49, 1.07, 1.92, 2.38, 2.97, 3.48, 4.92],
+    notes = [];
+  t.lines.forEach((s, i) =>
+    Array.from(s).forEach((char, j) =>
+      notes.push({
+        char,
+        start: 5 * i + edges[j],
+        end: 5 * i + edges[j + 1],
+        n: tunes[i][j] + t.shift,
+        i,
+        j,
+      }),
+    ),
+  );
+  return notes;
+}
+function buildDemo(t) {
+  if (t.x) return;
+  let notes = (t.notes = notesFor(t)),
+    x = (t.x = new Float32Array(t.len * 16000)),
+    frames = (t.frames = []);
+  for (let k = 0; k < t.len * 100; k++) frames.push({ t: k / 100, f: 0, db: -80 });
+  let ph = 0;
+  for (let [i, n] of notes.entries()) {
+    let last = notes[i - 1]?.n || n.n,
+      next = notes[i + 1]?.n || n.n;
+    for (let j = Math.round(n.start * 16000); j < Math.round(n.end * 16000); j++) {
+      let u = j / 16000 - n.start,
+        h = n.end - j / 16000,
+        amt = n.j === 6 ? 0.21 : 0.085,
+        note =
+          n.n +
+          (last - n.n) * 0.54 * Math.exp(-u * 23) +
+          (next - n.n) * 0.22 * Math.exp(-h * 28) -
+          0.65 * Math.exp(-u * 22) +
+          0.15 * Math.sin(8 * u + i) +
+          amt * sin(34 * u) * Math.min(1, u * 5) +
+          0.035 * sin(85 * u + 0.5 * i) +
+          0.015 * sin(268 * u) +
+          0.026 * sin(126 * u);
+      if (n.i === 3 && n.j === 6) note -= 1.15 * clamp((u - 0.83) / 0.52, 0, 1);
+      let f = hz(note),
+        env =
+          Math.min(1, u / 0.045, h / 0.06) *
+          (0.77 + 0.095 * sin(10 * u) + 0.035 * sin(24 * u) + 0.12 * sin(i * 35) - 0.09 * sin(0.75 * i)) *
+          (0.8 + 0.2 * Math.sin((pi * u) / (u + h)));
+      if (n.i === 4 && n.j === 6)
+        env *=
+          1 - 0.52 * Math.exp(-(((u - 0.46) / 0.09) ** 2)) - 0.51 * Math.exp(-(((u - 1.04) / 0.11) ** 2));
+      ph += (2 * pi * f) / 16000;
+      x[j] =
+        env *
+        (0.21 * sin(ph) +
+          0.09 * sin(ph * 2) +
+          0.035 * sin(ph * 3) +
+          0.023 * sin(ph * 4) +
+          0.006 * sin(ph * 5));
+      if (j % 160 === 0)
+        frames[j / 160] = { t: j / 16000, f: env > 0.14 ? f : 0, db: 20 * Math.log10(env * 0.2 + 0.00001) };
+    }
+  }
+  makeWave(t);
+}
+// Downsample peaks for the timeline, retaining the original samples for the Worker.
+function makeWave(t) {
+  t.wave = [];
+  let hop = Math.ceil(t.x.length / 1800);
+  for (let i = 0; i < t.x.length; i += hop) {
+    let pk = 0;
+    for (let j = i; j < Math.min(i + hop, t.x.length); j++) pk = Math.max(pk, Math.abs(t.x[j]));
+    t.wave.push(pk);
+  }
+  let max = Math.max(...t.wave) || 1;
+  t.wave = t.wave.map((y) => y / max);
+}
+const image = (t, size = "album") => `<img alt="" src="${t.art}" class="${size}">`;
+const serial = (n = index) => String(n + 1).padStart(3, "0"),
+  alias = () => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][track.kind];
+function updateMarkCount() {
+  if ($("#fav")) $("#fav").textContent = marks.length || "";
+}
+function head() {
+  $("header").innerHTML =
+    `<button data-act="home" class="mast" title="返回音轨档案"><strong>VoiceTrace<span>/</span>声迹分析</strong><small>VOCAL LAB　/　MUSIC ARCHIVE</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+  updateMarkCount();
+}
+function cabinet() {
+  const next = (step) => tracks[(index + step) % tracks.length];
+  return `<section class="cabinet">
+ <div class="unit">
+ <div class="shadow"></div>
+ ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b>${esc(next(n).name)}<em>VOICE TRACE　 //　 AUDIO SERIES</em></button>`).join("")}
+ <div class="case" title="拖动查看唱片，滚轮切换音轨">
+ <div class="plate"></div><div class="tray"></div>
+ <div class="disc"><div class="print">${image(track, "labelArt")}
+ <svg class="discPrint" viewBox="0 0 450 450">
+ <defs><path id="ring" d="M225 225m-205 0a205 205 0 1 1 410 0a205 205 0 1 1 -410 0"/></defs>
+ <circle cx="225" cy="225" r="214" stroke="#fff8" fill="none" stroke-width=".75"/>
+ <text fill="#fff" font-size="7.5" letter-spacing="2.2"><textPath href="#ring">VT-${serial()}　•　VOICETRACE AUDIO ARCHIVE　 / 　${alias()}　　+　　 16 KHZ　　/　　MONO　　　　　✳　　　　　　　　　　　　　V O C A L　　 L A B　　　/　　　S O U N D　　 S T U D I E S　　　✳　　　　　0 1　　　–　　　${serial()}</textPath></text>
+ <g fill="#fffbea" text-anchor="middle"><text x="228" y="352" font-size="${track.kind === 2 ? 21 : 25}" font-weight="650" letter-spacing="6">${alias()}</text>
+ <text x="226" y="376" font-size="9" letter-spacing="4">V T　/　${serial()}</text></g>
+ </svg></div><div class="hub"></div></div>
+ <div class="binding"><b>VT-${serial()}</b><span>VOICE TRACE　+　</span></div>
+ <svg class="mold" viewBox="0 0 620 460" fill="none" stroke="currentColor" stroke-width="1.35">
+ <path d="M59 420V64l28-28h90l13-11h57l8 9h135l11-9h41l10 9h125l16 16v328l-44 44H95M60 78H46V41L66 21h108M450 24h114l10-8h23v28M515 432h38l50-50v-24M69 411V93M54 105V394"/>
+ <path d="M464 40h66l9-8m-389 394h300M76 315v82l15 14h48M120 44h47M596 93v80"/>
+ <g stroke="#272d27" stroke-width="1"><path d="M566 49h14m-7-7v14M566 415h14m-7-7v14M72 390h14m-7-7v14"/><circle cx="557" cy="358" r="17"/><ellipse cx="557" cy="358" rx="8" ry="17"/><path d="M540 358h34M543 349h28M543 367h28"/></g></svg>
+ <div class="press"><b>VT / ${serial()}</b><span>${alias()}</span></div><span class="vertical">VOICETRACE</span><div class="barcode"></div><div class="latch"></div>
+ <div class="glass"></div></div>
+ </div>
+ <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+}
+function bindCase() {
+  const box = $(".case");
+  let from = null;
+  box.onpointerdown = (e) => {
+    from = [e.clientX, e.clientY];
+    box.setPointerCapture(e.pointerId);
+    box.classList.add("held");
+  };
+  box.onpointermove = (e) => {
+    if (!from) return;
+    let x = clamp((e.clientX - from[0]) * 0.5, -55, 55),
+      y = clamp((e.clientY - from[1]) * 0.55, -43, 43);
+    box.style.setProperty("--rx", -y + "deg");
+    box.style.setProperty("--ry", x + "deg");
+    box.style.setProperty("--sun", 50 + x * 0.8 + "%");
+  };
+  box.onlostpointercapture = () => {
+    from = null;
+    box.classList.remove("held");
+    box.removeAttribute("style");
+  };
+  box.onwheel = (e) => {
+    if (innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
+    e.preventDefault();
+    if (performance.now() - wheelTime > 450) {
+      wheelTime = performance.now();
+      act(e.deltaY > 0 ? "nextDisc" : "lastDisc");
+    }
+  };
+}
+let wheelTime = -999,
+  lastSleeve = 0;
+function deck() {
+  geo = null;
+  $("#content").innerHTML = `<div class="spreadBody">${cabinet()}<section class="paper">
+ <div class="tabs">${[
+   ["home", "TRACK", "音轨档案"],
+   ["sing", "LYRICS", isDemo() ? "同步练唱" : "分段练唱"],
+   ["library", "LIBRARY", "音轨库"],
+ ]
+   .map(
+     ([key, en, cn], i) =>
+       `<button data-act="${key}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
+   )
+   .join("")}</div>
+ ${
+   page === "sing"
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     : page === "library"
+       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
+       : `<div class="sheet">
+ <div class="spread identity"><div><div class="micro">VT-${serial()}　 /　 ${isDemo() ? "SYNTH DEMO　合成练声" : "LOCAL AUDIO　本地音频"}</div><h1 title="${esc(track.name)}">${esc(track.name)}</h1></div>${bt("save", "收藏选区")}</div>
+ <div class="actions">${bt("only", "试听选区", "play", "btn solid", true)}${bt("studio", "展开音轨分析", "expand", "btn", true)}</div>
+ <div class="spread stripe"><button data-act="phrases"><span id="sectionName"></span> ${ic("list")}</button><small id="interval"></small></div>
+ <div class="waveBox" title="点击切换乐句，拖动选择时间范围"><canvas></canvas><div id="pin"></div></div>
+ <div class="spread scale"><span>00:00</span><span>${tm(track.len / 2)}</span><span>${tm(track.len)}</span></div>
+ <div id="notes"></div>
+ <div class="spread tail">${bt("detail", "查看判断依据", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
+ </div>`
+ }</section></div>`;
+  if (index !== lastSleeve) $(".case").classList.add("swapped");
+  lastSleeve = index;
+  bindCase();
+  if (page === "sing") words(true);
+  if (page === "home") {
+    brief();
+    let startX;
+    const el = $(".waveBox"),
+      at = (e) => clamp((e.clientX - el.getBoundingClientRect().left) / el.clientWidth, 0, 1) * track.len;
+    el.onpointerdown = (e) => {
+      startX = at(e);
+      el.setPointerCapture(e.pointerId);
+    };
+    el.onpointermove = (e) => {
+      if (startX != null) drawWave(startX, at(e));
+    };
+    el.onpointercancel = () => {
+      startX = null;
+      drawWave();
+    };
+    el.onpointerup = (e) => {
+      if (startX == null) return;
+      let x = at(e),
+        l = Math.min(startX, x),
+        r = Math.max(startX, x);
+      startX = null;
+      if (r - l < (track.len * 5) / el.clientWidth) {
+        l = 5 * Math.floor(Math.min(x, track.len - 0.001) / 5);
+        r = l + 5;
+      }
+      choose(l, r, playing);
+    };
+  }
+}
+function brief() {
+  if (!$("#notes")) return;
+  $("#sectionName").textContent =
+    stageTitle() + (isDemo() && stageTitle() !== "自选片段" ? "　/　" + track.lines[part()] : "");
+  $("#interval").textContent = tm(a, 1) + " – " + tm(b, 1);
+  const d = report;
+  $("#notes").innerHTML = d
+    ? `<div class="specs">${[
+        ["PITCH", "主高音", d.note || "—"],
+        ["REGISTER", "声区", d.title],
+        ["STRENGTH", "力度", d.strength || "—"],
+        ["TONE", "音色", d.color || "—"],
+      ]
+        .map(([e, c, v]) => `<div><div class="micro">${e} / ${c}</div><b>${esc(v)}</b></div>`)
+        .join("")}</div>
+ <div class="spread advice"><b>${esc(d.issue)}</b>${bt("spot", d.target || "听这一处", "head", "labelBtn", true)}</div><p>${esc(d.how)}</p>`
+    : "<p>正在本机分析选区…</p>";
+  drawWave();
+}
+function drawWave(l = a, r = b) {
+  if (!$(".waveBox")) return;
+  let { rect, w, h, ln } = brush(".waveBox");
+  let left = (Math.min(l, r) * w) / track.len,
+    right = (Math.max(l, r) * w) / track.len;
+  rect(left, 0, right - left, h, "#ffb0464d");
+  ln(0, h / 2, w, h / 2, "#88877740");
+  for (let x = 1; x < w; x += 2.6) {
+    let peak = track.wave[Math.floor((x / w) * track.wave.length)] || 0,
+      mag = Math.max(1, peak * h * 0.44 * (0.78 + 0.22 * sin(x * 7)));
+    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? "#ad5509" : "#303a36");
+  }
+  for (let x of [left, right]) ln(x, 0, x, h, "#d58e23");
+}
+function bottom() {
+  $("footer").innerHTML =
+    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放或暂停", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区", "repeat")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("library", "音轨库", "list")}</div>`;
+  $("#rate").onchange = (e) => speed(+e.target.value);
+  $("#vol").oninput = (e) => {
+    volume = +e.target.value;
+    muted = false;
+    level();
+  };
+  $("#progress").oninput = (e) => seek(+e.target.value);
+  sync();
+}
+function studio() {
+  $("#content").innerHTML =
+    `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
+ <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
+ <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
+ <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="digest" aria-live="polite"></div>`;
+  bindGraph();
+  readout();
+  redraw();
+}
+const modal = () => $("#popup");
+function pop(title, body) {
+  let d = modal();
+  d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
+  if (!d.open) d.showModal();
+}
+let wordPage = -1;
+function words(force = false) {
+  if (page !== "sing" || !$(".lyrics")) return;
+  let pageN = Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
+  if (force || wordPage !== pageN) {
+    wordPage = pageN;
+    let out = "";
+    for (let z = pageN - 2; z <= pageN + 2; z++) {
+      if (z < 0 || z * 5 >= track.len) {
+        out += '<button disabled aria-hidden="true">　</button>';
+        continue;
+      }
+      let lyric = isDemo()
+        ? Array.from(track.lines[z])
+            .map((c, i) => `<i data-syl="${i}">${c}</i>`)
+            .join("")
+        : tm(z * 5) + " – " + tm(Math.min(z * 5 + 5, track.len));
+      out += `<button class="${z === pageN ? "lead" : ""}" data-line="${z}">${lyric}</button>`;
+    }
+    $(".lyrics").innerHTML = out;
+  }
+  if (isDemo())
+    all(".lead i").forEach((i) => {
+      let n = track.notes[pageN * 7 + Number(i.dataset.syl)];
+      i.classList.toggle("live", pos >= n.start && pos < n.end);
+    });
+}
+function paint() {
+  drag = null;
+  document.body.classList.toggle("editor", page === "studio");
+  document.body.classList.toggle("focus", page === "sing");
+  document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
+  head();
+  bottom();
+  page === "studio" ? studio() : deck();
+  sync();
+  window.scrollTo(0, 0);
+}
+// Each selection owns one Worker. Ignore replies from retired jobs.
+function check() {
+  let id = ++version;
+  if (worker) worker.terminate();
+  worker = null;
+  const x1 = Math.round(a * 16000),
+    x2 = Math.round(b * 16000);
+  if (x2 - x1 < 16000) {
+    report = {
+      title: "仅回听",
+      issue: "片段不足一秒",
+      status: "短音",
+      why: "已保留音高和时间位置，暂不单独评价唱法。",
+      how: "听听前后怎样衔接，或者选取完整的一句。",
+      info: "独立选段短于一秒时，不启动技巧点评。实际片段共 " + (x2 - x1) + " 个采样点。",
+      target: "带前后听",
+      spot: [Math.max(0, a - 1), Math.min(track.len, b + 1)],
+      short: true,
+    };
+    return;
+  }
+
+  report = null;
+  let segment = track.x.slice(x1, x2);
+  const fail = () => {
+    if (version !== id) return;
+    worker?.terminate();
+    worker = null;
+    report = {
+      title: "未能分析",
+      issue: "请重新选择片段",
+      status: "无法判断",
+      why: "仍可保留选区并回听。",
+      how: "尝试选择较短的一段清唱。",
+    };
+    readout();
+  };
+  try {
+    worker = makeWorker();
+    worker.onerror = fail;
+    worker.onmessage = (e) => {
+      if (version !== id) return;
+      if (e.data.error) {
+        fail();
+        return;
+      }
+      if (!e.data.out) return;
+      let out = e.data.out,
+        h = out.highs.slice().sort((x, y) => y.end - y.start - (x.end - x.start))[0],
+        m = h?.mix,
+        ad = out.guidance.issues[0],
+        reliable = out.metrics.voicedPct >= 35;
+      report = {
+        title: reliable ? m?.result || "无持续高音" : "暂不判断",
+        note: h ? pitch(Math.round(midi(h.hz))) : "",
+        strength: m?.strength,
+        color: m?.color,
+        issue: ad?.title || (reliable ? "暂无明确复听点" : "有效人声较少"),
+        status: ad ? "建议复听" : "选区观察",
+        why: ad?.evidence || out.limitations[0] || "可复听当前片段。",
+        how: ad?.advice || ad?.practice || "选择人声清楚且持续的片段，检查起音和收尾。",
+        info: [
+          ad?.evidence,
+          ad?.cause,
+          ad?.check,
+          h ? "主高音范围 " + tm(h.start, 1) + " – " + tm(h.end, 1) : "",
+          m?.evidence,
+          ...out.limitations,
+        ]
+          .filter(Boolean)
+          .join("。"),
+        target: ad ? "听这一处" : "回听选区",
+        spot: ad ? [Math.max(a, ad.start - 0.3), Math.min(b, ad.end + 0.3)] : [a, b],
+      };
+      worker.terminate();
+      worker = null;
+      readout();
+    };
+    worker.postMessage(
+      {
+        x: segment,
+        mode: track.mode || "dry",
+        entryNote: 67,
+        ctx: { source: "take-" + index, bpm: track.bpm },
+        words: [],
+        score: isDemo() ? track.notes.map((n) => ({ start: n.start, end: n.end, midi: n.n })) : [],
+        recheck: true,
+        first: x1,
+      },
+      [segment.buffer],
+    );
+  } catch {
+    fail();
+  }
+}
+function readout() {
+  if (!$(".digest")) {
+    brief();
+    return;
+  }
+  $("#pname").textContent = stageTitle();
+  $(".times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  $(".dur").textContent = sec(b - a);
+  let d = report;
+  $(".digest").innerHTML = !d
+    ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
+    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">依据 ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
+ <section><div class="cap ${d.good ? "good" : d.status === "建议复听" ? "warn" : ""}">${ic(d.good ? "ok" : d.status === "建议复听" ? "flag" : "head")}${d.status}</div><h2>${esc(d.issue)}</h2><p>${esc(d.why)}</p><button class="hear" data-act="spot">${ic("head")}${d.target || "回听片段"}　${tm(d.spot?.[0] ?? a, 1)}</button></section>
+ <section><div class="cap">${ic("target")}${d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p><button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button></section>`;
+}
+function makeWorker() {
+  let u = URL.createObjectURL(new Blob([$("#worker").textContent], { type: "text/javascript" }));
+  try {
+    return new Worker(u);
+  } finally {
+    URL.revokeObjectURL(u);
+  }
+}
+function engine() {
+  if (!ctx) {
+    ctx = new AudioContext();
+    gain = ctx.createGain();
+    gain.connect(ctx.destination);
+  }
+  ctx.resume();
+  gain.gain.value = muted ? 0 : volume;
+  return ctx;
+}
+function level() {
+  if (gain) gain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.015);
+  $("#vol").style.setProperty("--pct", (muted ? 0 : volume * 100) + "%");
+  $("#vol").value = muted ? 0 : volume;
+  $("[data-act=mute]").innerHTML = ic(muted || !volume ? "silent" : "vol");
+}
+function speed(r) {
+  if (playing) {
+    pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+    when = ctx.currentTime;
+    started = pos;
+    source.playbackRate.value = r;
+  }
+  rate = r;
+  $("#rate").value = r;
+}
+function update() {
+  let p = $("#progress");
+  if (!p) return;
+  p.value = pos;
+  p.style.setProperty("--pct", (100 * pos) / track.len + "%");
+  $("#now").textContent = tm(pos);
+  if ($("#pin")) $("#pin").style.left = (100 * pos) / track.len + "%";
+  if (page === "sing") {
+    words();
+    return;
+  }
+  if (!geo || !$(".chart .needle")) return;
+  let h = $(".chart .needle"),
+    m = $(".over .needle");
+  h.style.left = geo.x(pos) + "px";
+  h.hidden = pos < geo.lo || pos > geo.hi;
+  m.style.left = (100 * pos) / track.len + "%";
+}
+function sync() {
+  document.body.classList.toggle("running", playing);
+  if (!$("footer .play")) return;
+  $("[data-act=play]").innerHTML = ic(playing ? "pause" : "play");
+  $("[data-act=loop]").classList.toggle("active", loop);
+  $("[data-act=loop]").setAttribute("aria-pressed", loop);
+  all("[data-act=save]").forEach((e) => {
+    let yes = marked() >= 0;
+    e.classList.toggle("saved", yes);
+    e.innerHTML =
+      ic("save", yes) +
+      (e.classList.contains("mini") ? "<span>" + (yes ? "已收藏" : "收藏") + "</span>" : "");
+  });
+  $("#tracksub").textContent = playing
+    ? action === "spot"
+      ? "复听标记"
+      : action === "all"
+        ? "整轨播放"
+        : action === "context"
+          ? "前后对听"
+          : loop
+            ? "选区循环"
+            : "选区播放"
+    : paused
+      ? "已暂停"
+      : stageTitle();
+  level();
+  update();
+}
+function stop() {
+  playing = false;
+  paused = false;
+  cancelAnimationFrame(raf);
+  if (source) {
+    source.onended = null;
+    try {
+      source.stop();
+    } catch {}
+    source.disconnect();
+    source = null;
+  }
+}
+function pause() {
+  if (!playing) return;
+  pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+  stop();
+  paused = true;
+  sync();
+}
+function start(t, end, what = "range", reset = t) {
+  stop();
+  engine();
+  let buf = track.buffer;
+  if (!buf) {
+    buf = ctx.createBuffer(1, track.x.length, 16000);
+    buf.copyToChannel(track.x, 0);
+    track.buffer = buf;
+  }
+  source = ctx.createBufferSource();
+  source.buffer = buf;
+  source.playbackRate.value = rate;
+  source.connect(gain);
+  pos = started = t;
+  action = what;
+  until = end;
+  listenFrom = reset;
+  when = ctx.currentTime;
+  playing = true;
+  source.onended = () => {
+    if (!playing) return;
+    if (action === "range" && loop) {
+      start(a, b, "range", a);
+      return;
+    }
+    stop();
+    pos = action === "all" ? 0 : action === "range" ? a : listenFrom;
+    if (geo && (pos < geo.lo || pos > geo.hi)) {
+      offset = pos - span() / 2;
+      redraw();
+    }
+    sync();
+  };
+  source.start(when, t, Math.max(0.001, end - t));
+  sync();
+  function tick() {
+    if (!playing) return;
+    pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+    if (page === "studio" && !drag && geo && (pos > geo.hi || pos < geo.lo)) {
+      offset = pos - 0.18 * span();
+      redraw();
+    }
+    update();
+    raf = requestAnimationFrame(tick);
+  }
+  tick();
+}
+function play() {
+  if (playing) return pause();
+  if (paused && pos < until - 0.001) return start(pos, until, action, listenFrom);
+  if (pos >= track.len - 0.01) pos = 0;
+  if (pos >= a && pos < b - 0.001) start(pos, b, "range", a);
+  else start(pos, track.len, "all", 0);
+}
+function seek(t) {
+  const was = playing;
+  stop();
+  pos = clamp(t, 0, track.len);
+  if ((pos < a || pos >= b) && loop) {
+    loop = false;
+    say("已移出选区，循环关闭");
+  }
+  if (geo && (pos < geo.lo || pos > geo.hi)) {
+    offset = pos - span() / 2;
+    redraw();
+  }
+  sync();
+  if (was) play();
+}
+function span() {
+  return Math.min(track.len, 10 / zoom);
+}
+function choose(l, r, audio = false, center = true) {
+  stop();
+  a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
+  b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
+  pos = a;
+  if (center) offset = (a + b - span()) / 2;
+  check();
+  readout();
+  redraw();
+  sync();
+  if (page === "sing") words(true);
+  if (audio) start(a, b, "range", a);
+}
+function jump(step) {
+  let num = clamp(Math.floor((a + 0.001) / 5) + step, 0, Math.ceil(track.len / 5) - 1);
+  choose(num * 5, Math.min(num * 5 + 5, track.len), playing);
+}
+function marked() {
+  return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
+}
+function openTrack(i) {
+  stop();
+  track = tracks[i];
+  index = i;
+  if (isDemo()) buildDemo(track);
+  zoom = 1;
+  offset = 0;
+  pos = a = isDemo() ? 15 : 0;
+  b = Math.min(track.len, a + 5);
+  offset = (a + b - span()) / 2;
+  if (isDemo()) pos = a + 1.36;
+  check();
+  paint();
+}
+function brush(box) {
+  const el = $(box + " canvas"),
+    w = el.clientWidth,
+    h = el.clientHeight,
+    d = Math.min(2.5, Math.max(window.devicePixelRatio, 1.5));
+  el.width = w * d;
+  el.height = h * d;
+  const c = el.getContext("2d");
+  c.scale(d, d);
+  function rect(x, y, width, height, color, r = 0, edge) {
+    c.beginPath();
+    c.roundRect(x, y, width, height, r);
+    c.fillStyle = color;
+    c.fill();
+    if (edge) {
+      c.strokeStyle = edge;
+      c.lineWidth = 1;
+      c.stroke();
+    }
+  }
+  function ln(x, y, x2, y2, color, lw = 1) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x2, y2);
+    c.lineWidth = lw;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+  function txt(t, x, y, color, size = 12, align = "center", weight = 400) {
+    c.font = weight + " " + size + 'px "Segoe UI","Microsoft YaHei UI",sans-serif';
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.textBaseline = "middle";
+    c.fillText(t, x, y);
+  }
+  return { c, w, h, rect, ln, txt };
+}
+function overview() {
+  const { w, h, rect, ln } = brush(".over"),
+    bar = w < 560 ? 2 : 2.7;
+  rect(
+    (geo.lo * w) / track.len,
+    2,
+    ((geo.hi - geo.lo) * w) / track.len,
+    h - 4,
+    "#ffffff06",
+    3,
+    "#ffffff35",
+  );
+  rect((a * w) / track.len, 1, ((b - a) * w) / track.len, h - 2, "#ff896513");
+  for (let i = 1; i < w - 1; i += bar) {
+    let t = (track.len * i) / w,
+      q = track.wave[Math.floor((i / w) * track.wave.length)] || 0,
+      r = track.wave[Math.floor(((i + bar * 0.5) / w) * track.wave.length)] || 0;
+    let size = Math.max(1, (q * 0.75 + r * 0.25) * (h * 0.42) * (0.86 + 0.14 * sin(113 * i)));
+    rect(
+      i,
+      h / 2 - size,
+      bar - 0.9,
+      size * 2,
+      t >= a && t < b ? "#ff9c7b" : t >= geo.lo && t < geo.hi ? "#a2a4ae" : "#595b67",
+      1,
+    );
+  }
+}
+function redraw() {
+  if (!$(".chart")) return;
+  $(".seg button.on")?.classList.remove("on");
+  $('[data-view="' + view + '"]').classList.add("on");
+  $("#legend").hidden = view !== "pitch" || !isDemo() || !reference;
+  $("#actual").textContent = view === "pitch" ? "演唱音高" : "人声电平";
+  if ($("[data-act=ref]")) {
+    $("[data-act=ref]").classList.toggle("on", reference);
+    $("[data-act=ref]").disabled = view !== "pitch";
+  }
+  $("output").textContent = span() === track.len ? "全曲" : (zoom >= 1 ? zoom : zoom.toFixed(2)) + "×";
+  const { c, w, h, rect, ln, txt } = brush(".chart"),
+    L = w < 600 ? 39 : 62,
+    W = w - L,
+    H = h - (isDemo() ? 36 : 0),
+    T = 29;
+  let sw = span(),
+    lo = (offset = clamp(offset, 0, Math.max(0, track.len - sw))),
+    hi = lo + sw,
+    x = (t) => L + ((t - lo) * W) / sw,
+    time = (xx) => clamp(lo + ((xx - L) * sw) / W, lo, hi);
+  geo = { x, time, L, W, H, lo, hi };
+  overview();
+  let pitchMode = view === "pitch",
+    dots = track.frames.slice(Math.floor(lo * 100), Math.ceil(hi * 100) + 1),
+    vals = dots
+      .filter((f) => f.f > 50 && f.f < 1750)
+      .map((f) => midi(f.f))
+      .sort((a, b) => a - b);
+  const lower = Math.floor(vals[Math.floor(vals.length * 0.025)] || 59) - 2,
+    upper = Math.ceil(vals[Math.floor(vals.length * 0.975)] || 73) + 2;
+  let min = lower,
+    max = upper;
+  if (max - min < 10) {
+    min -= Math.floor((10 - (max - min)) / 2);
+    max = min + 10;
+  }
+  if (!pitchMode) {
+    min = -50;
+    max = 0;
+  }
+  let dh = (H - T) / (max - min + 1),
+    Y = (n) => T + (max - n + 0.5) * dh,
+    wide = dh >= 13;
+  rect(0, 0, w, T, "#23242a");
+  rect(0, T, L, H - T, "#22242a");
+  const tick =
+    [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 90, 180].find((t) => t >= sw / (W / 78)) || 300;
+  for (let n = min; n <= max; n++) {
+    let y = Y(n),
+      black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
+    if (pitchMode) {
+      if (black) {
+        rect(L, y - dh / 2, W, dh, "#ffffff04");
+        rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
+      }
+      if (!black) {
+        ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
+        if (wide || n % 12 === 0 || n % 12 === 7 || n % 12 === 4)
+          txt(
+            pitch(n),
+            L - 9,
+            y + 1,
+            n % 12 === 0 ? "#e1e2e9" : "#a3a6b2",
+            w < 600 ? 10 : 11,
+            "right",
+            500,
+          );
+      }
+      ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
+    } else if (n % 10 === 0) {
+      ln(L, y, w, y, "#ffffff17");
+      txt(n + "", L - 10, clamp(y, T + 8, H - 7), "#a6a7af", 11, "right");
+    }
+  }
+  txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
+  for (let n = Math.ceil((lo - 0.00001) / (tick / 4)); (n * tick) / 4 <= hi; n++) {
+    let t = (n * tick) / 4,
+      xx = x(t);
+    ln(xx, T - (n % 4 ? 4 : 7), xx, T, n % 4 ? "#ffffff37" : "#ffffff56");
+    if (n % 4 === 0) {
+      if (xx > L + 15 && xx < w - 16)
+        txt(
+          tick >= 1 ? tm(t) : t.toFixed(2),
+          Math.abs(xx - x(a)) < 18 || Math.abs(xx - x(b)) < 18 ? xx + 23 : xx,
+          12,
+          "#abaeb9",
+          11.5,
+        );
+      ln(xx, T, xx, H, "#ffffff0f");
+    }
+  }
+  c.save();
+  c.beginPath();
+  c.rect(L, 0, W, h);
+  c.clip();
+  let left = x(a),
+    right = x(b);
+  if (isDemo()) {
+    rect(L, H, W, h - H, "#222328");
+    ln(L, H, w, H, "#ffffff19");
+  }
+  rect(left, 0, right - left, h, "#ff89650d");
+  rect(left, 0, right - left, T, "#ff89651a");
+  c.save();
+  c.beginPath();
+  c.rect(L, T, W, H - T);
+  c.clip();
+  if (isDemo() && reference && pitchMode)
+    for (let n of track.notes) {
+      if (n.end < lo || n.start > hi) continue;
+      let hh = Math.max(5, dh * 0.73),
+        xx = x(n.start),
+        end = x(n.end);
+      rect(xx + 1, Y(n.n) - hh / 2, Math.max(2, end - xx - 3), hh, "#a5c0f029", 3, "#a5c0f054");
+    }
+  let last;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  for (let z of dots) {
+    let value = pitchMode ? midi(z.f) : z.db;
+    if (!Number.isFinite(value) || (pitchMode && (!z.f || z.f < 45 || z.f > 1750 || z.conf < 0.35))) {
+      last = null;
+      continue;
+    }
+    let xx = x(z.t),
+      yy = Y(value),
+      active = z.t >= a && z.t <= b;
+    if (last && (!pitchMode || Math.abs(last.y - yy) < dh * 5)) {
+      if (!pitchMode) ln(xx, yy, xx, H, active ? "#ff896530" : "#ff896513", Math.max(1, W / sw / 100));
+      ln(last.x, last.y, xx, yy, active ? "#ff835727" : "#ff90600a", active ? 6 : 4);
+      ln(last.x, last.y, xx, yy, active ? "#ffa17a" : "#c3816d", active ? 2.5 : 1.95);
+    }
+    last = { x: xx, y: yy };
+  }
+  c.restore();
+  if (isDemo())
+    for (let n of track.notes) {
+      if (n.end < lo || n.start > hi) continue;
+      const mid = x((n.start + n.end) / 2),
+        wide = x(n.end) - x(n.start);
+      if (wide > 16) {
+        txt(
+          n.char,
+          mid,
+          H + (h - H) / 2,
+          n.start >= a - 0.001 && n.start < b ? "#ffae8b" : "#adb0bc",
+          Math.min(15, wide * 0.55),
+          "center",
+          500,
+        );
+        ln(x(n.start), H + 9, x(n.start), h - 9, "#ffffff10");
+      }
+    }
+  for (let xx of [left, right]) {
+    ln(xx, 0, xx, h, "#ff8965b0", 1.2);
+    rect(xx - 3, 1, 6, 14, "#ff936d", 2);
+  }
+  c.restore();
+  ln(L, T, L, h, "#ffffff16");
+  update();
+}
+function bindGraph() {
+  let chart = $(".chart"),
+    over = $(".over"),
+    hover = $(".hover"),
+    px = (e) => e.clientX - chart.getBoundingClientRect().left;
+  chart.onpointerdown = (e) => {
+    if (e.button || px(e) < geo.L) return;
+    let coord = px(e),
+      edge = Math.abs(geo.x(a) - coord) < 6 ? "a" : Math.abs(geo.x(b) - coord) < 6 ? "b" : "";
+    chart.setPointerCapture(e.pointerId);
+    drag = { x: coord, at: geo.time(coord), edge };
+    hover.hidden = true;
+  };
+  chart.onpointermove = (e) => {
+    let xx = px(e),
+      t = geo.time(xx);
+    if (drag && Math.abs(xx - drag.x) > 2) {
+      let el = $(".rubber");
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "rubber";
+        el.style.cssText =
+          "position:absolute;inset:0 auto 0 0;pointer-events:none;background:#ff94692a;border-inline:1px solid #ffac80;";
+        chart.append(el);
+      }
+      let xx0 = drag.edge ? geo.x(drag.edge === "a" ? b : a) : drag.x;
+      el.style.left = Math.min(xx0, xx) + "px";
+      el.style.width = Math.abs(xx - xx0) + "px";
+    }
+    if (xx < geo.L) {
+      hover.hidden = true;
+      return;
+    }
+    let idx = Math.floor(t * 100),
+      f = track.frames[idx]?.f;
+    hover.hidden = false;
+    hover.textContent =
+      tm(t, 1) + (f > 0 ? "　" + pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz" : "");
+    hover.style.left = clamp(xx + 12, geo.L, chart.clientWidth - hover.offsetWidth - 4) + "px";
+    chart.style.cursor =
+      Math.min(Math.abs(xx - geo.x(a)), Math.abs(xx - geo.x(b))) < 6 ? "ew-resize" : "crosshair";
+  };
+  chart.onpointerleave = () => (hover.hidden = true);
+  chart.onpointercancel = () => {
+    drag = null;
+    $(".rubber")?.remove();
+    hover.hidden = true;
+  };
+  chart.onpointerup = (e) => {
+    if (!drag) return;
+    let xx = px(e),
+      t = geo.time(xx),
+      { at, x, edge } = drag;
+    chart.onpointercancel();
+    if (Math.abs(xx - x) < 3) {
+      if (isDemo() && e.clientY - chart.getBoundingClientRect().top >= geo.H) {
+        let n = track.notes.find((n) => n.start <= t && n.end > t);
+        if (n) {
+          choose(n.start, n.end, false, false);
+          start(a, b, "word", a);
+          return;
+        }
+      }
+      seek(t);
+      return;
+    }
+    if (edge === "a") t = Math.min(t, b - 0.01);
+    if (edge === "b") t = Math.max(t, a + 0.01);
+    let origin = edge ? (edge === "a" ? b : a) : at;
+    choose(Math.min(t, origin), Math.max(t, origin), false, false);
+  };
+  let scroll = null;
+  over.onpointerdown = (e) => {
+    over.setPointerCapture(e.pointerId);
+    scroll = { x: e.clientX, l: offset };
+  };
+  over.onpointermove = (e) => {
+    if (!scroll) return;
+    if (Math.abs(e.clientX - scroll.x) > 3) {
+      if (playing) pause();
+      offset = scroll.l + ((e.clientX - scroll.x) * track.len) / over.clientWidth;
+      redraw();
+    }
+  };
+  over.onpointerup = (e) => {
+    if (!scroll) return;
+    if (Math.abs(e.clientX - scroll.x) <= 3) {
+      let t = ((e.clientX - over.getBoundingClientRect().left) / over.clientWidth) * track.len;
+      offset = t - span() / 2;
+      redraw();
+      seek(t);
+    }
+    scroll = null;
+  };
+  over.onpointercancel = () => (scroll = null);
+}
+function exportFile() {
+  if (!report) {
+    say("请等待分析完成");
+    return;
+  }
+  const d = report,
+    h = document.createElement("a");
+  h.href = URL.createObjectURL(
+    new Blob(
+      [
+        [
+          track.name,
+          tm(a, 1) + " – " + tm(b, 1),
+          isDemo() ? "声迹 2.4 · 合成练声" : "声迹 2.4 · 本地选区",
+          d.title,
+          d.note,
+          d.strength,
+          d.color,
+          d.issue,
+          d.why,
+          d.how,
+          d.info,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      ],
+      { type: "text/plain;charset=utf-8" },
+    ),
+  );
+  h.download = "声迹选区-" + Math.round(a * 100) + ".txt";
+  h.click();
+  setTimeout(() => URL.revokeObjectURL(h.href), 3000);
+}
+let fileToken = 0,
+  importWorker;
+function startImport() {
+  pop(
+    "导入本地音频",
+    `<p>声音只在这台设备上解码与分析。唱片档案支持浏览器可解码、时长不超过 3 分钟的音频。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
+  );
+}
+$("#choose").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  let token = ++fileToken;
+  const notify = (s) => {
+    if ($("#upload") && token === fileToken) $("#upload").textContent = s;
+  };
+  try {
+    let kind = $("#kind").value;
+    if (file.size > 64 * 1024 * 1024) throw Error("请选择小于 64 MiB 的音频");
+    pause();
+    notify("正在解码…");
+    let ctx = engine(),
+      buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    if (token !== fileToken) return;
+    if (buf.duration > 180 || buf.duration < 0.1) throw Error("请选择 0.1 秒至 3 分钟的音频。");
+    const off = new OfflineAudioContext(1, Math.round(buf.duration * 16000), 16000),
+      node = off.createBufferSource();
+    node.buffer = buf;
+    node.connect(off.destination);
+    node.start();
+    let x = (await off.startRendering()).getChannelData(0);
+    if (token !== fileToken) return;
+    notify("正在提取音高…");
+    importWorker?.terminate();
+    let worker = (importWorker = makeWorker());
+    worker.onerror = () => notify("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
+    worker.onmessage = ({ data }) => {
+      if (token !== fileToken) return;
+      if (data.error) {
+        worker.terminate();
+        importWorker = null;
+        notify("无法分析，请使用另一段录音。");
+        return;
+      }
+      if (data.p != null) {
+        notify("正在分析音轨　" + Math.round(data.p * 100) + "%");
+        return;
+      }
+      let t = {
+        name: file.name,
+        kind: 3,
+        mode: kind,
+        len: x.length / 16000,
+        frames: data.out.frames,
+        art: (oldArt ??= sleeve(3)),
+        x,
+      };
+      makeWave(t);
+      tracks.push(t);
+      worker.terminate();
+      importWorker = null;
+      modal().close();
+      page = "home";
+      openTrack(tracks.length - 1);
+    };
+    worker.postMessage({ x, mode: kind });
+  } catch (e) {
+    notify(e.message.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
+  }
+};
+modal().onclose = () => {
+  fileToken++;
+  importWorker?.terminate();
+  importWorker = null;
+};
+function zoomTo(k) {
+  if (page !== "studio") return;
+  let mid = pos >= geo.lo && pos <= geo.hi ? pos : (geo.lo + geo.hi) / 2;
+  zoom = clamp(k, 10 / track.len, Math.max(32, 10 / track.len));
+  offset = mid - span() / 2;
+  redraw();
+}
+const keyHelp = () =>
+  pop(
+    "键盘快捷键",
+    [
+      ["播放 / 暂停", "Space"],
+      ["上一句 / 下一句", "←　→"],
+      ["循环选区", "L"],
+      ["听整个选区", "Enter"],
+      ["缩放音轨", "+　−"],
+      ["切换工作模式", "F"],
+      ["收藏选区", "S"],
+      ["导入音频", "I"],
+    ]
+      .map(([s, k]) => `<div class="line">${s}<kbd>${k}</kbd></div>`)
+      .join(""),
+  );
+function act(key) {
+  switch (key) {
+    case "lastDisc":
+    case "nextDisc":
+      openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
+      break;
+    case "home":
+    case "library":
+    case "studio":
+    case "sing":
+    case "singToggle":
+      page = key === "singToggle" ? (page === "sing" ? "home" : "sing") : key;
+      paint();
+      break;
+
+    case "phrases":
+      pop(
+        "乐句列表",
+        Array.from(
+          { length: Math.ceil(track.len / 5) },
+          (_, i) =>
+            `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
+        ).join(""),
+      );
+      break;
+    case "only":
+      start(a, b, "range", a);
+      break;
+    case "loop":
+      loop = !loop;
+      if (loop && (pos < a || pos >= b || action === "all")) {
+        if (playing) start(a, b);
+        else {
+          paused = false;
+          pos = a;
+        }
+      }
+      sync();
+      say(loop ? "选区循环已开启" : "选区循环已关闭");
+      break;
+    case "play":
+      play();
+      break;
+    case "mute":
+      muted = !muted;
+      level();
+      break;
+    case "prev":
+      jump(-1);
+      break;
+    case "next":
+      jump(1);
+      break;
+    case "context":
+      start(Math.max(a - 1, 0), Math.min(track.len, b + 1), "context", a);
+      break;
+    case "spot":
+      if (report?.spot) {
+        start(...report.spot, "spot", a);
+      } else start(a, b, "spot", a);
+      break;
+    case "sentence":
+      choose(Math.floor((a + 0.001) / 5) * 5, Math.floor((a + 0.001) / 5) * 5 + 5);
+      break;
+    case "practice":
+      loop = true;
+      start(a, b, "range", a);
+      say("跟着这一句反复练习，按空格暂停");
+      break;
+    case "ref":
+      reference = !reference;
+      redraw();
+      break;
+    case "fit":
+      zoomTo(10 / track.len);
+      break;
+    case "more":
+      zoomTo(zoom * 2);
+      break;
+    case "less":
+      zoomTo(zoom / 2);
+      break;
+    case "marks":
+      pop(
+        "收藏片段",
+        marks.length
+          ? marks
+              .map(
+                (m, i) =>
+                  `<div class="line"><button data-mark="${i}"><b>${esc(m.track.name)}</b><small>${tm(m.a, 1)}–${tm(m.b, 1)}</small></button><button class="ico" data-del="${i}" aria-label="移除收藏">${ic("close")}</button></div>`,
+              )
+              .join("") + "<p>仅保留至本次会话结束。</p>"
+          : "<p>还没有收藏。拖选一段音频，点击收藏即可保留起止位置。</p>",
+      );
+      break;
+    case "save": {
+      let i = marked();
+      if (i >= 0) {
+        marks.splice(i, 1);
+        say("已移出收藏");
+      } else {
+        marks.push({ a, b, track });
+        say("已收藏至本次会话");
+      }
+      updateMarkCount();
+      sync();
+      break;
+    }
+    case "keys":
+      keyHelp();
+      break;
+    case "export":
+      exportFile();
+      break;
+    case "import":
+      startImport();
+      break;
+    case "pick":
+      $("#choose").click();
+      break;
+    case "detail":
+      if (report)
+        pop(
+          "判断依据",
+          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3><p>${esc(report.info || report.why)}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
+        );
+      break;
+    case "settings":
+      pop(
+        "偏好设置",
+        `<div class="line">播放速度<select id="prefRate">${$("#rate").innerHTML}</select></div><div class="line">播放音量<input type="range" id="prefVol" min="0" max="1" value="${volume}" step=".01"></div><div class="line"><button data-act="keys">${ic("key")}键盘快捷键</button></div><p>内置练声为合成音，唱名随音符同步。导入音频只在本机处理，沉浸练唱使用五秒分段，不生成歌词。收藏与设置仅本次有效。</p>`,
+      );
+      $("#prefRate").value = rate;
+      $("#prefRate").onchange = (e) => speed(+e.target.value);
+      $("#prefVol").oninput = (e) => {
+        volume = +e.target.value;
+        muted = false;
+        level();
+      };
+      break;
+  }
+}
+document.addEventListener("click", (e) => {
+  let btt = e.target.closest("button");
+  if (!btt) return;
+  let data = btt.dataset;
+  if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (data.act) act(data.act);
+  if (data.view) {
+    view = data.view;
+    redraw();
+  }
+  if (data.track != null) {
+    if (page === "library") page = "home";
+    openTrack(+data.track);
+  }
+  if (data.line != null) {
+    let t = +data.line * 5;
+    choose(t, t + 5, true);
+  }
+  if (data.mark != null) {
+    let m = marks[data.mark];
+    page = "studio";
+    openTrack(tracks.indexOf(m.track));
+    choose(m.a, m.b);
+  }
+  if (data.del != null) {
+    marks.splice(+data.del, 1);
+    act("marks");
+    updateMarkCount();
+    sync();
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (modal().open || e.target.matches("input,select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (
+    e.target.closest("a") ||
+    (e.key === " " && e.target.matches("button") && e.target.matches(":focus-visible"))
+  )
+    return;
+  let k =
+    {
+      " ": "play",
+      ArrowLeft: "prev",
+      ArrowRight: "next",
+      "+": "more",
+      "=": "more",
+      "-": "less",
+      l: "loop",
+      s: "save",
+      i: "import",
+      Enter: "only",
+      "?": "keys",
+    }[e.key] || { L: "loop", S: "save", I: "import" }[e.key];
+  if (e.key === "Enter" && e.target.matches("button")) return;
+  if (k) {
+    e.preventDefault();
+    if (!e.repeat || ["less", "more"].includes(k)) act(k);
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (
+    e.key.toLowerCase() === "f" &&
+    !modal().open &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.target.matches("input,select")
+  )
+    act("singToggle");
+});
+window.addEventListener("resize", () =>
+  requestAnimationFrame(() => {
+    redraw();
+    drawWave();
+  }),
+);
+openTrack(0);
