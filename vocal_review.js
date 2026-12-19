@@ -66,6 +66,7 @@ const VocalReview=(()=>{
   const within=(w,tolerance)=>w.length&&w.every((x,j)=>!x.masked&&(!j||Math.abs(x.t-w[j-1].t-.04)<.005))
     &&spread(w,'c')<=tolerance;
   const protectedPhrase=w=>regular(w,'c',13)||regular(w,'db',2.1);
+  const span=(group,role)=>({start:round(group[0].t),end:round(group.at(-1).t+.04),role});
   let breathWindows=0,pressureWindows=0;
   const dips=[];
   let maskedDips=0;
@@ -109,7 +110,10 @@ const VocalReview=(()=>{
    const start=round(segment[0].t),end=round(segment.at(-1).t+.04);
    breathEnd=end;
    const points=[first,second].map(z=>round(bins[z.i].t+.02));
-   issues.push({kind:'breath',points,start,end,priority:Math.min(88,74+Math.round(Math.min(first.drop,second.drop))),
+   const referenceRanges=[first,second].flatMap(({i})=>[
+     span(bins.slice(i-4,i-1),'before'),span(bins.slice(i+2,i+5),'after')
+   ]);
+   issues.push({kind:'breath',points,start,end,referenceRanges,priority:Math.min(88,74+Math.round(Math.min(first.drop,second.drop))),
     title:weak?'长音中声音断续，复听气息是否稳定':'长音两次变弱，复听是否气息不稳',
     evidence:'两次电平回落后均恢复，分别下降 '+db(first.drop)+' 和 '+db(second.drop)+'，相隔 '+(dist*.04).toFixed(2)+' 秒。'+
      (weak?'其中约 '+weak*40+' 毫秒未能稳定跟踪音高。':'')+comment,
@@ -147,7 +151,8 @@ const VocalReview=(()=>{
    if(mix&&((Math.abs(localPitch)<28&&!extended)||med(middle,'cluster')< -22||!finite(med(middle,'cluster'))))continue;
    pressedEnd=end;
    const points=[round(middle[0].t+(extended?.14:.06))];
-   issues.push({kind:'pressed',points,start,end,priority:Math.min(93,78+Math.round(rise+noise/2)),
+   const referenceRanges=[span(pre,'before'),span(post,'after')];
+   issues.push({kind:'pressed',points,start,end,referenceRanges,priority:Math.min(93,78+Math.round(rise+noise/2)),
     title:'同音突然加重，复听是否有挤卡感',
     evidence:'与前 0.16 秒相比，随后 0.12 秒电平上升 '+db(rise)+'，H1−H2 降低 '+db(shift)+'，估计谐噪比降低 '+db(noise)+(extended?'。随后的强声段相邻帧音高变动中位数约 '+Math.round(rough)+' 音分。':' 后回升。')+comment,
     cause:'同一音里突然加重，同时声音短暂变粗。可能是重音用力过急，也可能是换元音、刻意做粗或录音处理。录音无法确认喉部是否挤压。',

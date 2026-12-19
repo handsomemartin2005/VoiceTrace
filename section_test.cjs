@@ -18,6 +18,54 @@ function run(x,at,mode='dry',opts={}){
  assert.equal(result.checks.length,2);
  return result;
 }
+// The two 300 ms changes in the built-in second phrase are tone transitions.
+// Keep their original comparison context, including after transport.
+{
+ const input=note('hard',392),start=4.2,end=7.8;
+ const original=run(input,start,'dry',{words:[{start,end,text:'乙',focus:'legacy'}]});
+ assert.equal(original.words[0].focus,'legacy');
+ const changes=original.guidance.issues.filter(v=>v.kind==='transition').sort((a,b)=>a.start-b.start);
+ assert.equal(changes.length,2);
+ for(const [i,v] of changes.entries()){
+   const a=[5.77,6.97][i],b=[6.07,7.27][i];
+   assert.equal(v.start,a);assert.equal(v.end,b);
+   assert.deepEqual({...v.focus},{start:a,end:b});assert.deepEqual({...v.analysisRange},{start,end});
+   assert(v.referenceRanges.length&&v.evidence&&v.cause);
+   assert.deepEqual({...v.referenceRanges[0]},{start:a,end:b,role:'event'});
+   const clip=input.slice(Math.round((a-start)*16000),Math.round((b-start)*16000));
+   const alone=run(clip,a);
+   assert(alone.eligibility.listenOnly&&!alone.guidance.issues.length&&!alone.events.length);
+ }
+ for(const v of original.guidance.issues){
+   assert(v.focus.start===v.start&&v.focus.end===v.end);
+   for(const r of v.referenceRanges)assert(r.start>=start&&r.start<r.end&&r.end<=end);
+ }
+ const hard=original.guidance.issues.filter(v=>v.kind==='pressed');
+ assert.equal(hard.length,2);
+ for(const v of hard){
+   assert.equal(v.referenceRanges.length,2);assert.equal(v.points.length,1);
+   assert.equal(v.referenceRanges[0].start,v.start);assert.equal(v.referenceRanges[1].end,v.end);
+   const e=original.events.find(e=>e.id==='review.pressed'&&e.start===v.start);
+   assert.equal(JSON.stringify(e.referenceRanges),JSON.stringify(v.referenceRanges));
+ }
+ const split=run(input,start,'dry',{words:[{start,end:5.91,text:'甲'},{start:5.91,end,text:'乙'}]});
+ assert(split.guidance.issues.some(v=>v.kind==='transition'&&v.focus.start<5.91&&v.focus.end>5.91));
+ for(const [lo,hi] of [[0,1.88],[1.52,3.12]]){
+   const a=Math.round(lo*16000),b=Math.round(hi*16000);
+   const near=run(input.slice(a,b),start+lo);
+   assert(near.guidance.issues.some(v=>v.kind==='transition'));
+   for(const v of near.guidance.issues){
+     assert.equal(v.analysisRange.start,near.start);assert.equal(v.analysisRange.end,near.end);
+     for(const r of v.referenceRanges)assert(r.start>=near.start&&r.end<=near.end&&r.start<r.end);
+   }
+ }
+ const breath=run(note('waver',392),.2).guidance.issues.find(v=>v.kind==='breath');
+ assert.equal(breath.referenceRanges.length,4);
+ for(const [i,point] of breath.points.entries()){
+   const [before,after]=breath.referenceRanges.slice(i*2,i*2+2);
+   assert(before.end<=point&&point<=after.start);
+ }
+}
 for(const id of ['steady','waver','hard','catch','belt','decay','vibrato','silent']){
  const x=note(id,392),s=run(x,12.33);
  const flags=s.checks.filter(z=>z.state==='flag').map(v=>v.kind);

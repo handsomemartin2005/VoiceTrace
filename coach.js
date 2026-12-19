@@ -57,7 +57,12 @@ function buildCoach({frames=[],events=[],words=[],mode='dry',against=[],highs=[]
   function add(type,priority,z,title,evidence,cause,advice,check){
     const start=Math.max(0,+z.start.toFixed(3)),end=Math.min(dur,+z.end.toFixed(3));
     if(end-start<.08||![start,end,priority].every(num))return;
-    candidates.push({type,priority,item:{kind:type,priority:round(priority),start,end,title,evidence,cause,advice,check}});
+    // Adjacent detections may already be merged. Keep their envelope,
+    // never invent a split between the winning pair of windows.
+    const referenceRanges=z.referenceRanges||
+      (type==='transition'||type==='accent'?[{start,end,role:'event'}]:[]);
+    candidates.push({type,priority,item:{kind:type,priority:round(priority),start,end,title,evidence,cause,advice,check,
+      focus:{start,end},analysisRange:{start:0,end:dur},referenceRanges}});
   }
   for(const v of diagnostics?.issues||[]){
     add(v.kind,v.priority,v,v.title,v.evidence,v.cause,v.practice,v.check);
