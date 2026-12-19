@@ -5,10 +5,19 @@
 ## 一次性配置
 
 1. 在 [仓库设置](https://github.com/handsomemartin2005/VoiceTrace/settings) 的 Collaborators 邀请对方的 GitHub 账号。确认对方已接受。保留 Issues 和 Actions，开启 Squash merge 与合并后删除任务分支。可以只保留 Squash 方式。
-2. 建一张“引入协作规范、模板与检查”的 Issue，指派给自己，先建并标上 ready 标签。首张单尚无模板，可用普通 Issue 写清只加协作文件、原有七个文件不变、双方能读指南及检查通过。新建 `docs/N-collaboration`，用真实编号替换 N。首次 PR 手工复制 [模板](../.github/PULL_REQUEST_TEMPLATE.md)，用 `git rev-parse HEAD:AGENTS.md` 生成 `Rules-Blob`。由协作者对照文件清单和说明评审。
-3. 首次 PR 和合并后的 `main` 检查完成后，在 **Settings → Branches** 的主线保护或 **Rules → Rulesets** 对 `main` 应用规则。先等 `voicetrace-check` 真实运行过，再将其设为必需。不要选择只供手动发布的 `voicetrace-candidate`。如用 Rulesets，确认是 Active。
-4. 要求通过 PR、至少 1 个非作者批准、更新后旧批准作废、讨论已解决、检查通过和分支同步最新主线。限制强推、删除与绕过，适用时包括管理员。**不要勾选强制 Code Owner 批准**。当前 [CODEOWNERS](../.github/CODEOWNERS) 只有你，若强制此项，你自己的 PR 可能无人能批准。两个人轮流审对方。
-5. 用协作者的第一张文档 PR 验证规则。未经批准时看合并按钮的阻止原因，检查通过且批准后再合并。不要为测试真的推送 `main`。个人仓库协作者具有写入能力，“仅由你执行合并”是团队约定。不要把邀请协作者等同于授予只读权限。
+2. 建一张“引入协作规范、模板与检查”的 Issue，指派给自己，先建并标上 ready 标签。首张单尚无模板，可用普通 Issue 写清只加协作文件、原有七个文件不变、双方能读指南及检查通过。新建 `docs/N-collaboration`，用真实编号替换 N。首次 PR 手工复制 [模板](../.github/PULL_REQUEST_TEMPLATE.md)，用 `git rev-parse HEAD:AGENTS.md` 生成 `Rules-Blob`。维护者核对文件清单，可邀请协作者提供意见。
+3. 在 [Rulesets](https://github.com/handsomemartin2005/VoiceTrace/settings/rules) 创建以下两个分支规则集，均设为 Active，目标为默认分支 `main`。
+
+| 规则集 | Bypass list | 设置 |
+| --- | --- | --- |
+| Main Basic Protection | 留空 | 必须走 PR，批准数为 0，解决所有讨论，要求分支同步最新主线且 `voicetrace-check` 通过，禁止删除和强推。保留 Squash 合并方式 |
+| Owner Approval | 仅 Repository admin，选择 **For pull requests only** | 必须走 PR，批准数为 1，启用 Require review from Code Owners 和 Dismiss stale pull request approvals when new commits are pushed |
+
+基础检查首次运行后再设为必需。手动构建任务 `voicetrace-candidate` 不参与合并检查。[CODEOWNERS](../.github/CODEOWNERS) 的有效规则应为 `* @handsomemartin2005`。保持维护者为唯一管理员，协作者使用 Write 权限。
+
+**豁免取决于执行合并的账号。** GitHub 也允许管理员豁免协作者的 PR。只在合并你自己的 PR 时使用审批豁免。协作者提交时必须由你本人对最新改动执行 Approve。新增管理员或调整文件归属前，重新核对审批范围。
+
+验证时分别查看两类 PR。协作者在你批准前应看到审批阻止提示，推送新改动后需你再次批准。你自己的 PR 可免他人批准。两类 PR 在基础检查未通过时都应被阻止。不要用直推主线验证。团队约定由维护者执行最终合并。
 
 ### 创建任务所需标签
 
@@ -50,11 +59,13 @@
 
 ## 每次合并前
 
-- 重新读取主线规范与当前 PR。对照 `Closes` 的真实 Issue 和 Assignee。确认最新 SHA 与刚验收的一致，自动检查通过、讨论已解决、另一人已正式批准。检查未测项是否影响验收，关键项缺证据就退回。
-- 协作者提交时你评审。你提交时由协作者评审。确认后由你在 GitHub 执行 **Squash and merge**，核对 Issue 关闭、改为 `done`，清理已合并分支，检查 `main` 结果。如要授权 Codex 代点合并，单独指明 PR 编号与已批准的最新 SHA，变更后重新审核。
+- 核对主线规范、Issue 指派、验收证据、最新提交 SHA、主线同步、CI 和评审讨论。缺少关键证据时退回补充。
+- **协作者的 PR** 由你本人在 GitHub 审查并批准最新改动。推送新改动后重新审核并批准。不得使用管理员豁免。
+- **你自己的 PR** 无需协作者批准。核对最新差异和测试结果后，可使用审批豁免。协作者的意见可供参考。
+- 满足上述条件后，由你执行 **Squash and merge**。确认 Issue 关闭并标记为 `done`，检查主线 CI，再清理已合并分支。若授权 Codex 代为合并，须单独指明 PR 编号与已验收的最新 SHA。提交变化后重新验收，Codex 不得代为批准。
 - 首次流程生效时，将下面公告贴入首张协作 Issue 并把链接发给对方。无需把公告另存为仓库文件。
 
-> 从本次协作 PR 合入开始，VoiceTrace 的任务以 GitHub Issue 为准。开工先读仓库根目录 AGENTS.md 和自己的角色指南，每次修改与上传前重读。每人同时做一张已指派的任务，使用独立分支，完成后提 PR 交另一人评审。我负责最终验收、合并与发版。发现新问题单独提 Issue，跨模块改动先沟通。公开仓库不上传私人音频、工程或模型。请先让你的 Codex 执行开发者指南里的只读接入指令。
+> 从本次协作 PR 合入开始，VoiceTrace 的任务以 GitHub Issue 为准。开工先读仓库根目录 AGENTS.md 和自己的角色指南，每次修改与上传前重读。每人同时做一张已指派的任务，使用独立分支，完成后提 PR。协作者的 PR 必须经我本人批准，我自己的 PR 无需他人批准。所有 PR 均须通过基础检查。我负责最终验收、合并与发版。发现新问题单独提 Issue，跨模块改动先沟通。公开仓库不上传私人音频、工程或模型。请先让你的 Codex 执行开发者指南里的只读接入指令。
 
 ## 发版与回退
 
