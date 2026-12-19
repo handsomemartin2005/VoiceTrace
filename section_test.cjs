@@ -1,13 +1,18 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{note}=require('./probes.cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{note,regressionCases}=require('./probes.cjs');
 const {VoiceHigh}=require('./high'),{extract}=require('./dsp');
-const script=fs.readFileSync(__dirname+'/index.html','utf8').match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
-function run(x,at,mode='dry',opts={}){
+const workerScript=page=>page.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
+const script=workerScript(fs.readFileSync(__dirname+'/index.html','utf8'));
+function workerReply(code,x,at,mode,opts){
  let result=null,error=null;
  const worker=vm.createContext({self:{},postMessage(d){if(d.error)error=d.error;if(d.out)result=d.out}});
- vm.runInContext(script,worker);
+ vm.runInContext(code,worker);
  worker.self.onmessage({data:{recheck:true,x,first:Math.round(at*16000),mode,entryNote:67,ctx:{source:'source',mode},words:[],score:[],...opts}});
  if(error)throw Error(error);
+ return result;
+}
+function run(x,at,mode='dry',opts={}){
+ const result=workerReply(script,x,at,mode,opts);
  assert(result&&result.frames.length===Math.ceil(x.length/160));
  assert.equal(result.metrics.sampleCount,x.length);
  for(const v of [...result.events,...result.highs,...result.guidance.issues,...result.words,...result.comparisons]) {
@@ -122,7 +127,119 @@ console.log('check raw');const dry=note('steady');
 const s=run(dry,4,'dry',{words:[{start:3.8,end:5,text:'片'}],score:[{start:3.2,end:4.2,midi:67},{start:5,end:6,midi:67}],raw:dry});
 assert(s.comparisons.length===1&&s.comparisons[0].start===5);
 assert(s.words[0].start===4);assert(s.highs.some(z=>z.original&&z.original.start>=4));
-if(process.argv[2]){
+// M08: lock the same inputs and observations on both sides of the comparison.
+// Counts are high notes / events / issues / drills / breath + pressed states.
+const base24={
+ 'dry-1760':'1/0/0/1/uu','dry-15999':'1/3/0/1/cc','dry-16000':'1/3/0/1/cc','dry-16001':'1/3/0/1/cc',
+ 'mix-1760':'1/0/0/1/uu','mix-15999':'1/3/0/1/cc','mix-16000':'1/3/0/1/cc','mix-16001':'1/3/0/1/cc',
+ 'short-transition':'1/2/0/1/uu',padded:'1/0/0/1/uu',steady:'1/3/0/1/cc',backing:'1/3/0/1/cc',
+ h2:'1/2/0/1/cc',vibrato:'1/3/0/1/uu',decay:'1/4/0/1/uu',clipped:'1/3/0/1/cc',
+ silent:'0/0/0/1/uu',waver:'1/5/2/2/fc',hard:'1/11/4/2/cf'
+};
+// Absolute seconds from the reference long phrases. Match once per point or interval.
+const landmarks={waver:['B4.94','B5.54'],hard:['P5.3','P6.7','T5.77-6.07','T6.97-7.27']};
+function observation(r){
+ const alarms=[];
+ for(const v of r.guidance.issues){
+   if(v.kind==='transition')alarms.push('T'+v.start+'-'+v.end);
+   if(v.kind==='pressed'||v.kind==='breath'){
+     const code=v.kind==='pressed'?'P':'B';
+     if(!v.points?.length)alarms.push(code+'?');
+     else for(const t of v.points)alarms.push(code+t);
+   }
+ }
+ for(const c of r.checks){
+   const code=c.kind==='pressed'?'P':'B';
+   if(c.state==='flag'&&!alarms.some(k=>k.startsWith(code)))alarms.push(code+'?');
+ }
+ const checks=r.checks.map(c=>c.state[0]).join('');
+ const counts=[r.highs.length,r.events.length,r.guidance.issues.length,r.guidance.drills.length,checks].join('/');
+ return {counts,alarms:alarms.sort()};
+}
+function checkMeasurements({id,x,at=4.2},r){
+ const first=Math.round(at*16000),end=(first+x.length)/16000;
+ assert.equal(r.start,at,id);assert.equal(r.end,end,id);
+ assert.equal(r.metrics.sampleCount,x.length,id);
+ assert.equal(r.frames.length,Math.ceil(x.length/160),id);
+ assert(r.frames.every(v=>v.t>=at&&v.t<end),id);
+ assert.equal(r.metrics.clipped,id==='clipped',id);
+ const boundary=id.startsWith('dry-')||id.startsWith('mix-');
+ const hz=boundary?609:392;
+ if(id!=='silent'&&id!=='padded'){
+   const near=r.frames.filter(v=>v.f>0&&Math.abs(1200*Math.log2(v.f/hz))<60);
+   assert(near.length>=r.frames.length*.9,id+' lost pitch or doubled an octave');
+ }
+ if(id==='silent')assert(!r.frames.some(v=>v.f>0),id);
+ if(id==='vibrato')assert(r.events.some(e=>e.id==='pitch.vibrato'),id);
+ if(id==='decay')assert(r.events.some(e=>e.id==='dynamics.decrescendo'),id);
+ if(!boundary)return false;
+ // Unfiltered adjacent words exercise Worker rounding directly. A known 2.4
+ // endpoint leak is reported separately and may disappear, never spread.
+ const leaked=v=>x.length!==16000&&v.text==='后'&&v.start===end&&v.end===end;
+ const metric=v=>[Math.round(v.start*16000),Math.round(v.end*16000),v.text];
+ assert.deepEqual(Array.from(r.words.filter(v=>!leaked(v)),metric),[[first,first+x.length,'中']],id);
+ assert.deepEqual(Array.from(r.comparisons,metric),[[first,first+x.length,'中']],id);
+ const n=r.words.filter(leaked).length;
+ assert(n<=1,id);
+ return n===1;
+}
+function tally(stats,sample,record){
+ const short=sample.x.length<16000;
+ const skip=short||sample.id==='silent'||sample.id==='padded';
+ if(skip){
+   if(record.counts==='0/0/0/0/uu'){stats.skipped++;return true}
+   stats.falseAlarms++;if(short)stats.shortAlarms++;
+   return false;
+ }
+ const missing=[...(landmarks[sample.id]||[])];
+ let extra=0;
+ for(const alarm of record.alarms){
+   const i=missing.indexOf(alarm);
+   if(i===-1)extra++;
+   else {stats.hits++;missing.splice(i,1)}
+ }
+ stats.missed+=missing.length;stats.falseAlarms+=extra;
+ if(!record.alarms.length&&!landmarks[sample.id])stats.controls++;
+ return !extra&&!missing.length;
+}
+function checkBaseline(compare){
+ const cases=regressionCases();
+ assert.deepEqual(cases.map(c=>c.id),Object.keys(base24));
+ const empty=()=>({hits:0,falseAlarms:0,missed:0,skipped:0,controls:0,shortAlarms:0});
+ const before=empty(),after=empty(),leaks=[];
+ let legacy;
+ if(compare){
+   const page=require('node:child_process').execFileSync('git',
+     ['show','ec7404620784d72f6edffc3cf51fabc9eb390195:index.html'],{cwd:__dirname,encoding:'utf8'});
+   legacy=workerScript(page);
+ }
+ console.log('M08 synthetic | 2.4 ('+(legacy?'replayed':'frozen')+') | candidate | result');
+ for(const c of cases){
+   const {id,x,at=4.2,mode='dry',opts={}}=c;
+   const observed=(code,candidate=false)=>{
+     const r=workerReply(code,x.slice(),at,mode,structuredClone(opts));
+     const leak=checkMeasurements(c,r);
+     if(candidate){
+       if(leak)leaks.push(id);
+       assert.equal(r.eligibility.listenOnly,x.length<16000,id);
+       if(x.length>=16000&&x.length<=16001)assert(r.highs.length,id);
+     }
+     return observation(r);
+   };
+   const prior={counts:base24[id],alarms:landmarks[id]||[]};
+   if(legacy)assert.deepEqual(observed(legacy),prior,'2.4 fixture drift: '+id);
+   const now=observed(script,true);
+   const wasOK=tally(before,c,prior),ok=tally(after,c,now);
+   const verdict=!ok?'退步':!wasOK?'预期修正':now.counts===prior.counts?'保持':'证据不足';
+   console.log(id,'|',prior.counts,'|',now.counts,'|',verdict,now.alarms.join(' '));
+ }
+ console.log('2.4',JSON.stringify(before),'candidate',JSON.stringify(after));
+ console.log('M08 known right-edge zero-length word (direct Worker):',leaks.join(', ')||'none');
+ assert.equal(after.falseAlarms+after.missed,0,'unexpected feedback or lost landmark');
+ assert.equal(after.hits,6);assert.equal(after.skipped,7);assert.equal(after.controls,10);
+}
+checkBaseline(process.argv.includes('--compare-2.4'));
+if(process.argv[2]&&process.argv[2]!=='--compare-2.4'){
  const buf=fs.readFileSync(process.argv[2]),take=new Float32Array(buf.buffer,buf.byteOffset,buf.length/4);
  console.log('check real');const reference=VoiceHigh.reference(extract(take,16000,'mix'),'mix',67);
  for(const [a,b,f] of [[15.46,23.24,415],[40.75,43.67,466],[41.6,42.79,466],[61.5,62.58,621],[68.38,70.52,466],[41.6,41.75,null]]){
