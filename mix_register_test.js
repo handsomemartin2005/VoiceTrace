@@ -42,3 +42,29 @@ for(const mode of ['dry','mix']){
  }
 }
 console.log('PASS isolated C5, 31 dB gain shift, thresholds, partial lyrics, personal priority, weak H2, sparse overtones, unreliable pitch, stationary tones, short notes and pure sines.');
+
+const {makeTechTemplate}=require('./tech');
+const example=make(180);
+const tmpl=makeTechTemplate(example,strong,.1,1.4,{mode:'dry',source:'demo'});
+const tags=(frames,source='other')=>detectTech(frames,{mode:'dry',source,templates:[tmpl],deferHigh:true});
+assert(tags(example).some(e=>e.id===strong&&e.source==='template'));
+assert(!tags(example,'demo').some(e=>e.source==='template'&&e.start<1.4&&e.end>.1));
+assert(!tags(example.map(z=>({...z,f:z.f*2**(2/12)}))).some(e=>e.source==='template'));
+for(const source of ['template','trained']){
+ const prior={id:strong,source,start:0,end:1.8};
+ for(const patch of [{hnr:1},{octaveUncertain:true},{upperDb:undefined},{upperDb:-8,h12:2}]){
+   const rejected=VoiceHigh.integrate(make(180,patch),[prior],[],'dry');
+   assert.equal(rejected.rows[0].mix.dyn,null);
+   assert(!rejected.events.some(e=>e.id===strong));
+   assert(!rejected.rows[0].tagIds.includes(strong));
+ }
+ const contradiction=VoiceHigh.integrate(example,[{...prior,id:'dynamics.light_mix'}],[],'dry');
+ assert.equal(contradiction.rows[0].mix.dyn,null);
+ assert(!contradiction.events.some(e=>e.id.endsWith('_mix')&&e.id.startsWith('dynamics.')));
+}
+// A bright, sustained louder note need not carry a shout warning.
+const bright=make(370).map((z,i)=>i<215?{...z,f:193,db:-23,bright:-16,centroid:940}:{...z,db:-11,bright:4});
+const marks=detectTech(bright,{mode:'dry'});
+assert(marks.some(e=>e.id===strong));assert(!marks.some(e=>e.id==='review.shout_like'));
+const surge=bright.map((z,i)=>({...z,hnr:i<215?18:10}));
+assert(detectTech(surge,{mode:'dry'}).some(e=>e.id==='review.shout_like'));

@@ -3,65 +3,177 @@ let segTask=null,segResult=null,segError='',segSeq=0,segKey='',editTimer=null,ed
 let songReference=null,rawReference=null,wholeCheck={checks:[],issues:[]};
 const boundsSamples=()=>wind().map(t=>clamp(Math.round(t*16000),0,samples?.length||0));
 const sliceKey=()=>selection&&samples?[version,mode,entryNote,...boundsSamples()].join('/'):null;
-function checkedSegment(){return segResult&&segKey===sliceKey()?segResult:null}
-function resetSegment(){
+function checkedSegment(){return !editDirty&&segResult&&segKey===sliceKey()?segResult:null}
+let previousScope=null;
+function resetSegment(keepReturn=false){
+ if(!keepReturn)previousScope=null;
  segSeq++;segTask?.terminate();segTask=null;segResult=null;segKey='';segError='';currentHigh=null;
 }
+// processTake replaces wholeCheck even for in-place word edits. Keep only
+// the last two completed phrases, at most 15 seconds each, and never PCM.
+const recentSegments=new Map();
+let cacheAnalysis=null;
+function syncSegmentCache(){
+ if(cacheAnalysis!==wholeCheck){
+   recentSegments.clear();
+   cacheAnalysis=wholeCheck;
+ }
+}
+function prepareSegment({restore,force}){
+ syncSegmentCache();
+ const key=sliceKey();
+ if(!force&&!restore&&!segError&&segKey===key)return;
+ resetSegment();
+ if(force){recentSegments.delete(key);return}
+ if(restore&&restore===lastScope&&restore.analysis===wholeCheck&&restore.key===key){
+   segResult=restore.result;segKey=key;
+ }else if(recentSegments.has(key)){
+   segResult=recentSegments.get(key);segKey=key;
+   recentSegments.delete(key);recentSegments.set(key,segResult);
+ }
+}
 function cancelEdits(){clearTimeout(editTimer);editDirty=false}
+// Retain just the last completed view of this analysis. processTake replaces
+// wholeCheck when the recording, alignment, model or analysis settings change.
+let lastScope=null;
+function scopeActions(locked){
+ for(const id of ['export','playSel','contextPlay'])$(id).disabled=locked;
+ $('rescan').disabled=!samples||!!segTask;
+}
 function setEditor(){
- cancelEdits();const [a,b]=wind();$('sa').value=rnd(a,3);$('sb').value=rnd(b,3);
- show('contextPlay',!!selection);$('rescan').disabled=!samples;
+ if(lastScope?.analysis!==wholeCheck)lastScope=null;
+ if(editDirty)return;
+ const [a,b]=wind();
+ // 1/16000 s needs seven decimals to round-trip the last sample.
+ $('sa').value=rnd(a,7);$('sb').value=rnd(b,7);
+ show('contextPlay',!!selection);
+ scopeActions(!!selection&&!checkedSegment());
+}
+function draftRange(){
+ const a=+$('sa').value,b=+$('sb').value;
+ if($('sa').value===''||$('sb').value===''||!Number.isFinite(a+b)||a<0||b>dur||
+    Math.round(a*16000)>=Math.round(b*16000))return null;
+ return {start:a,end:b};
+}
+function restoreScope(){
+ const prior=lastScope;
+ cancelEdits();
+ if(prior?.analysis===wholeCheck&&prior.version===version&&prior.result){
+   select(prior.result,false,prior.event,prior.back,{restore:prior});
+ }else $('allsel').click();
+ $('sa').focus?.({preventScroll:true});
+}
+function showDraft(){
+ editDirty=true;
+ if(segTask)resetSegment();
+ audio.pause();scopeActions(true);
+ const valid=!!draftRange();
+ put('scopeStatus',valid?'时间尚未提交，按回车确认或按 Esc 撤销。':'时间无效。请在录音范围内输入起止时间，终点须晚于起点。');
+ const prior=lastScope?.analysis===wholeCheck?lastScope.result:null;
+ $('details').innerHTML='<div class="scopeNote">上次有效范围　'+(prior?issueTime(prior):'全曲')+
+   '</div>'+button('restoreScope','恢复上次范围','plain small');
+ on('restoreScope',restoreScope);
 }
 function commitScope(force=false,play=false){
  clearTimeout(editTimer);
- const a=+$('sa').value,b=+$('sb').value;
- if($('sa').value===''||$('sb').value===''||!Number.isFinite(a+b)||a<0||b<=a||a>=dur||b>dur+.005||Math.round((Math.min(b,dur)-a)*16000)<1){
-   put('scopeStatus','时间无效。请输入文件范围内的起止秒数，下方仍是上次选区。');return false;
- }
- const [s,e]=wind(),changed=Math.abs(a-s)>.00051||Math.abs(b-e)>.00051;
- editDirty=false;
- if(!changed&&!force){if(checkedSegment())detail();if(play)playPart();return true}
+ const draft=draftRange();
+ if(!draft){showDraft();return false}
+ const [a,b]=boundsSamples();
+ const changed=a!==Math.round(draft.start*16000)||b!==Math.round(draft.end*16000);
+ cancelEdits();
+ if(!changed&&!force){setEditor();detail();if(play)playPart();return true}
  const word=words.includes(selectedEvent)?selectedEvent:null;
- 
- select({start:a,end:Math.min(b,dur)},play,word);
+ select(draft,play,word,null,{force});
  return true;
 }
 function installSection(){
  on('voiceExamples',showProblemDemo);
  for(const el of [$('sa'),$('sb')]){
    el.oninput=()=>{
-     clearTimeout(editTimer);editDirty=true;
-     put('scopeStatus','结束输入后自动分析新范围。');
+     clearTimeout(editTimer);showDraft();
      editTimer=setTimeout(()=>commitScope(),420)
    };
    el.onchange=()=>{if(editDirty){clearTimeout(editTimer);editTimer=setTimeout(()=>commitScope(),160)}};
-   el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitScope(true)}};
+   el.onkeydown=e=>{
+     if(e.key==='Enter'){e.preventDefault();commitScope(true)}
+     if(e.key==='Escape'&&editDirty){e.preventDefault();restoreScope()}
+   };
  }
- on('rescan',()=>commitScope(true));on('playSel',()=>commitScope(false,true));
+ on('rescan',()=>commitScope(true));on('playSel',()=>preview?finishPreview():commitScope(false,true));
  on('contextPlay',()=>{if(!commitScope())return;const [a,b]=wind();playWindow(a-1,b+1)});
 }
-function playWindow(a,b){
- if(repeat){repeat=false;$('repeat').classList.remove('active')}
- audio.currentTime=Math.max(0,a);stopAt=Math.min(dur,b);resumePlay();
+function playWindow(a,b,raw=null){
+ const start=Math.max(0,a),end=Math.min(dur,b);
+ if(!(end>start))return;
+ if(!preview)preview={start:playStart,end:stopAt,t:audio.currentTime,playing:!audio.paused,loop:repeat};
+ if(raw!==null)switchMonitor(raw,false);
+ repeat=false;playStart=start;stopAt=end;
+ audio.currentTime=start;transportLabel();resumePlay();armEnd();
+}
+// This is a view on existing song measurements, never a new diagnosis.
+function playbackSegment(first,last){
+ const start=first/16000,end=last/16000,count=last-first;
+ const frames=F.slice(Math.ceil(first/160),Math.ceil(last/160));
+ const voiced=frames.filter(f=>valid(f)&&(mode==='dry'||f.conf>=.62));
+ const review=VoiceHigh.reviewScope([],mode,count);
+ return {start,end,mode,entryNote,source,sampleRate:16000,
+   eligibility:{...review,target:{start,end},canReview:{mix:false,breath:false,pressed:false}},
+   metrics:{sampleCount:count,frameCount:frames.length,voicedFrames:voiced.length,
+     voicedPct:frames.length?Math.round(100*voiced.length/frames.length):0,hz:q(voiced.map(f=>f.f))},
+   frames,words:words.filter(z=>intersects(z,start,end)).map(z=>({...z,start:Math.max(start,z.start),end:Math.min(end,z.end)})),
+   comparisons:against.filter(z=>z.start>=start&&z.end<=end),
+   checks:[],events:[],highs:[],limitations:[],guidance:{issues:[],drills:[],summary:review.reason}};
+}
+function phraseFor(s){
+ // A unique overlapping voiced run is a suggestion, not a lyric boundary.
+ const ranges=wholeCheck.eligibility?.referenceRanges??VoiceHigh.reviewScope(F,mode,samples.length).referenceRanges;
+ const hits=ranges.filter(z=>intersects(z,s.start,s.end));
+ if(hits.length!==1)return null;
+ const start=Math.max(0,Math.min(s.start,hits[0].start)),end=Math.min(dur,Math.max(s.end,hits[0].end));
+ return start<s.start||end>s.end?{start,end}:null;
+}
+function offerPhrase(s){
+ const range=phraseFor(s);
+ if(!range)return;
+ const current=()=>checkedSegment()===s&&!editDirty;
+ on('expandPhrase',()=>{
+   if(!current())return;
+   $('phrasePreview').innerHTML='<p>按连续有声段建议　'+issueTime(range)+'</p><div class="wrapflex">'+
+     button('confirmPhrase','确认扩选','primary small')+button('cancelPhrase','取消','plain small')+'</div>';
+   on('cancelPhrase',()=>{if(current()){$('phrasePreview').innerHTML='';$('expandPhrase').focus?.()}});
+   on('confirmPhrase',()=>{if(current())select(range,false)});
+   $('confirmPhrase').focus?.();
+ });
 }
 function beginSegment(){
+ syncSegmentCache();
  const key=sliceKey();if(!key){if(segKey)resetSegment();return}
  if(key===segKey)return;
- resetSegment();
+ resetSegment(true);
  const id=segSeq,[a,b]=boundsSamples();segKey=key;
- const live=()=>id===segSeq&&sliceKey()===key&&segKey===key;
+ if(VoiceHigh.listenOnly(b-a)){
+   segResult=playbackSegment(a,b);
+   return;
+ }
+ const analysis=wholeCheck;
+ let w=null;
+ const live=()=>id===segSeq&&analysis===wholeCheck&&sliceKey()===key&&segKey===key&&segTask===w;
  const fail=msg=>{
    if(!live())return;
    segTask?.terminate();segTask=null;segError=String(msg||'未知错误');detail();if(!$('review').hidden)reviewPanel()
  };
  try{
    const u=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}));
-   let w;try{w=segTask=new Worker(u)}finally{URL.revokeObjectURL(u)}
+   try{w=segTask=new Worker(u)}finally{URL.revokeObjectURL(u)}
    w.onmessage=({data:r})=>{
      if(!live())return;
      if(r.p!=null){if(!editDirty)put('scopeStatus','正在重算选区　'+Math.round(r.p*100)+'%');return}
      if(r.error||!r.out)return fail(r.error);
      w.terminate();segTask=null;segResult=r.out;
+     if(b-a<=15*16000){
+       recentSegments.set(key,segResult);
+       if(recentSegments.size>2)recentSegments.delete(recentSegments.keys().next().value);
+     }
      detail();draw();
      if(!$('review').hidden)reviewPanel();
    };
@@ -74,7 +186,7 @@ function beginSegment(){
 
 function sectionTrace(a,b){
  const data=checkedSegment();
- if(!data||data.start>=b||data.end<=a)return section(a,b);
+ if(!data||data.eligibility?.listenOnly||data.start>=b||data.end<=a)return section(a,b);
  return [...(a<data.start?section(a,data.start).filter(z=>z.t<data.start):[]),
    ...data.frames.filter(z=>z.t>=a&&z.t<b),...(b>data.end?section(data.end,b).filter(z=>z.t>=data.end):[])];
 }
@@ -99,7 +211,52 @@ function checkMarkup(checks){
  return '<div class="voicechecks">'+checks.map(c=>'<details class="'+c.state+'"><summary><span>'+esc(c.label)+'</span><b>'+checkLabel(c)+'</b></summary><div>'+esc(c.reason)+'</div></details>').join('')+'</div>';
 }
 const issueTime=z=>time(z.start,2)+' – '+time(z.end,2);
+// UI, reports and CSV use the same scope and decision. Keep raw measures
+// separate: a skipped check is neither an error nor a successful performance.
+function songHighs(){
+ if(VoiceHigh.listenOnly(samples?.length))return [];
+ return highs.filter(z=>!VoiceHigh.listenOnly(Math.round(z.end*16000)-Math.round(z.start*16000)));
+}
+function reviewData(s){
+ const start=s?s.start:0,end=s?s.end:dur,kind=s?s.mode:mode;
+ const result=s?s.guidance:guidance,eligibility=s?s.eligibility:wholeCheck.eligibility;
+ const count=s?s.metrics?.sampleCount:samples?.length;
+ const skipped=VoiceHigh.listenOnly(count)||eligibility?.listenOnly;
+ const issues=skipped?[]:result.issues,checks=skipped?[]:s?s.checks:wholeCheck.checks;
+ const unknown=!eligibility?.canReview?.mix&&!checks.some(c=>c.state!=='unknown');
+ const status=skipped?'仅回听':issues.length?'需要复听':unknown?'证据不足':'未检出明确问题';
+ const reason=skipped?(eligibility?.reason||'独立片段不足一秒，仅供回听。'):
+   issues.length?'优先复听'+issues[0].title+'。':unknown?(eligibility?.reason||'没有足够的稳定发声证据。'):'当前范围没有需要纠正的具体问题。';
+ const track=measurementTrack(kind);
+ const summary={scope:s?'选区':'全曲',start,end,track,status,reason,listenOnly:!!skipped,issueCount:issues.length,reference:score.length?'已导入参考谱':'无参考谱'};
+ return {summary,issues,checks};
+}
+function reviewHeading(v){
+ const stamp=t=>time(t,Math.abs(t*100-Math.round(t*100))<1e-7?2:7);
+ return [v.scope,stamp(v.start)+' – '+stamp(v.end),v.track,v.reference,v.status].join(' · ');
+}
+function reviewCSV(data){
+ const {summary:s,checks,issues}=data;
+ return [['起始秒','结束秒','问题或检查项','重点位置（秒）','判断依据','可能原因','怎么改','如何验证'],
+   [s.start,s.end,reviewHeading(s),'',s.reason,'','',''],
+   ...checks.map(c=>[s.start,s.end,c.label+' · '+checkLabel(c),'',c.reason,'','','']),
+   ...issues.map(v=>[v.start,v.end,v.title,(v.points||[]).join(' / '),v.evidence,v.cause,v.advice,v.check])];
+}
+function reviewActions(prefix){
+ return button(prefix+'Record','录第二遍','small')+button(prefix+'Compare','对比','plain small');
+}
+function bindPractice(prefix,s){
+ on(prefix+'Record',()=>openPractice(s,true));
+ on(prefix+'Compare',()=>openPractice(s,false));
+}
+function listenIssue(z,context=false){
+ const f=z.focus||z;
+ if(editDirty)return;
+ playWindow(context?f.start-1:f.start,context?f.end+1:f.end,false);
+}
 function replayPanel(range,label){
+ const s=checkedSegment();
+ if(s?.eligibility?.listenOnly)label='仅回听 · '+rnd(s.metrics.sampleCount/16000,5)+' 秒';
  return '<section class="mixpanel neutral"><div class="mixsummary"><div class="mixlead">'+
    '<div><b class="mixresult">'+esc(label)+'</b><div class="mixline">'+issueTime(range)+'</div></div>'+
    button('hearRange','回听选区','small')+'</div></div></section>';
@@ -111,36 +268,92 @@ function factsList(z){
  return [['判断依据',z.evidence],['可能原因',z.cause],['下一遍怎么改',z.advice],['如何验证',z.check]]
   .map(([k,t])=>'<p><b>'+k+'</b>　'+esc(t)+'</p>').join('');
 }
+// Suggest the neighboring voiced phrases. The user's selection stays put
+// until confirmation, and the analysis never extends beyond the recording.
+function issueContext(s,issue){
+ const focus=issue.focus||issue;
+ const phrases=wholeCheck.eligibility?.referenceRanges||[];
+ const first=phrases.findIndex(r=>intersects(r,focus.start,focus.end));
+ if(first<0)return {start:s.start,end:s.end};
+ let last=first;
+ while(last+1<phrases.length&&phrases[last+1].start<focus.end)last++;
+ const a=phrases[Math.max(0,first-1)],b=phrases[Math.min(phrases.length-1,last+1)];
+ return {start:Math.min(s.start,a.start),end:Math.min(dur,Math.max(s.end,b.end))};
+}
+function contextReturn(){
+ return previousScope?button('returnScope','返回原选区 · '+issueTime(previousScope),'plain small'):'';
+}
+function bindReturn(){
+ if(!previousScope)return;
+ const prior=previousScope;
+ on('returnScope',()=>{
+   if(prior!==previousScope||editDirty)return;
+   select(prior,false,prior.event);
+   $('sa').focus?.({preventScroll:true});
+ });
+}
+function bindIssue(s,z,i){
+ const live=()=>s===checkedSegment()&&!editDirty;
+ on('hearIssue'+i,()=>{
+   if(!live())return;
+   listenIssue(z);
+ });
+ on('contextIssue'+i,()=>{
+   if(!live())return;
+   const next=issueContext(s,z),preview=$('previewIssue'+i);
+   const same=next.start===s.start&&next.end===s.end;
+   preview.innerHTML='<p>'+(same?'没有更长的连续发声范围，将重算原选区':'建议重算范围')+'　'+issueTime(next)+'</p>'+
+    '<div class="wrapflex">'+button('confirmIssue'+i,'确认重算','primary small')+button('cancelIssue'+i,'取消','plain small')+'</div>';
+   on('cancelIssue'+i,()=>{
+     if(!live())return;
+     preview.innerHTML='';$('contextIssue'+i).focus?.();
+   });
+   on('confirmIssue'+i,()=>{
+     if(!live())return;
+     const prior=same?previousScope:{start:s.start,end:s.end,event:selectedEvent};
+     select(next,false,null,prior,{force:true});
+   });
+   $('confirmIssue'+i).focus?.();
+ });
+}
 function sectionPanel(s){
- const list=s.guidance.issues;
+ const {summary,checks,issues:list}=reviewData(s);
+ const heading='<p class="scopeNote reviewHeading">'+esc(reviewHeading(summary))+'</p>';
+ if(summary.listenOnly)return heading+'<div class="scopeNote">'+esc(summary.reason)+
+   (phraseFor(s)?' '+button('expandPhrase','选整句','plain small')+'<div id="phrasePreview" aria-live="polite"></div>':
+    '请手动拖选包含前后发声的完整乐句。')+'</div>';
   const card=(v,i)=>'<article class="issueCard"><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong>'+
-    '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
+    '<div class="wrapflex"><button class="small primary" id="hearIssue'+i+'" data-listenissue="'+i+'">听这一处</button><button class="small plain" id="contextIssue'+i+'" data-scopeissue="'+i+'">带前后句重算</button>'+(i?'':reviewActions('section'))+'</div>'+
+    '<div id="previewIssue'+i+'" aria-live="polite"></div>'+
     '<details><summary>查看复听依据与练法</summary>'+pointLine(v)+factsList(v)+'</details></article>';
-  return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
-    (list.length?'<div class="listenFirst">优先复听</div>'+card(list[0],0):
-      '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点下方两项查看依据。')+'</div>')+
+  return '<section class="vocalPanel">'+contextReturn()+'<div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+heading+
+    (list.length?'<div class="listenFirst">优先复听 · 原分析范围 '+issueTime(s)+'</div>'+card(list[0],0):
+      '<div class="scopeNote">'+esc(summary.reason)+'</div>')+
     (list.length>1?'<details class="otherIssues"><summary>另有 '+(list.length-1)+' 处可复听</summary>'+list.slice(1).map((v,i)=>card(v,i+1)).join('')+'</details>':'')+
-    checkMarkup(s.checks)+
+    checkMarkup(checks)+
     (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
   '</section>';
 }
 function bindSection(s){
+ if(reviewData(s).summary.listenOnly){
+   if(!editDirty)put('scopeStatus','仅回听 · '+s.metrics.sampleCount+' 样本 · 保留原曲音高和字界');
+   offerPhrase(s);return;
+ }
  on('sectionReport',()=>exportSection(s));
- $$('[data-listenissue]').forEach(el=>el.onclick=()=>{
-   const z=s.guidance.issues[+el.dataset.listenissue];playWindow(Math.max(s.start,z.start-.16),Math.min(s.end,z.end+.16));
- });
- $$('[data-scopeissue]').forEach(el=>el.onclick=()=>{
-   const z=s.guidance.issues[+el.dataset.scopeissue];select({start:z.start,end:z.end},false)
- });
+ bindReturn();
+ if(s.guidance.issues.length)bindPractice('section',s);
+ s.guidance.issues.forEach((z,i)=>bindIssue(s,z,i));
 }
 function scopeReport(s){
  if(!s)return '';
- const m=s.metrics;
+ const m=s.metrics,{summary,checks,issues}=reviewData(s);
+ const heading='<p>'+esc(reviewHeading(summary))+' · '+m.sampleCount+' 样本</p>';
+ if(summary.status==='仅回听')return '<h2>选区仅回听</h2>'+heading+'<p>'+esc(summary.reason)+'</p>';
  return '<h2>选区复算　'+issueTime(s)+'</h2><p>'+esc(s.words.map(z=>z.text).join('').slice(0,80))+'　'+(s.mode==='dry'?'清唱':'带伴奏')+'　'+m.frameCount+' 帧 · 有效音高覆盖 '+m.voicedPct+'%'+(m.hz?' · 中位音 '+note(m.hz)+' / '+Math.round(m.hz)+' Hz':'')+'</p>'+
- '<p>'+esc(s.guidance.summary)+'</p>'+
- s.checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
- s.guidance.issues.map(v=>'<article><h3>'+issueTime(v)+'　'+esc(v.title)+'</h3>'+pointLine(v)+factsList(v)+'</article>').join('')+
- (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck?'<p>'+esc(z.crossCheck)+'</p>':'')+'</article>').join(''):'')+
+ heading+'<p>'+esc(summary.reason)+'</p>'+
+ checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
+ issues.map(v=>'<article><h3>'+issueTime(v)+'　'+esc(v.title)+'</h3>'+pointLine(v)+factsList(v)+'</article>').join('')+
+ (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.result)+'　'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck||z.original?'<p>'+esc(trackEvidence(z))+'</p>':'')+'</article>').join(''):'')+
  '<p>'+esc(s.limitations.join(' '))+' 使用本段的实际音频重算，全曲只提供音区和电平参照。录音不能直接确认气流或喉部肌肉状态。</p>';
 }
 function exportSection(s){

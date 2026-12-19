@@ -36,6 +36,61 @@ for(const [start,f] of [[0,261.63],[70,523.26],[140,261.63]])
 assert(track(new Float32Array(sr)).every(v=>!v.f));
 console.log('PASS: mix F0 for 63 harmonic distributions, true octave leaps and silence.');
 
+// Known instantaneous F0 from an integrated oscillator. Exclude 60 ms
+// around note boundaries and at the ends, but count every remaining
+// reference frame, including abstentions. No register labels are implied.
+function octaveReport(extractor) {
+  const stats={};
+  let withoutReference=0;
+  function run(kind,mode,pitches,weights,backing=0){
+    const steps=pitches.length,n=steps*4800;
+    let phase=0;
+    const x=Float32Array.from({length:n},(_,i)=>{
+      phase+=2*Math.PI*pitches[Math.floor(i/4800)]/sr;
+      return .22*weights.reduce((v,w,j)=>v+w*Math.sin((j+1)*phase),0)
+        +backing*(Math.sin(2*Math.PI*146.83*i/sr)+.6*Math.sin(2*Math.PI*220*i/sr));
+    });
+    const frames=extractor(x,sr,mode);
+    if(!pitches.some(f=>f>0)){
+      assert(frames.every(v=>!v.f));withoutReference++;return;
+    }
+    const c=stats[kind]??={clips:0,frames:0,correct:0,octave:0,abstain:0,jumps:0,kept:0};
+    c.clips++;
+    let prev=false;
+    for(let j=0;j<steps;j++){
+      const f=pitches[j];
+      let hits=0;
+      for(const z of frames.slice(30*j+6,30*j+24)){
+        c.frames++;
+        if(!z.f||z.conf<(mode==='dry'?.53:.62)||z.octaveUncertain){c.abstain++;continue}
+        const error=cents(z.f,f);
+        if(error<=50){hits++;c.correct++}
+        if(Math.abs(error-1200)<=50)c.octave++;
+      }
+      const retained=hits>=15;
+      if(j&&Math.abs(cents(f,pitches[j-1])-1200)<1e-6){
+        c.jumps++;if(prev&&retained)c.kept++;
+      }
+      prev=retained;
+    }
+  }
+  const h2=[.09,1,.12,.21,.075,.025],plain=[1,.25,.16,.08,.035];
+  for(const mode of ['dry','mix']){
+    for(const f of [98,123.47,164.81,207.65,246.94,311.13,392,493.88]){
+      run(mode+'H2',mode,[f,f,f],h2);
+      run(mode+'Leap',mode,[f,2*f,f],plain);
+      run(mode+'Turn',mode,[f,f*2**(2/12),f,f*2**(-1/12)],plain);
+    }
+  }
+  for(const f of [130.81,185,277.18,369.99,523.25])
+    run('backing','mix',[f,f,f],plain,.23);
+  run('silence','dry',[0,0,0],[]);
+  return {toleranceCents:50,withoutReference,groups:stats};
+}
+if(process.argv.includes('--octave-report')){
+  console.log(JSON.stringify(octaveReport(extract)));
+}
+
 for(const [key,a,b] of [['--long',4.95,7.98],['--short',4.02,6.46]]){
   const i=process.argv.indexOf(key);
   if(i<0)continue;

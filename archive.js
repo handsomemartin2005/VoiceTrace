@@ -346,6 +346,7 @@ function updateMarkCount() {
 function head() {
   $("header").innerHTML =
     `<button data-act="home" class="mast" title="返回音轨档案"><strong>VoiceTrace<span>/</span>声迹分析</strong><small>VOCAL LAB　/　MUSIC ARCHIVE</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+  $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
 function cabinet() {
@@ -431,7 +432,7 @@ function deck() {
  <div class="waveBox" title="点击切换乐句，拖动选择时间范围"><canvas></canvas><div id="pin"></div></div>
  <div class="spread scale"><span>00:00</span><span>${tm(track.len / 2)}</span><span>${tm(track.len)}</span></div>
  <div id="notes"></div>
- <div class="spread tail">${bt("detail", "查看判断依据", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
+ <div class="spread tail">${bt("detail", "判断依据与反馈", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
  </div>`
  }</section></div>`;
   if (index !== lastSleeve) $(".case").classList.add("swapped");
@@ -476,14 +477,14 @@ function brief() {
   const d = report;
   $("#notes").innerHTML = d
     ? `<div class="specs">${[
-        ["PITCH", "主高音", d.note || "—"],
+        [d.highs ? "HIGHS" : "PITCH", d.highs ? "高音段" : "主高音", d.note || "—"],
         ["REGISTER", "声区", d.title],
         ["STRENGTH", "力度", d.strength || "—"],
         ["TONE", "音色", d.color || "—"],
       ]
         .map(([e, c, v]) => `<div><div class="micro">${e} / ${c}</div><b>${esc(v)}</b></div>`)
         .join("")}</div>
- <div class="spread advice"><b>${esc(d.issue)}</b>${bt("spot", d.target || "听这一处", "head", "labelBtn", true)}</div><p>${esc(d.how)}</p>`
+ <div class="spread advice"><b>${esc(d.issue)}</b>${bt("spot", d.target || "听这一处", "head", "labelBtn", true)}</div><p>${esc(d.unavailable ? d.why + d.how : d.how)}</p>`
     : "<p>正在本机分析选区…</p>";
   drawWave();
 }
@@ -570,7 +571,7 @@ function paint() {
   window.scrollTo(0, 0);
 }
 // Each selection owns one Worker. Ignore replies from retired jobs.
-function check() {
+function check(onResult) {
   let id = ++version;
   if (worker) worker.terminate();
   worker = null;
@@ -616,24 +617,52 @@ function check() {
         return;
       }
       if (!e.data.out) return;
-      let out = e.data.out,
-        h = out.highs.slice().sort((x, y) => y.end - y.start - (x.end - x.start))[0],
+      onResult?.(e.data.out);
+      const out = e.data.out;
+      worker.terminate();
+      worker = null;
+      // Voiced coverage alone cannot establish continuous support for coaching.
+      if (out.eligibility.referenceRanges.length === 0) {
+        report = {
+          title: "暂不判断",
+          issue: "发声依据不足",
+          status: "仅供回听",
+          why: out.eligibility.reason,
+          how: "请重新框选一段有连续发声的清唱，至少保留一秒。",
+          target: "回听选区",
+          spot: [a, b],
+          unavailable: true,
+        };
+        readout();
+        return;
+      }
+      const highs = out.highs.length > 1 ? out.highs.slice().sort((x, y) => x.start - y.start).map((z, i) => ({
+          start: z.start,
+          end: z.end,
+          label: "第 " + (i + 1) + " 段 · " + pitch(Math.round(midi(z.hz))) + "　" + tm(z.start, 1) + " – " + tm(z.end, 1),
+          description: [
+            z.mix.result || "暂不判断",
+            "力度 " + (z.mix.strength || "暂不细分"),
+            "音色 " + (z.mix.color || "暂不细分"),
+          ].join(" · "),
+          evidence: z.mix.evidence || "暂无补充依据。",
+        })) : null,
+        h = highs ? null : out.highs[0],
         m = h?.mix,
         ad = out.guidance.issues[0],
         reliable = out.metrics.voicedPct >= 35;
       report = {
-        title: reliable ? m?.result || "无持续高音" : "暂不判断",
-        note: h ? pitch(Math.round(midi(h.hz))) : "",
+        title: reliable ? (highs ? "逐段查看" : m?.result || "无持续高音") : "暂不判断",
+        note: highs ? highs.length + " 段" : h ? pitch(Math.round(midi(h.hz))) : "",
+        highs,
+        reviews: reviewRows(out.guidance.issues, x1, x2),
         strength: m?.strength,
         color: m?.color,
         issue: ad?.title || (reliable ? "暂无明确复听点" : "有效人声较少"),
         status: ad ? "建议复听" : "选区观察",
         why: ad?.evidence || out.limitations[0] || "可复听当前片段。",
-        how: ad?.advice || ad?.practice || "选择人声清楚且持续的片段，检查起音和收尾。",
+        how: ad?.advice || ad?.practice || (highs ? "打开判断依据，逐段回听高音，分别比较力度和音色。" : "选择人声清楚且持续的片段，检查起音和收尾。"),
         info: [
-          ad?.evidence,
-          ad?.cause,
-          ad?.check,
           h ? "主高音范围 " + tm(h.start, 1) + " – " + tm(h.end, 1) : "",
           m?.evidence,
           ...out.limitations,
@@ -643,8 +672,6 @@ function check() {
         target: ad ? "听这一处" : "回听选区",
         spot: ad ? [Math.max(a, ad.start - 0.3), Math.min(b, ad.end + 0.3)] : [a, b],
       };
-      worker.terminate();
-      worker = null;
       readout();
     };
     worker.postMessage(
@@ -664,6 +691,54 @@ function check() {
     fail();
   }
 }
+// Keep corrections on this recording, separate from the original analysis.
+const feedbackByTrack = new WeakMap();
+const feedbackChoices = ["认可", "位置不准", "判断不符", "暂不确定"];
+function getFeedback(row) {
+  return feedbackByTrack.get(track)?.get(row.key) || "";
+}
+function setFeedback(row, value) {
+  if (!row || (value !== "" && !feedbackChoices.includes(value))) return;
+  if (!value) {
+    feedbackByTrack.get(track)?.delete(row.key);
+    return;
+  }
+  if (!feedbackByTrack.has(track)) feedbackByTrack.set(track, new Map());
+  feedbackByTrack.get(track).set(row.key, value);
+}
+function reviewRows(issues, x1, x2) {
+  return issues.map((issue) => {
+    const start = Math.max(a, issue.start), end = Math.min(b, issue.end);
+    const label = tm(start, 1) + " – " + tm(end, 1);
+    const lines = [
+      ["依据", issue.evidence],
+      ["可能原因", issue.cause],
+      ["练习", issue.advice || issue.practice],
+      ["复验", issue.check],
+    ].filter(([, value]) => value).map(([name, value]) => name + " · " + value);
+    const key = JSON.stringify([x1, x2, start, end, issue.kind, issue.title, issue.evidence]);
+    return { key, start, end, label, title: issue.title, lines };
+  }).filter((row) => row.end > row.start);
+}
+function reviewDetails(rows) {
+  if (!rows?.length) return "";
+  return `<h3>逐条复听 · ${rows.length} 处</h3><p>反馈仅保留在本页，随报告导出。选“未标记”可撤销。</p>
+    ${rows.map((row, i) => `<section class="reviewItem">
+      <h4>${i + 1} · ${esc(row.title)}</h4>
+      <button class="hear" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
+      <p>${row.lines.map(esc).join("<br>")}</p>
+      <label>我的反馈<select data-feedback="${i}" aria-label="第 ${i + 1} 处反馈">
+        ${["", ...feedbackChoices].map((v) => `<option value="${v}"${getFeedback(row) === v ? " selected" : ""}>${v || "未标记"}</option>`).join("")}
+      </select></label>
+    </section>`).join("")}`;
+}
+function reviewText(rows) {
+  return (rows || []).flatMap((row, i) => {
+    const feedback = getFeedback(row);
+    return ["第 " + (i + 1) + " 处 · " + row.label + " · " + row.title, ...row.lines,
+      feedback && "我的反馈 · " + feedback];
+  });
+}
 function readout() {
   if (!$(".digest")) {
     brief();
@@ -675,9 +750,9 @@ function readout() {
   let d = report;
   $(".digest").innerHTML = !d
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
-    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">依据 ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
+    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">${d.reviews?.length ? "依据与反馈" : d.highs ? "逐段依据" : "依据"} ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
  <section><div class="cap ${d.good ? "good" : d.status === "建议复听" ? "warn" : ""}">${ic(d.good ? "ok" : d.status === "建议复听" ? "flag" : "head")}${d.status}</div><h2>${esc(d.issue)}</h2><p>${esc(d.why)}</p><button class="hear" data-act="spot">${ic("head")}${d.target || "回听片段"}　${tm(d.spot?.[0] ?? a, 1)}</button></section>
- <section><div class="cap">${ic("target")}${d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p><button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button></section>`;
+ <section><div class="cap">${ic("target")}${d.unavailable ? "如何重新选段" : d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p>${d.unavailable ? "" : `<button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button>`}</section>`;
 }
 function makeWorker() {
   let u = URL.createObjectURL(new Blob([$("#worker").textContent], { type: "text/javascript" }));
@@ -858,7 +933,7 @@ function choose(l, r, audio = false, center = true) {
   b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
   pos = a;
   if (center) offset = (a + b - span()) / 2;
-  check();
+  checkSelection();
   readout();
   redraw();
   sync();
@@ -868,6 +943,33 @@ function choose(l, r, audio = false, center = true) {
 function jump(step) {
   let num = clamp(Math.floor((a + 0.001) / 5) + step, 0, Math.ceil(track.len / 5) - 1);
   choose(num * 5, Math.min(num * 5 + 5, track.len), playing);
+}
+// These are existing phrase events, not new detections. A slide retains its direction.
+const cueNames = new Map([
+  ["pitch.slide_up", ["滑音", "上滑音"]],
+  ["pitch.slide_down", ["滑音", "下滑音"]],
+  ["pitch.run", ["转音", "快速转音"]],
+  ["pitch.vibrato", ["颤音", "颤音"]],
+]);
+let currentCues = [];
+function checkSelection() {
+  currentCues = [];
+  const take = track, source = "take-" + index;
+  check((out) => {
+    // The selection worker already converts event times to absolute recording seconds.
+    if (take !== track || out.source !== source || out.start !== a || out.end !== b) return;
+    const ranges = out.eligibility?.referenceRanges || [];
+    for (const e of out.events || []) {
+      if (!cueNames.has(e.id) || typeof e.evidence !== "string" || !e.evidence.trim()) continue;
+      if (!Number.isFinite(e.start) || !Number.isFinite(e.end) || e.start < a || e.end > b || e.start >= e.end) continue;
+      if (!ranges.some((r) => e.start < r.end && e.end > r.start)) continue;
+      const [family, name] = cueNames.get(e.id);
+      currentCues.push({ family, name, start: e.start, end: e.end, evidence: e.evidence });
+    }
+    // Saving before completion is allowed. Never revive a removed favorite.
+    const saved = marks[marked()];
+    if (saved) saved.cues = currentCues;
+  });
 }
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
@@ -883,7 +985,7 @@ function openTrack(i) {
   b = Math.min(track.len, a + 5);
   offset = (a + b - span()) / 2;
   if (isDemo()) pos = a + 1.36;
-  check();
+  checkSelection();
   paint();
 }
 function brush(box) {
@@ -1227,10 +1329,9 @@ function exportFile() {
           d.note,
           d.strength,
           d.color,
-          d.issue,
-          d.why,
-          d.how,
+          ...(d.reviews?.length ? reviewText(d.reviews) : [d.issue, d.why, d.how]),
           d.info,
+          ...(d.highs || []).flatMap((row) => [row.label, row.description, row.evidence]),
         ]
           .filter(Boolean)
           .join("\n"),
@@ -1244,28 +1345,43 @@ function exportFile() {
 }
 let fileToken = 0,
   importWorker;
+function retireImport() {
+  fileToken++;
+  importWorker?.terminate();
+  importWorker = null;
+}
 function startImport() {
+  retireImport();
   pop(
     "导入本地音频",
     `<p>声音只在这台设备上解码与分析。唱片档案支持浏览器可解码、时长不超过 3 分钟的音频。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
   );
+  // A dialog's close event is queued. Invalidate before that event so a
+  // completed Worker cannot commit between the user's click and cleanup.
+  modal().querySelector('[data-act="close"]').onclick = retireImport;
 }
 $("#choose").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
-  if (!file) return;
-  let token = ++fileToken;
-  const notify = (s) => {
-    if ($("#upload") && token === fileToken) $("#upload").textContent = s;
+  const upload = $("#upload");
+  if (!file || !modal().open || !upload) return;
+  retireImport();
+  const token = fileToken;
+  const current = () => token === fileToken && modal().open && $("#upload") === upload;
+  const fail = (message) => {
+    if (!current()) return;
+    retireImport();
+    upload.textContent = message;
   };
   try {
     let kind = $("#kind").value;
     if (file.size > 64 * 1024 * 1024) throw Error("请选择小于 64 MiB 的音频");
     pause();
-    notify("正在解码…");
-    let ctx = engine(),
-      buf = await ctx.decodeAudioData(await file.arrayBuffer());
-    if (token !== fileToken) return;
+    upload.textContent = "正在解码…";
+    const ctx = engine(), bytes = await file.arrayBuffer();
+    if (!current()) return;
+    const buf = await ctx.decodeAudioData(bytes);
+    if (!current()) return;
     if (buf.duration > 180 || buf.duration < 0.1) throw Error("请选择 0.1 秒至 3 分钟的音频。");
     const off = new OfflineAudioContext(1, Math.round(buf.duration * 16000), 16000),
       node = off.createBufferSource();
@@ -1273,21 +1389,15 @@ $("#choose").onchange = async (e) => {
     node.connect(off.destination);
     node.start();
     let x = (await off.startRendering()).getChannelData(0);
-    if (token !== fileToken) return;
-    notify("正在提取音高…");
-    importWorker?.terminate();
-    let worker = (importWorker = makeWorker());
-    worker.onerror = () => notify("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
+    if (!current()) return;
+    upload.textContent = "正在提取音高…";
+    const worker = (importWorker = makeWorker());
+    worker.onerror = worker.onmessageerror = () => fail("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
     worker.onmessage = ({ data }) => {
-      if (token !== fileToken) return;
-      if (data.error) {
-        worker.terminate();
-        importWorker = null;
-        notify("无法分析，请使用另一段录音。");
-        return;
-      }
+      if (!current()) return;
+      if (data.error) return fail("无法分析，请使用另一段录音。");
       if (data.p != null) {
-        notify("正在分析音轨　" + Math.round(data.p * 100) + "%");
+        upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
         return;
       }
       let t = {
@@ -1301,21 +1411,20 @@ $("#choose").onchange = async (e) => {
       };
       makeWave(t);
       tracks.push(t);
-      worker.terminate();
-      importWorker = null;
+      retireImport();
       modal().close();
       page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
   } catch (e) {
-    notify(e.message.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
+    fail(e.message?.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
   }
 };
+modal().oncancel = retireImport;
 modal().onclose = () => {
-  fileToken++;
-  importWorker?.terminate();
-  importWorker = null;
+  // An earlier close may arrive after the next import dialog has opened.
+  if (!modal().open) retireImport();
 };
 function zoomTo(k) {
   if (page !== "studio") return;
@@ -1323,6 +1432,339 @@ function zoomTo(k) {
   zoom = clamp(k, 10 / track.len, Math.max(32, 10 / track.len));
   offset = mid - span() / 2;
   redraw();
+}
+function collectionAudition(panel, statusSelector) {
+  pause();
+  const d = modal();
+  const events = new AbortController(), options = { signal: events.signal };
+  let player = null;
+  function stop() {
+    if (!player) return;
+    player.onended = null;
+    player.stop();
+    player.disconnect();
+    player = null;
+    const status = panel.querySelector(statusSelector);
+    if (status) status.textContent = "已停止";
+  }
+  function closeAudition() {
+    stop();
+    events.abort();
+    panel.replaceChildren();
+  }
+  d.querySelector("[data-act=close]").addEventListener("click", closeAudition, options);
+  d.addEventListener("cancel", closeAudition, options);
+  d.addEventListener("close", () => {
+    if (!d.open || !panel.isConnected) closeAudition();
+  }, options);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+  }, options);
+
+  function play(x, first, samples, label) {
+    stop();
+    const status = panel.querySelector(statusSelector);
+    if (!status || !d.open || !panel.isConnected) return;
+    if (muted || !volume) {
+      status.textContent = "音量已关闭，请退出后调整音量。";
+      return;
+    }
+    const ac = engine(), node = ac.createBufferSource();
+    node.buffer = ac.createBuffer(1, samples, 16000);
+    node.buffer.copyToChannel(x.subarray(first, first + samples), 0);
+    node.connect(gain);
+    node.onended = () => {
+      if (node !== player) return;
+      node.disconnect();
+      player = null;
+      status.textContent = `${label} 已播完`;
+    };
+    node.start();
+    player = node;
+    status.textContent = `正在播放 ${label}`;
+  }
+  return { play, stop, options };
+}
+function similarCues() {
+  const number = (m) => "VT-" + serial(tracks.indexOf(m.track));
+  const range = (start, end) => tm(start, 1) + " – " + tm(end, 1);
+  const caption = (e) => e.name + " · " + range(e.start, e.end);
+  pop("同类技巧对听", `<div id="cuePanel">
+    <p>选择一处滑音、转音或颤音，与其他音轨收藏里的同类候选对听。仅按事件类别查找，不评判唱法。</p>
+    <label>从收藏开始<select id="cueMark">${marks.map((m, i) =>
+      `<option value="${i}">${number(m)} · ${range(m.a, m.b)} · ${esc(m.track.name)}</option>`).join("")}</select></label>
+    <label>技巧与位置<select id="cueEvent"></select></label>
+    <button class="btn" id="cueRefresh">重新查找</button>
+    <div id="cueMatches"></div>
+    <div class="spread"><span id="cueStatus" role="status"></span><button id="cueStop" class="btn solid">停止</button></div>
+  </div>`);
+  const panel = $("#cuePanel"), origin = $("#cueMark"), events = $("#cueEvent");
+  const { play, stop, options } = collectionAudition(panel, "#cueStatus");
+  let rows = [];
+
+  function display() {
+    stop();
+    const m = marks[origin.value], cue = m.cues[events.value];
+    const matches = $("#cueMatches");
+    rows = [];
+    if (!cue) {
+      matches.innerHTML = "<p>暂无可对听的技巧证据。请打开收藏片段，等待选区分析完成后再试。</p>";
+      $("#cueStatus").textContent = "暂无候选";
+      $("#cueStop").disabled = true;
+      return;
+    }
+    rows.push({ mark: m, event: cue });
+    for (const mark of marks) {
+      if (mark.track === m.track) continue;
+      for (const event of mark.cues) {
+        if (event.family === cue.family) rows.push({ mark, event });
+      }
+    }
+    matches.innerHTML = rows.map(({ mark, event }, i) => {
+      const kind = mark.track.lines ? "合成示范" : mark.track.mode === "mix" ? "带伴奏" : "清唱";
+      return `<section>
+        <b>${caption(event)}</b>
+        <small>${number(mark)} · ${kind} · ${esc(mark.track.name)}</small>
+        <p>${esc(event.evidence)}</p>
+        <button class="btn" data-cue="${i}">回听${i ? "候选 " + i : "起点"}</button>
+      </section>`;
+    }).join("") + (rows.length === 1 ? "<p>其他音轨的收藏中暂无同类候选。完成其他片段的选区分析后可重新查找。</p>" : "");
+    $("#cueStop").disabled = false;
+    $("#cueStatus").textContent = `同类候选 ${rows.length - 1} 处`;
+  }
+  function refresh() {
+    const cues = marks[origin.value].cues;
+    events.innerHTML = cues.length
+      ? cues.map((e, i) => `<option value="${i}"${e === rows[0]?.event ? " selected" : ""}>${caption(e)}</option>`).join("")
+      : "<option>暂无可用事件</option>";
+    events.disabled = !cues.length;
+    display();
+  }
+  origin.value = Math.max(0, marked());
+  origin.addEventListener("change", refresh, options);
+  events.addEventListener("change", display, options);
+  panel.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.id === "cueStop") stop();
+    if (button.id === "cueRefresh") refresh();
+    if (button.dataset.cue != null) {
+      const i = +button.dataset.cue, { mark, event } = rows[i];
+      const first = Math.round(event.start * 16000);
+      play(mark.track.x, first, Math.round(event.end * 16000) - first, i ? "候选 " + i : "起点");
+    }
+  }, options);
+  refresh();
+  modal().scrollTop = 0;
+  origin.focus({ preventScroll: true });
+}
+function blindTakes() {
+  pop("收藏盲听", '<div id="blindPanel"></div>');
+  const d = modal(), panel = $("#blindPanel");
+  const { play, stop: stopTake, options } = collectionAudition(panel, "#blindStatus");
+  let chosen = [], order = [], samples = 0;
+  const describe = (m, end) =>
+    `<span>${esc(m.track.name)}<small>${tm(m.a, 1)}–${tm(end, 1)}</small></span>`;
+  function listen(i) {
+    const m = order[i];
+    play(m.track.x, Math.round(m.a * 16000), samples, pad(i + 1));
+  }
+  function show(html) {
+    stopTake();
+    panel.innerHTML = html;
+    d.scrollTop = 0;
+    panel.querySelector("input, button").focus({ preventScroll: true });
+  }
+  function select() {
+    show(`<p>选择 2–5 个片段。从各段起点按最短片段的长度原速播放，保留原有响度差异。</p>
+      ${marks.map((m, i) => `<label><input type="checkbox" value="${i}" ${chosen.includes(m) ? "checked" : ""}>${describe(m, m.b)}</label>`).join("")}
+      <div class="spread"><span id="blindCount" role="status"></span><button class="btn solid" id="blindStart">开始盲听</button></div>`);
+    update();
+  }
+  function update() {
+    const boxes = [...panel.querySelectorAll("input")];
+    chosen = boxes.filter((box) => box.checked).map((box) => marks[box.value]);
+    for (const box of boxes) box.disabled = !box.checked && chosen.length >= 5;
+    $("#blindCount").textContent = `已选 ${chosen.length} / 5`;
+    $("#blindStart").disabled = chosen.length < 2 || chosen.length > 5;
+  }
+  function shuffle() {
+    order = chosen.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    samples = Math.min(...order.map((m) => Math.round(m.b * 16000) - Math.round(m.a * 16000)));
+    show(`<div class="blindAnonymous">
+      <p>编号已打乱，可反复试听。选定偏好后揭晓来源。</p>
+      ${order.map((_, i) => `<div class="blindPair">
+        <button class="btn" data-hear="${i}">试听 ${pad(i + 1)}</button>
+        <button class="btn" data-prefer="${i}">偏好 ${pad(i + 1)}</button>
+      </div>`).join("")}
+      <div class="spread"><span id="blindStatus" role="status">待试听</span><button class="btn solid" id="blindStop">停止</button></div>
+    </div>`);
+  }
+  function reveal(pick) {
+    show(`<p>本轮偏好 <b>${pad(pick + 1)}</b> · 仅本轮有效，不评分。</p>
+      ${order.map((m, i) => `<div class="blindResult"><b>${pad(i + 1)}${i === pick ? " ✓" : ""}</b>${describe(m, m.a + samples / 16000)}</div>`).join("")}
+      <div class="blindPair"><button class="btn solid" id="blindAgain">再来一轮</button><button class="btn" id="blindSelect">重选片段</button></div>`);
+  }
+  panel.addEventListener("change", update, options);
+  panel.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.id === "blindStart" || button.id === "blindAgain") shuffle();
+    else if (button.id === "blindSelect") select();
+    else if (button.id === "blindStop") stopTake();
+    else if (button.dataset.hear != null) listen(+button.dataset.hear);
+    else if (button.dataset.prefer != null) reveal(+button.dataset.prefer);
+  }, options);
+  select();
+}
+// One in-page handoff. Retain the actual bookmark, never its mutable list index.
+let lesson = null;
+function openLesson() {
+  pause();
+  pop("课堂作业", '<div id="lessonPanel"></div>');
+  const d = modal(), panel = $("#lessonPanel");
+  const events = new AbortController(), options = { signal: events.signal };
+  const sample = (t) => Math.round(t * 16000);
+  const same = (m, n) => m.track === n.track && sample(m.a) === sample(n.a) && sample(m.b) === sample(n.b);
+  const available = (m) => marks.includes(m) && (!lesson ||
+    (!same(m, lesson.example) && !lesson.takes.some((t) => same(m, t.clip))));
+  const describe = (m) => esc(m.track.name) + " · " + tm(m.a, 1) + "–" + tm(m.b, 1);
+  const status = (text) => { panel.querySelector("#lessonStatus").textContent = text; };
+  let preview = null;
+
+  function stopPreview() {
+    if (!preview) return;
+    preview.onended = null;
+    preview.stop();
+    preview.disconnect();
+    preview = null;
+    status("已停止");
+  }
+  function listen(m) {
+    stopPreview();
+    if (!marks.includes(m)) return status("该收藏已移除，无法回听。");
+    if (muted || !volume) return status("音量已关闭，请先退出并调整音量。");
+    const ac = engine(), node = ac.createBufferSource();
+    const pcm = m.track.x.subarray(sample(m.a), sample(m.b));
+    node.buffer = ac.createBuffer(1, pcm.length, 16000);
+    node.buffer.copyToChannel(pcm, 0);
+    node.connect(gain);
+    node.onended = () => {
+      if (preview !== node) return;
+      node.disconnect();
+      preview = null;
+      status("已播完");
+    };
+    node.start();
+    preview = node;
+    status("正在原速回听");
+  }
+  function leave() {
+    stopPreview();
+    events.abort();
+    panel.replaceChildren();
+  }
+  d.querySelector("[data-act=close]").addEventListener("click", leave, options);
+  d.addEventListener("cancel", leave, options);
+  d.addEventListener("close", () => { if (!d.open || !panel.isConnected) leave(); }, options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopPreview(); }, options);
+  panel.addEventListener("click", (event) => event.stopPropagation(), options);
+
+  function render() {
+    stopPreview();
+    const phase = lesson?.phase || "setup", takes = lesson?.takes || [];
+    const setup = phase === "setup", student = phase === "student", teacher = phase === "teacher";
+    const title = { setup: "教师 · 布置作业", student: "学生 · 提交第 " + (takes.length + 1) + " 遍",
+      teacher: "教师 · 复听第 " + takes.length + " 遍", done: "已确认完成", ended: "已结束" };
+    const choices = setup || student ? marks.filter(available) : [];
+    const clips = [];
+    function clip(m, label) {
+      const live = marks.includes(m);
+      return `<div class="lessonClip"><span>${describe(m)}</span>
+        <button class="btn" data-lesson-hear="${clips.push(m) - 1}" ${live ? "" : "disabled"}>${live ? label : "收藏已移除"}</button></div>`;
+    }
+    const history = takes.map((t, i) =>
+      `<section><b>第 ${i + 1} 遍 · ${t.result || (phase === "ended" ? "未反馈" : "待教师反馈")}</b>
+        ${clip(t.clip, "听第 " + (i + 1) + " 遍")}
+        ${t.feedback ? '<p class="lessonText">教师反馈 · ' + esc(t.feedback) + '</p>' : ""}</section>`).reverse();
+    panel.innerHTML = `<p>仅限师生在同一设备、同一页面手动交接。无登录或身份验证，不远程传输、不导入导出、不自动点评。仅本页临时保留，刷新或关闭页面即丢失。</p>
+      <h3 tabindex="-1">${title[phase]}</h3>
+      <div class="lessonActions"><span id="lessonStatus" role="status">回听不改动选区</span><button class="btn" id="lessonStop">停止</button></div>
+      ${lesson ? '<section><b>教师范例</b>' + clip(lesson.example, "听范例") +
+        '<p class="lessonText">练习要求 · ' + esc(lesson.task) + '</p></section>' : ""}
+      ${teacher ? history.shift() : ""}
+      ${setup || student ? `<label>${setup ? "选择范例" : "选择本遍录音"}<select id="lessonPick">
+        <option value="">请选择收藏片段</option>${choices.map((m, i) => `<option value="${i}">${describe(m)}</option>`).join("")}</select></label>
+        <button class="btn" id="lessonTry">试听所选片段</button>
+        <p>${student ? "范例和已交过的片段不能重复提交。" : ""}可关闭弹窗，收藏新片段后再回到课堂。</p>` : ""}
+      ${setup || teacher ? `<label>${setup ? "练习要求" : "本遍反馈"}<textarea id="lessonText" rows="3" required autocomplete="off" spellcheck="false"></textarea></label>` : ""}
+      <div class="lessonActions">${setup || student ? `<button class="btn solid" id="lessonSend">${setup ? "布置并交给学生" : "提交并交给教师"}</button>` : ""}
+      ${teacher ? '<button class="btn" id="lessonRetry">要求重唱</button><button class="btn solid" id="lessonDone">确认完成</button>' : ""}</div>
+      ${history.join("")}
+      <div class="lessonActions">${student || teacher ? '<button class="btn" id="lessonEnd">结束作业</button>' : ""}
+      ${lesson ? '<button class="btn" id="lessonClear">清除作业</button>' : ""}</div>`;
+    d.scrollTop = 0;
+    panel.querySelector("h3").focus({ preventScroll: true });
+    const pick = $("#lessonPick"), text = $("#lessonText");
+    const latest = takes.at(-1);
+    function validText() {
+      text.setCustomValidity(text.value.trim() ? "" : setup ? "请填写练习要求。" : "请填写本遍反馈。");
+      return text.reportValidity();
+    }
+    const selected = () => pick.value === "" ? null : choices[+pick.value];
+    const bind = (selector, fn) => {
+      const button = panel.querySelector(selector);
+      if (button) button.onclick = () => { if (d.open && button.isConnected) fn(); };
+    };
+    bind("#lessonStop", stopPreview);
+    clips.forEach((m, i) => bind(`[data-lesson-hear="${i}"]`, () => listen(m)));
+    if (pick) {
+      pick.onchange = () => {
+        stopPreview();
+        $("#lessonTry").disabled = $("#lessonSend").disabled = !selected();
+      };
+      pick.onchange();
+    }
+    bind("#lessonTry", () => listen(selected()));
+    bind("#lessonSend", () => {
+      const m = selected();
+      if (!m || !available(m)) return status("请选择尚未使用的收藏片段。");
+      if (setup) {
+        if (!validText()) return;
+        lesson = { example: m, task: text.value.trim(), takes: [], phase: "student" };
+      } else {
+        takes.push({ clip: m });
+        lesson.phase = "teacher";
+      }
+      render();
+    });
+    function review(retry) {
+      if (!validText()) return;
+      latest.feedback = text.value.trim();
+      latest.result = retry ? "要求重唱" : "已完成";
+      lesson.phase = retry ? "student" : "done";
+      render();
+    }
+    bind("#lessonRetry", () => review(true));
+    bind("#lessonDone", () => review(false));
+    bind("#lessonEnd", () => {
+      if (!confirm("结束作业后不能继续提交或反馈。保留本页已有结果并结束？")) return;
+      lesson.phase = "ended";
+      render();
+    });
+    bind("#lessonClear", () => {
+      if (!confirm("清除本页的作业和每遍反馈？个人收藏不受影响。")) return;
+      lesson = null;
+      render();
+    });
+  }
+  render();
 }
 const keyHelp = () =>
   pop(
@@ -1368,9 +1810,15 @@ function act(key) {
     case "only":
       start(a, b, "range", a);
       break;
-    case "loop":
+    case "loop": {
       loop = !loop;
-      if (loop && (pos < a || pos >= b || action === "all")) {
+      const preview = action === "context" || action === "spot";
+      if (loop && paused && preview) {
+        // Keep paused, but discard both boundaries of the one-off audition.
+        action = "range";
+        pos = listenFrom = a;
+        until = b;
+      } else if (loop && (pos < a || pos >= b || action === "all" || (playing && preview))) {
         if (playing) start(a, b);
         else {
           paused = false;
@@ -1380,6 +1828,7 @@ function act(key) {
       sync();
       say(loop ? "选区循环已开启" : "选区循环已关闭");
       break;
+    }
     case "play":
       play();
       break;
@@ -1434,6 +1883,24 @@ function act(key) {
               .join("") + "<p>仅保留至本次会话结束。</p>"
           : "<p>还没有收藏。拖选一段音频，点击收藏即可保留起止位置。</p>",
       );
+      modal().querySelector(".spread").insertAdjacentHTML("afterend",
+        `<button id="blindBegin" class="btn solid" ${marks.length < 2 ? "disabled" : ""}>盲听对比</button>
+         <button id="cueBegin" class="btn" ${marks.length ? "" : "disabled"}>查找同类技巧</button>` +
+          (marks.length < 2 ? "<p>至少收藏两段即可盲听。</p>" : ""),
+      );
+      $("#cueBegin").onclick = (e) => {
+        e.stopPropagation();
+        similarCues();
+      };
+      $("#blindBegin").onclick = (e) => {
+        e.stopPropagation();
+        blindTakes();
+      };
+      modal().insertAdjacentHTML("beforeend", '<button id="lessonOpen" class="btn">课堂作业 · 同机交接</button>');
+      $("#lessonOpen").onclick = (e) => {
+        e.stopPropagation();
+        openLesson();
+      };
       break;
     case "save": {
       let i = marked();
@@ -1441,7 +1908,7 @@ function act(key) {
         marks.splice(i, 1);
         say("已移出收藏");
       } else {
-        marks.push({ a, b, track });
+        marks.push({ a, b, track, cues: currentCues });
         say("已收藏至本次会话");
       }
       updateMarkCount();
@@ -1464,8 +1931,18 @@ function act(key) {
       if (report)
         pop(
           "判断依据",
-          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3><p>${esc(report.info || report.why)}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
+          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3>
+          ${reviewDetails(report.reviews)}
+          ${(report.highs || []).map((row, i) =>
+            `<section><div class="line"><button class="hear" data-high="${i}" aria-label="回听${esc(row.label)}">${ic("play")}${esc(row.label)}</button></div>
+            <p><strong>${esc(row.description)}</strong><br>${esc(row.evidence)}</p></section>`
+          ).join("")}
+          <p>${esc(report.info || (report.reviews?.length ? "" : report.why))}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
         );
+      all("dialog[open] [data-feedback]").forEach((input) => {
+        const row = report.reviews[+input.dataset.feedback];
+        input.onchange = () => setFeedback(row, input.value);
+      });
       break;
     case "settings":
       pop(
@@ -1487,6 +1964,16 @@ document.addEventListener("click", (e) => {
   if (!btt) return;
   let data = btt.dataset;
   if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (data.review != null) {
+    const row = report?.reviews?.[+data.review];
+    if (row) start(row.start, row.end, "spot", a);
+    return;
+  }
+  if (data.high != null) {
+    const row = report?.highs?.[+data.high];
+    if (row) start(row.start, row.end, "spot", a);
+    return;
+  }
   if (data.act) act(data.act);
   if (data.view) {
     view = data.view;

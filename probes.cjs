@@ -74,8 +74,90 @@ function evaluate(x,mode='dry',baseDb){
  const band=(name)=>!usable.length?'—':[.1,.9].map(p=>Math.round(quant(usable.map(v=>v[name]),p))).join('~');
  return {ratio:Math.round(good.length/frames.length*100),f:band('f'),db:band('db'),hnr:band('hnr'),bright:band('bright'),result,events,rows,frames};
 }
-module.exports={note,evaluate,tests,SR,DURATION};
-if(require.main===module){
+// Fixed synthetic inputs for both the 2.4 and candidate selection Workers.
+function regressionCases(){
+ const sustained=note('steady',609).slice(4800,20801);
+ const hard=note('hard'),steady=note('steady');
+ const backing=x=>x.map((v,i)=>v+.012*Math.sin(2*pi*164.81*i/SR)+.008*Math.sin(2*pi*246.94*i/SR));
+ const h2=Float32Array.from({length:2*SR},(_,i)=>{
+   const t=2*pi*392*i/SR;
+   return .035*Math.sin(t)+.16*Math.sin(2*t)+.05*Math.sin(3*t);
+ });
+ const padded=new Float32Array(2*SR);
+ padded.set(sustained.slice(0,1760),8000);
+ const cases=[];
+ for(const mode of ['dry','mix']){
+   for(const n of [1760,15999,16000,16001]){
+     const x=sustained.slice(0,n),at=4.94,end=(79040+n)/SR;
+     const words=[{start:4,end:at,text:'前'},{start:at,end,text:'中'},{start:end,end:7,text:'后'}];
+     cases.push({id:mode+'-'+n,x:mode==='dry'?x:backing(x),mode,at,
+       opts:{words,score:words.map(z=>({...z,midi:75}))}});
+   }
+ }
+ cases.push({id:'short-transition',x:hard.slice(Math.round(1.57*SR),Math.round(1.87*SR)),at:5.77},
+   {id:'padded',x:padded},{id:'steady',x:steady},{id:'backing',x:backing(steady),mode:'mix'},
+   {id:'h2',x:h2},{id:'vibrato',x:note('vibrato')},{id:'decay',x:note('decay')},
+   {id:'clipped',x:steady.map(v=>Math.max(-1,Math.min(1,v*20)))},{id:'silent',x:note('silent')},
+   {id:'waver',x:note('waver')},{id:'hard',x:hard,opts:{words:[{start:4.2,end:7.8,text:'乙'}]}});
+ return cases;
+}
+// Fixed signal controls. Times refer to the synthetic envelope, never to
+// singer annotations. Compare each pair of dips as one listening prompt.
+function reviewCalibration(){
+ const groups={breath:[],pressed:[]},controls=[],missed=[],suppressed=[];
+ for(const hz of [220,392,523.25]){
+  const names=['waver','dips','hard','catch','onset','bright','vibrato','tremolo','slide','decay',
+    'abrupt','belt','plosive','clip','residual','processed'];
+  for(const name of names){
+   const x=note(tests.includes(name)?name:'steady',hz);
+   if(!tests.includes(name))for(let i=0;i<x.length;i++){
+     const t=i/SR,env=[1.1,2.12].reduce((v,s)=>v+Math.exp(-(((t-s)/.065)**2)),0);
+     if(name==='clip')x[i]=Math.max(-1,Math.min(1,x[i]*20));
+     else if(name==='plosive')x[i]+=.35*env*Math.sin(2*pi*80*t);
+     else x[i]=x[i]*(1-.92*env)+(name==='residual'?.018*env*Math.sin(2*pi*223*t):0);
+   }
+   const {issues,checks}=evaluate(x).result;
+   const kind=['waver','dips'].includes(name)?'breath':['hard','catch','onset'].includes(name)?'pressed':null;
+   const key=name+'@'+hz;
+   if(!kind){controls.push({key,issues,checks});continue}
+   const targets=kind==='breath'?[[.73,1.32]]:[[1],[2.36]];
+   const candidates=issues.filter(r=>r.kind===kind);
+   if(checks.find(c=>c.kind===kind).state==='unknown')suppressed.push(key);
+   const offsets=[];
+   for(const times of targets){
+     const j=candidates.findIndex(r=>r.points.length===times.length&&times.every((t,i)=>Math.abs(r.points[i]-t)<=.16));
+     if(j<0){missed.push(key);continue}
+     const [match]=candidates.splice(j,1);
+     assert(match.points.every(t=>t>=match.start&&t<match.end));
+     assert(match.referenceRanges.every(r=>r.start>=match.start&&r.end<=match.end&&r.start<r.end));
+     times.forEach((t,i)=>offsets.push(Math.round(1000*Math.abs(match.points[i]-t))));
+   }
+   groups[kind].push({offsets,complete:offsets.length===targets.flat().length,extra:candidates.length});
+  }
+ }
+ const result={};
+ for(const [kind,rows] of Object.entries(groups)){
+  const errors=rows.flatMap(r=>r.offsets).sort((a,b)=>a-b),count=errors.length;
+  const fp=controls.reduce((n,c)=>n+c.issues.filter(r=>r.kind===kind).length,0);
+  const seconds=controls.length*DURATION;
+  result[kind]={controls:controls.length,seconds,fp,fpPerMinute:fp*60/seconds,
+    refusedControls:controls.filter(c=>c.checks.find(v=>v.kind===kind).state==='unknown').length,
+    clips:rows.length,detected:rows.filter(r=>r.complete).length,
+    extras:rows.reduce((n,r)=>n+r.extra,0),matchedPoints:count,
+    medianMs:count?(errors[(count-1)>>1]+errors[count>>1])/2:null,maxMs:count?errors.at(-1):null};
+ }
+ return {result,missed,suppressed};
+}
+module.exports={note,evaluate,tests,SR,DURATION,regressionCases};
+if(require.main===module&&process.argv.includes('--review-report')){
+ const report=reviewCalibration();
+ console.log(JSON.stringify(report,null,2));
+ assert.deepEqual(report.missed,[]);assert.deepEqual(report.suppressed,[]);
+ for(const [kind,r] of Object.entries(report.result)){
+   assert.equal(r.fp,0,kind);assert.equal(r.extras,0,kind);
+   assert.equal(r.detected,r.clips);assert(r.refusedControls<=r.controls/2);
+ }
+}else if(require.main===module){
  const hz=Number(process.argv.find(a=>a.startsWith('--hz='))?.split('=')[1])||392;
  const mode=process.argv.includes('--mix')?'mix':'dry';
  const dumps=process.argv.includes('--dump');
