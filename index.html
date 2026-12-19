@@ -4423,6 +4423,92 @@ function estimateBeat(samples,sr=16000){
  return {bpm:Math.round(bpm*100)/100,offset:Math.round(phaseSec*1000)/1000,confidence:Math.round(confidence*1000)/1000};
 }
 
+// Local retrieval. Short interval and rhythm patterns nominate versions;
+// only a coherent, bounded alignment can place one in a suggestion list.
+function identifyMelody(recording,catalog){
+ const empty=state=>({state,candidates:[]});
+ const query=melodyNotes(recording);
+ if(!query||query.count*query.dt<3||query.notes.length<8||
+    query.count<recording.length*.23||new Set(query.notes.map(n=>Math.round(n.m))).size<4)
+   return empty('insufficient');
+ if(!Array.isArray(catalog))return empty('not_found');
+ function patterns(notes){
+   const out=[];
+   for(let i=2;i<notes.length;i++){
+     const a=notes[i-2],b=notes[i-1],c=notes[i];
+     const d=b.t-a.t,e=c.t-b.t;
+     if(Math.max(d,e)>2.5)continue;
+     out.push({p:b.m-a.m,q:c.m-b.m,r:Math.log2(e/d)});
+   }
+   return out;
+ }
+ const probes=patterns(query.notes);
+ if(probes.length<5)return empty('insufficient');
+ const key=(p,q)=>p+','+q;
+ function proximity(notes){
+   const map=new Map();
+   for(const v of patterns(notes)){
+     const k=key(Math.round(v.p),Math.round(v.q));
+     if(!map.has(k))map.set(k,[]);
+     map.get(k).push(v.r);
+   }
+   // Compare the directions and sizes of two successive intervals and
+   // the ratio of the two IOIs, independent of absolute pitch or speed.
+   let sum=0;
+   const stride=Math.max(1,Math.ceil(probes.length/80));
+   for(let i=0;i<probes.length;i+=stride){
+     const a=probes[i],p=Math.round(a.p),q=Math.round(a.q);
+     let best=0;
+     for(let x=p-1;x<=p+1;x++)for(let y=q-1;y<=q+1;y++){
+       const shape=Math.abs(x-a.p)+Math.abs(y-a.q);
+       if(x*a.p<0||y*a.q<0||shape>1.65)continue;
+       const rhythms=map.get(key(x,y));
+       if(rhythms)for(const r of rhythms)best=Math.max(best,1-.35*shape-.5*Math.abs(r-a.r));
+     }
+     sum+=best;
+   }
+   return sum/Math.ceil(probes.length/stride);
+ }
+ const frames=row=>row.f0.map((f,i)=>({t:i*row.step,f}));
+ const shortlist=[];
+ for(const row of catalog){
+   if(!row||!Number.isSafeInteger(row.workId)||!Number.isSafeInteger(row.recordingId)||
+      !['authorized','self_recorded'].includes(row.permission)||!['dry','mix','manual','separated'].includes(row.source)||
+      row.step!==.01||!Array.isArray(row.f0)||row.f0.length>60001)continue;
+   const ref=melodyNotes(frames(row));
+   if(!ref)continue;
+   const score=proximity(ref.notes);
+   if(score>=.40)shortlist.push({row,score});
+ }
+ // Bound expensive comparisons. Round-robin across works prevents copies
+ // of one recording from crowding out the other works.
+ shortlist.sort((a,b)=>b.score-a.score);
+ const counts=new Map();
+ for(const s of shortlist){
+   s.order=counts.get(s.row.workId)||0;
+   counts.set(s.row.workId,s.order+1);
+ }
+ shortlist.sort((a,b)=>a.order-b.order||b.score-a.score);
+ const byWork=new Map();
+ for(const {row,score} of shortlist.slice(0,24)){
+   const matches=alignMelody(recording,frames(row)).filter(m=>m.coverage>=.7&&m.confidence>=.48&&
+     m.path.length>=7&&median(m.path.map(z=>Math.abs(z.cents)))<=48);
+   if(!matches.length)continue;
+   const m=matches[0],rank=.25*score+.35*m.coverage+.40*m.confidence;
+   if(!byWork.has(row.workId))byWork.set(row.workId,{workId:row.workId,rank,versions:[]});
+   const work=byWork.get(row.workId);
+   if(work.versions.some(z=>z.recordingId===row.recordingId))continue;
+   work.rank=Math.max(work.rank,rank);
+   work.versions.push({recordingId:row.recordingId,rank,matches});
+ }
+ const candidates=[...byWork.values()].sort((a,b)=>b.rank-a.rank).slice(0,3).map(w=>{
+   w.versions.sort((a,b)=>b.rank-a.rank);
+   return {workId:w.workId,versionAmbiguous:w.versions.length>1&&w.rank-w.versions[1].rank<.08,
+     versions:w.versions.map(({recordingId,matches})=>({recordingId,matches}))};
+ });
+ return {state:candidates.length?'candidates':'not_found',candidates};
+}
+
 // Opt-in local melody alignment. Original score/recording clocks are immutable.
 // Keep note onsets, not every frame: a 10 minute 100 Hz take needs no 60k² matrix.
 function melodyNotes(frames){
@@ -4624,6 +4710,7 @@ function alignMelody(recording,reference){
 }
 const api={parseWords,parseScore,parseMidi,compareScore,estimateBeat,alignMelody};
 Object.assign(root,api);
+root.identifyMelody=api.identifyMelody=identifyMelody;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
 
@@ -6960,6 +7047,92 @@ function estimateBeat(samples,sr=16000){
  return {bpm:Math.round(bpm*100)/100,offset:Math.round(phaseSec*1000)/1000,confidence:Math.round(confidence*1000)/1000};
 }
 
+// Local retrieval. Short interval and rhythm patterns nominate versions;
+// only a coherent, bounded alignment can place one in a suggestion list.
+function identifyMelody(recording,catalog){
+ const empty=state=>({state,candidates:[]});
+ const query=melodyNotes(recording);
+ if(!query||query.count*query.dt<3||query.notes.length<8||
+    query.count<recording.length*.23||new Set(query.notes.map(n=>Math.round(n.m))).size<4)
+   return empty('insufficient');
+ if(!Array.isArray(catalog))return empty('not_found');
+ function patterns(notes){
+   const out=[];
+   for(let i=2;i<notes.length;i++){
+     const a=notes[i-2],b=notes[i-1],c=notes[i];
+     const d=b.t-a.t,e=c.t-b.t;
+     if(Math.max(d,e)>2.5)continue;
+     out.push({p:b.m-a.m,q:c.m-b.m,r:Math.log2(e/d)});
+   }
+   return out;
+ }
+ const probes=patterns(query.notes);
+ if(probes.length<5)return empty('insufficient');
+ const key=(p,q)=>p+','+q;
+ function proximity(notes){
+   const map=new Map();
+   for(const v of patterns(notes)){
+     const k=key(Math.round(v.p),Math.round(v.q));
+     if(!map.has(k))map.set(k,[]);
+     map.get(k).push(v.r);
+   }
+   // Compare the directions and sizes of two successive intervals and
+   // the ratio of the two IOIs, independent of absolute pitch or speed.
+   let sum=0;
+   const stride=Math.max(1,Math.ceil(probes.length/80));
+   for(let i=0;i<probes.length;i+=stride){
+     const a=probes[i],p=Math.round(a.p),q=Math.round(a.q);
+     let best=0;
+     for(let x=p-1;x<=p+1;x++)for(let y=q-1;y<=q+1;y++){
+       const shape=Math.abs(x-a.p)+Math.abs(y-a.q);
+       if(x*a.p<0||y*a.q<0||shape>1.65)continue;
+       const rhythms=map.get(key(x,y));
+       if(rhythms)for(const r of rhythms)best=Math.max(best,1-.35*shape-.5*Math.abs(r-a.r));
+     }
+     sum+=best;
+   }
+   return sum/Math.ceil(probes.length/stride);
+ }
+ const frames=row=>row.f0.map((f,i)=>({t:i*row.step,f}));
+ const shortlist=[];
+ for(const row of catalog){
+   if(!row||!Number.isSafeInteger(row.workId)||!Number.isSafeInteger(row.recordingId)||
+      !['authorized','self_recorded'].includes(row.permission)||!['dry','mix','manual','separated'].includes(row.source)||
+      row.step!==.01||!Array.isArray(row.f0)||row.f0.length>60001)continue;
+   const ref=melodyNotes(frames(row));
+   if(!ref)continue;
+   const score=proximity(ref.notes);
+   if(score>=.40)shortlist.push({row,score});
+ }
+ // Bound expensive comparisons. Round-robin across works prevents copies
+ // of one recording from crowding out the other works.
+ shortlist.sort((a,b)=>b.score-a.score);
+ const counts=new Map();
+ for(const s of shortlist){
+   s.order=counts.get(s.row.workId)||0;
+   counts.set(s.row.workId,s.order+1);
+ }
+ shortlist.sort((a,b)=>a.order-b.order||b.score-a.score);
+ const byWork=new Map();
+ for(const {row,score} of shortlist.slice(0,24)){
+   const matches=alignMelody(recording,frames(row)).filter(m=>m.coverage>=.7&&m.confidence>=.48&&
+     m.path.length>=7&&median(m.path.map(z=>Math.abs(z.cents)))<=48);
+   if(!matches.length)continue;
+   const m=matches[0],rank=.25*score+.35*m.coverage+.40*m.confidence;
+   if(!byWork.has(row.workId))byWork.set(row.workId,{workId:row.workId,rank,versions:[]});
+   const work=byWork.get(row.workId);
+   if(work.versions.some(z=>z.recordingId===row.recordingId))continue;
+   work.rank=Math.max(work.rank,rank);
+   work.versions.push({recordingId:row.recordingId,rank,matches});
+ }
+ const candidates=[...byWork.values()].sort((a,b)=>b.rank-a.rank).slice(0,3).map(w=>{
+   w.versions.sort((a,b)=>b.rank-a.rank);
+   return {workId:w.workId,versionAmbiguous:w.versions.length>1&&w.rank-w.versions[1].rank<.08,
+     versions:w.versions.map(({recordingId,matches})=>({recordingId,matches}))};
+ });
+ return {state:candidates.length?'candidates':'not_found',candidates};
+}
+
 // Opt-in local melody alignment. Original score/recording clocks are immutable.
 // Keep note onsets, not every frame: a 10 minute 100 Hz take needs no 60k² matrix.
 function melodyNotes(frames){
@@ -7161,6 +7334,7 @@ function alignMelody(recording,reference){
 }
 const api={parseWords,parseScore,parseMidi,compareScore,estimateBeat,alignMelody};
 Object.assign(root,api);
+root.identifyMelody=api.identifyMelody=identifyMelody;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
 
