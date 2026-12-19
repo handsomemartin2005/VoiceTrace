@@ -174,7 +174,7 @@ function checkMeasurements({id,x,at=4.2},r){
  if(id==='decay')assert(r.events.some(e=>e.id==='dynamics.decrescendo'),id);
  if(!boundary)return false;
  // Unfiltered adjacent words exercise Worker rounding directly. A known 2.4
- // endpoint leak is reported separately and may disappear, never spread.
+ // endpoint leak is tolerated only in the replayed historical build.
  const leaked=v=>x.length!==16000&&v.text==='后'&&v.start===end&&v.end===end;
  const metric=v=>[Math.round(v.start*16000),Math.round(v.end*16000),v.text];
  assert.deepEqual(Array.from(r.words.filter(v=>!leaked(v)),metric),[[first,first+x.length,'中']],id);
@@ -235,6 +235,7 @@ function checkBaseline(compare){
  }
  console.log('2.4',JSON.stringify(before),'candidate',JSON.stringify(after));
  console.log('M08 known right-edge zero-length word (direct Worker):',leaks.join(', ')||'none');
+ assert.deepEqual(leaks,[],'a word beginning at the right endpoint must be excluded');
  assert.equal(after.falseAlarms+after.missed,0,'unexpected feedback or lost landmark');
  assert.equal(after.hits,6);assert.equal(after.skipped,7);assert.equal(after.controls,10);
 }

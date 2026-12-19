@@ -45,7 +45,10 @@ const VoiceSection=(()=>{
      return r;
    };
    const frames=extract(x,16000,mode,p=>progress(p*(raw?.56:.84)));
-   const words=bounded(d.words.map(v=>({...v,start:v.start-start,end:v.end-start})));
+   // Clip in song time before subtracting the origin. 5.05 - 4.94 is
+   // slightly less than 0.11 and would admit the next word at the right edge.
+   const words=d.words.filter(v=>v.start<end&&v.end>start&&v.start<v.end)
+     .map(v=>({...v,start:Math.max(v.start,start)-start,end:Math.min(v.end,end)-start}));
    const shift=(d.offset||0)-start;
    const notes=d.score.filter(z=>z.start+shift>=-1e-6&&z.end+shift<=length+1e-6);
    const against=notes.length?bounded(compareScore(frames,notes,{offset:shift})): [];

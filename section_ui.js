@@ -9,6 +9,29 @@ function resetSegment(keepReturn=false){
  if(!keepReturn)previousScope=null;
  segSeq++;segTask?.terminate();segTask=null;segResult=null;segKey='';segError='';currentHigh=null;
 }
+// processTake replaces wholeCheck even for in-place word edits. Keep only
+// the last two completed phrases, at most 15 seconds each, and never PCM.
+const recentSegments=new Map();
+let cacheAnalysis=null;
+function syncSegmentCache(){
+ if(cacheAnalysis!==wholeCheck){
+   recentSegments.clear();
+   cacheAnalysis=wholeCheck;
+ }
+}
+function prepareSegment({restore,force}){
+ syncSegmentCache();
+ const key=sliceKey();
+ if(!force&&!restore&&!segError&&segKey===key)return;
+ resetSegment();
+ if(force){recentSegments.delete(key);return}
+ if(restore&&restore===lastScope&&restore.analysis===wholeCheck&&restore.key===key){
+   segResult=restore.result;segKey=key;
+ }else if(recentSegments.has(key)){
+   segResult=recentSegments.get(key);segKey=key;
+   recentSegments.delete(key);recentSegments.set(key,segResult);
+ }
+}
 function cancelEdits(){clearTimeout(editTimer);editDirty=false}
 // Retain just the last completed view of this analysis. processTake replaces
 // wholeCheck when the recording, alignment, model or analysis settings change.
@@ -36,7 +59,7 @@ function restoreScope(){
  const prior=lastScope;
  cancelEdits();
  if(prior?.analysis===wholeCheck&&prior.version===version&&prior.result){
-   select(prior.result,false,prior.event,prior.back,prior);
+   select(prior.result,false,prior.event,prior.back,{restore:prior});
  }else $('allsel').click();
  $('sa').focus?.({preventScroll:true});
 }
@@ -60,7 +83,7 @@ function commitScope(force=false,play=false){
  cancelEdits();
  if(!changed&&!force){setEditor();detail();if(play)playPart();return true}
  const word=words.includes(selectedEvent)?selectedEvent:null;
- select(draft,play,word);
+ select(draft,play,word,null,{force});
  return true;
 }
 function installSection(){
@@ -122,6 +145,7 @@ function offerPhrase(s){
  });
 }
 function beginSegment(){
+ syncSegmentCache();
  const key=sliceKey();if(!key){if(segKey)resetSegment();return}
  if(key===segKey)return;
  resetSegment(true);
@@ -130,19 +154,25 @@ function beginSegment(){
    segResult=playbackSegment(a,b);
    return;
  }
- const live=()=>id===segSeq&&sliceKey()===key&&segKey===key;
+ const analysis=wholeCheck;
+ let w=null;
+ const live=()=>id===segSeq&&analysis===wholeCheck&&sliceKey()===key&&segKey===key&&segTask===w;
  const fail=msg=>{
    if(!live())return;
    segTask?.terminate();segTask=null;segError=String(msg||'未知错误');detail();if(!$('review').hidden)reviewPanel()
  };
  try{
    const u=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}));
-   let w;try{w=segTask=new Worker(u)}finally{URL.revokeObjectURL(u)}
+   try{w=segTask=new Worker(u)}finally{URL.revokeObjectURL(u)}
    w.onmessage=({data:r})=>{
      if(!live())return;
      if(r.p!=null){if(!editDirty)put('scopeStatus','正在重算选区　'+Math.round(r.p*100)+'%');return}
      if(r.error||!r.out)return fail(r.error);
      w.terminate();segTask=null;segResult=r.out;
+     if(b-a<=15*16000){
+       recentSegments.set(key,segResult);
+       if(recentSegments.size>2)recentSegments.delete(recentSegments.keys().next().value);
+     }
      detail();draw();
      if(!$('review').hidden)reviewPanel();
    };
@@ -281,7 +311,7 @@ function bindIssue(s,z,i){
    on('confirmIssue'+i,()=>{
      if(!live())return;
      const prior=same?previousScope:{start:s.start,end:s.end,event:selectedEvent};
-     select(next,false,null,prior);
+     select(next,false,null,prior,{force:true});
    });
    $('confirmIssue'+i).focus?.();
  });

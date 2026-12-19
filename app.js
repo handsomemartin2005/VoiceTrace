@@ -383,16 +383,14 @@ $('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · �
 put('quality',(mode==='mix'?'伴奏模式跟踪主旋律，乐器与和声可能混入。':isDemo&&refFormat==='示范谱'?'合成信号用于检查曲线，不用于评价歌手。':'清唱模式适合单人、无修音的干声。')+(score.length?'偏差取中位数，成功匹配 '+c.length+' / '+score.length+' 个音。':'导入参考谱可对照音准和节奏。'))}
 function syncTabs(){for(let [k,v] of Object.entries({tab,view}))$$('[data-'+k+']').forEach(b=>b.classList.toggle('on',b.dataset[k]===v));show('filter',tab==='events')}
 function render(){syncTabs();setEditor();draw();rows();detail()}
-function select(z,play=true,keepWord=null,back=null,restore=null){
+function select(z,play=true,keepWord=null,back=null,options={}){
 if(!z||!dur)return;
 let a=clamp(z.start,0,dur-1/16000),b=clamp(z.end,a+1/16000,dur);
 if(!Number.isFinite(a+b))return;
-cancelEdits();resetSegment();
-previousScope=back;
+cancelEdits();
 selection=[Math.round(a*16000)/16000,Math.round(b*16000)/16000];selectedEvent=keepWord||z;
-if(restore&&restore===lastScope&&restore.analysis===wholeCheck&&restore.key===sliceKey()){
- segResult=restore.result;segKey=restore.key;
-}
+prepareSegment(options);
+previousScope=back;
 preferSection=true;setEditor();
 if(highs.includes(z)&&words.length)selectedEvent=words.find(u=>u.start===z.start&&u.end===z.end)||z;
 if(b>right||a<left||right-left>40&&b-a<5){let size=Math.min(dur,Math.max(6,(b-a)*2.1,Math.min(right-left,14)));left=clamp((a+b-size)/2,0,dur-size);right=left+size}
