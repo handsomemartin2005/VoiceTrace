@@ -222,6 +222,30 @@ const ctx=vm.createContext(sandbox);
  run('select(words[0],false);select({start:4.33,end:4.46},false)');
  assert.equal(delayed.length,5);reply(delayed[4]);assert(run('checkedSegment().eligibility.listenOnly'));
  sandbox.Worker=prevWorker;
+ // HTMLAudio clock simulation, including 1.5x outside the real menu.
+ sandbox.requestAnimationFrame=()=>1;
+ for(const speed of [.5,1,1.25,1.5]){
+   registry.speed.value=String(speed);registry.speed.onchange();
+   run('select({start:1,end:2},false);playPart();audio.currentTime=1.3');
+   registry.play.click();assert(registry.audio.paused);
+   registry.play.click();assert(!registry.audio.paused);assert.equal(run('stopAt'),2);
+   assert.equal(registry.audio.currentTime,1.3);
+   run('audio.currentTime=2.01;tick()');assert(registry.audio.paused);assert.equal(registry.audio.currentTime,2);
+   registry.repeat.click();assert(run('repeat'));run('seek(1.5)');assert.equal(run('stopAt'),2);
+   run('audio.currentTime=1.98;tick()');assert.equal(registry.audio.currentTime,1.98);
+   for(let lap=0;lap<10;lap++){
+     run('audio.currentTime=2.01;tick()');assert.equal(registry.audio.currentTime,1);assert.equal(run('stopAt'),2);
+   }
+   run('audio.currentTime=1.4;audio.pause()');
+   registry.contextPlay.click();assert.equal(registry.audio.currentTime,0);assert.equal(run('stopAt'),3);assert(!run('repeat'));
+   run('audio.currentTime=3.02;tick()');
+   assert(registry.audio.paused);assert(run('repeat'));assert.equal(registry.audio.currentTime,1.4);assert.equal(run('stopAt'),2);
+   registry.play.click();run('playWindow(1.6,1.8);audio.currentTime=1.81;tick()');
+   assert(run('repeat&&!audio.paused'));assert.equal(registry.audio.currentTime,1.4);
+   run('seek(2.1)');assert(!run('repeat'));assert.equal(run('stopAt'),null);assert.match(registry.toast.textContent,/退出循环/);
+   run('audio.pause()');
+ }
+ registry.speed.value='1';registry.speed.onchange();
  const synth=require('./probes.cjs').note('steady',609);
  for(const n of [15999,16000,16001]){
    sandbox.pcm=synth.slice(4800,4800+n);

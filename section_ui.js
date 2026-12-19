@@ -76,12 +76,15 @@ function installSection(){
      if(e.key==='Escape'&&editDirty){e.preventDefault();restoreScope()}
    };
  }
- on('rescan',()=>commitScope(true));on('playSel',()=>commitScope(false,true));
+ on('rescan',()=>commitScope(true));on('playSel',()=>preview?finishPreview():commitScope(false,true));
  on('contextPlay',()=>{if(!commitScope())return;const [a,b]=wind();playWindow(a-1,b+1)});
 }
 function playWindow(a,b){
- if(repeat){repeat=false;$('repeat').classList.remove('active')}
- audio.currentTime=Math.max(0,a);stopAt=Math.min(dur,b);resumePlay();
+ const start=Math.max(0,a),end=Math.min(dur,b);
+ if(!(end>start))return;
+ if(!preview)preview={start:playStart,end:stopAt,t:audio.currentTime,playing:!audio.paused,loop:repeat};
+ repeat=false;playStart=start;stopAt=end;
+ audio.currentTime=start;transportLabel();resumePlay();armEnd();
 }
 // This is a view on existing song measurements, never a new diagnosis.
 function playbackSegment(first,last){

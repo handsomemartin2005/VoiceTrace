@@ -143,10 +143,10 @@ if(original)URL.revokeObjectURL(original);if(enhanced)URL.revokeObjectURL(enhanc
 let peak=0,clipped=0,hash=11;for(let i=0;i<x.length;i++){let a=Math.abs(x[i]);if(a>peak)peak=a;if(a>.998)clipped++;if(i%253===0)hash=(hash*31+Math.round(x[i]*32767))|0}
 if(clipped/x.length>.001)warnings.push('录音可能削波。');
 if(peak<.005)warnings.push('音量过小，建议靠近麦克风重录。');
-enhanced='';$('isolate').classList.remove('active');stopAt=null;repeat=false;$('repeat').classList.remove('active');samples=x;comparedAudio=raw;comparedFrames=comparison;
+enhanced='';$('isolate').classList.remove('active');clearPlayback();samples=x;comparedAudio=raw;comparedFrames=comparison;
 original=URL.createObjectURL(wav(x));setAudio(original);dur=x.length/16000;source=x.length+'-'+hash;
 if(entryOptions.includes(config.entryNote))entryNote=config.entryNote;mode=kind;isDemo=demo;file=name;F=out.frames;beat=config.beat||out.beat;offset=config.offset||0;words=startWords.map(z=>({...z,source:z.source||'自动转写·估时'}));lyricText=config.lyricText||'';score=config.score||[];marks=config.marks||[];refFormat=config.refFormat||'';left=0;right=Math.min(dur,config.view||16);spec=null;selection=null;selectedEvent=null;tab=config.sel?'highs':'events';view='pitch';$('filter').value='';$('mode').value=kind;
-put('filename',file);put('meta',[demo?(personal&&config.sel?'副歌已标字 · 01:09–02:00':'示范音频'):'本机录音分析',time(dur,0),kind==='dry'?'清唱模式':'伴奏模式','16 kHz'].join('　·　'));put('total',' / '+time(dur,0));
+put('filename',file);put('meta',[demo?(personal&&config.sel?'副歌已标字 · 01:09–02:00':'示范音频'):'本机录音分析',time(dur,0),kind==='dry'?'清唱模式':'伴奏模式','16 kHz'].join('　·　'));transportLabel();
 processTake();if(!F.some(valid))warnings.push('没有找到可靠的音高，检查是否为空录音。');
 const highlight=!demo&&!config.sel&&pickHigh(highs.filter(z=>z.end-z.start>=.22&&z.mix.reg));
 if(highlight)tab='highs';
@@ -185,16 +185,98 @@ if($('sep')&&backend?.separate)$('sep').checked=true;
 on('startAnalyze',()=>{let sep=!!$('sep')?.checked,asr=!!$('asr')?.checked,server=$('useServer')?.checked||sep||asr;close();loadTake(f,f.name,$('kind').value,{sep,asr,server})})}
 $('choose').onchange=e=>{chooseFile(e.target.files[0]);e.target.value=''};on('import',()=>$('choose').click());document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();if(!recorder&&!$('dialog').open&&$('busy').hidden)chooseFile(e.dataTransfer.files[0])};
 async function resumePlay(){stopRaw();try{await audio.play()}catch(e){notify('请再次点击播放，或使用支持 WAV 的浏览器')}}
-function playPart(){if(!dur)return;let [a,b]=wind();audio.currentTime=a;stopAt=b;resumePlay()}
-function seek(t){stopAt=null;audio.currentTime=clamp(t,0,dur);cursor()}
-audio.onplay=()=>{$('play').innerHTML=icon('pause');requestAnimationFrame(tick)};
-audio.onpause=()=>{$('play').innerHTML=icon('play');cursor()};
-audio.onended=()=>{if(repeat)playPart()};
-function tick(){if(audio.paused)return;let t=audio.currentTime;if(stopAt&&t>=stopAt){if(repeat)audio.currentTime=wind()[0];else{audio.pause();stopAt=null;return}}
-if(t>right+.03||t<left-.05)zoom(1,audio.currentTime);cursor();requestAnimationFrame(tick)}
+// The media clock remains in source seconds at every playback rate.
+let playStart=0,preview=null,endTimer=null,queuedFrame=false;
+function transportLabel(){
+ const name=preview?'临时预听':repeat?'循环':stopAt!==null?'选区':'全曲';
+ $('play').title=name+(audio.paused?' · 播放':' · 暂停');
+ $('play').setAttribute?.('aria-label',$('play').title);
+ $('repeat').classList.toggle('active',repeat);
+ $('repeat').setAttribute?.('aria-pressed',String(repeat));
+ $('playSel').textContent=preview?'结束预听':stopAt!==null&&!repeat?'重听选区':'听选区';
+ put('total',' / '+time(dur,0)+' · '+name);
+}
+function clearPlayback(){
+ clearTimeout(endTimer);playStart=0;stopAt=null;preview=null;repeat=false;
+ transportLabel();
+}
+function playPart(){
+ if(!dur)return;
+ preview=null;[playStart,stopAt]=wind();
+ audio.currentTime=playStart;transportLabel();resumePlay();
+}
+function seek(t){
+ const next=clamp(t,0,dur);
+ if(stopAt!==null&&(next<playStart||next>=stopAt)){
+   const loop=repeat;
+   clearPlayback();
+   if(loop)notify('已跳出选区，退出循环。');
+ }
+ audio.currentTime=next;cursor();armEnd();
+}
+function queueTick(){
+ if(queuedFrame||audio.paused)return;
+ queuedFrame=true;
+ requestAnimationFrame(()=>{queuedFrame=false;tick()});
+}
+// Timers can wake slightly late. Bound the compensation to 1% of a
+// loop, scale it with playback rate, and never shorten normal playback.
+function loopGuard(){
+ return repeat?Math.min((stopAt-playStart)*.01,.006*audio.playbackRate):0;
+}
+function armEnd(){
+ clearTimeout(endTimer);
+ if(stopAt===null||audio.paused)return;
+ const delay=(stopAt-loopGuard()-audio.currentTime)*1000/audio.playbackRate;
+ endTimer=setTimeout(()=>{if(!audio.paused&&!checkEnd())armEnd()},Math.max(4,delay));
+}
+function finishPreview(){
+ const prev=preview;
+ if(!prev)return;
+ preview=null;audio.pause();
+ playStart=prev.start;stopAt=prev.end;repeat=prev.loop;
+ audio.currentTime=prev.t;cursor();transportLabel();
+ if(prev.playing)resumePlay();
+}
+function checkEnd(ended=false){
+ if(stopAt===null||(!ended&&audio.currentTime<stopAt-loopGuard()))return false;
+ clearTimeout(endTimer);
+ if(preview)finishPreview();
+ else if(repeat){
+   audio.currentTime=playStart;
+   if(ended&&audio.paused)resumePlay();
+   armEnd();
+ }else{
+   audio.pause();if(audio.currentTime!==stopAt)audio.currentTime=stopAt;cursor();transportLabel();
+ }
+ return true;
+}
+audio.onplay=()=>{$('play').innerHTML=icon('pause');transportLabel();armEnd();queueTick()};
+audio.onpause=()=>{clearTimeout(endTimer);$('play').innerHTML=icon('play');transportLabel();cursor()};
+audio.onended=()=>{if(audio.ended)checkEnd(true)};
+audio.onratechange=audio.onseeked=armEnd;
+function tick(){
+ if(audio.paused)return;
+ checkEnd();
+ if(audio.paused)return;
+ const t=audio.currentTime;
+ if(t>right+.03||t<left-.05)zoom(1,t);
+ cursor();queueTick();
+}
 function cursor(){let t=audio.currentTime||0;put('now',time(t));show('guide',t>=left&&t<=right);$('guide').style.left=xp(t)+'px'}
-on('play',()=>{if(!audio.paused)audio.pause();else{stopAt=null;if(repeat)playPart();else{if(audio.ended||audio.currentTime>=dur-.02)audio.currentTime=0;resumePlay()}}});
-on('back',()=>{audio.pause();seek(0);zoom(1,0)});on('repeat',()=>{repeat=!repeat;$('repeat').classList.toggle('active',repeat);if(repeat)playPart();else stopAt=null});
+on('play',()=>{
+ if(!audio.paused){audio.pause();return}
+ if(stopAt!==null){
+   if(audio.currentTime<playStart||audio.currentTime>=stopAt)audio.currentTime=playStart;
+ }else if(audio.ended||audio.currentTime>=dur-.02)audio.currentTime=0;
+ resumePlay();
+});
+on('back',()=>{audio.pause();clearPlayback();seek(0);zoom(1,0)});
+on('repeat',()=>{
+ repeat=!repeat;
+ if(repeat)playPart();
+ else transportLabel();
+});
 $('speed').onchange=()=>audio.playbackRate=+$('speed').value;
 on('isolate',async()=>{if(!samples)return;let t=audio.currentTime,r=!audio.paused;audio.pause();
 try{if(!enhanced){let b=await job({enhance:true,x:samples,frames:F},'按主旋律增强人声');enhanced=URL.createObjectURL(wav(b))}
@@ -314,9 +396,9 @@ if(restore&&restore===lastScope&&restore.analysis===wholeCheck&&restore.key===sl
 preferSection=true;setEditor();
 if(highs.includes(z)&&words.length)selectedEvent=words.find(u=>u.start===z.start&&u.end===z.end)||z;
 if(b>right||a<left||right-left>40&&b-a<5){let size=Math.min(dur,Math.max(6,(b-a)*2.1,Math.min(right-left,14)));left=clamp((a+b-size)/2,0,dur-size);right=left+size}
-audio.pause();seek(a);draw();detail();if(play)playPart();
+audio.pause();clearPlayback();seek(a);draw();detail();if(play)playPart();
 $$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.dataset.row]===(keepWord||z)))}
-on('allsel',()=>{cancelEdits();resetSegment();selectedEvent=selection=null;stopAt=null;zoom(1000);render()});
+on('allsel',()=>{cancelEdits();resetSegment();selectedEvent=selection=null;clearPlayback();zoom(1000);render()});
 function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
 displayed=idx||bad?evs.filter(z=>bad?z.id.startsWith('review.'):!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
