@@ -2873,6 +2873,39 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   min-height: 44px;
   padding-inline: 10px;
 }
+#cueBegin,
+#cuePanel :is(button, select) {
+  min-height: 44px;
+}
+#cueBegin,
+#cuePanel select {
+  width: 100%;
+  margin-top: 6px;
+}
+#cuePanel {
+  overflow-wrap: anywhere;
+}
+#cuePanel label,
+#cuePanel small {
+  display: block;
+  margin: 6px 0 12px;
+}
+#cuePanel section {
+  border-top: 1px solid var(--hair);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+#cuePanel .spread {
+  position: sticky;
+  bottom: -23px;
+  padding: 12px 0;
+  background: var(--paper);
+  border-top: 1px solid var(--hair);
+  margin-top: 12px;
+}
+#cuePanel button {
+  scroll-margin-bottom: 78px;
+}
 #blindBegin {
   width: 100%;
   margin-top: 12px;
@@ -10389,7 +10422,7 @@ function paint() {
   window.scrollTo(0, 0);
 }
 // Each selection owns one Worker. Ignore replies from retired jobs.
-function check() {
+function check(onResult) {
   let id = ++version;
   if (worker) worker.terminate();
   worker = null;
@@ -10435,6 +10468,7 @@ function check() {
         return;
       }
       if (!e.data.out) return;
+      onResult?.(e.data.out);
       let out = e.data.out,
         h = out.highs.slice().sort((x, y) => y.end - y.start - (x.end - x.start))[0],
         m = h?.mix,
@@ -10677,7 +10711,7 @@ function choose(l, r, audio = false, center = true) {
   b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
   pos = a;
   if (center) offset = (a + b - span()) / 2;
-  check();
+  checkSelection();
   readout();
   redraw();
   sync();
@@ -10687,6 +10721,33 @@ function choose(l, r, audio = false, center = true) {
 function jump(step) {
   let num = clamp(Math.floor((a + 0.001) / 5) + step, 0, Math.ceil(track.len / 5) - 1);
   choose(num * 5, Math.min(num * 5 + 5, track.len), playing);
+}
+// These are existing phrase events, not new detections. A slide retains its direction.
+const cueNames = new Map([
+  ["pitch.slide_up", ["滑音", "上滑音"]],
+  ["pitch.slide_down", ["滑音", "下滑音"]],
+  ["pitch.run", ["转音", "快速转音"]],
+  ["pitch.vibrato", ["颤音", "颤音"]],
+]);
+let currentCues = [];
+function checkSelection() {
+  currentCues = [];
+  const take = track, source = "take-" + index;
+  check((out) => {
+    // The selection worker already converts event times to absolute recording seconds.
+    if (take !== track || out.source !== source || out.start !== a || out.end !== b) return;
+    const ranges = out.eligibility?.referenceRanges || [];
+    for (const e of out.events || []) {
+      if (!cueNames.has(e.id) || typeof e.evidence !== "string" || !e.evidence.trim()) continue;
+      if (!Number.isFinite(e.start) || !Number.isFinite(e.end) || e.start < a || e.end > b || e.start >= e.end) continue;
+      if (!ranges.some((r) => e.start < r.end && e.end > r.start)) continue;
+      const [family, name] = cueNames.get(e.id);
+      currentCues.push({ family, name, start: e.start, end: e.end, evidence: e.evidence });
+    }
+    // Saving before completion is allowed. Never revive a removed favorite.
+    const saved = marks[marked()];
+    if (saved) saved.cues = currentCues;
+  });
 }
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
@@ -10702,7 +10763,7 @@ function openTrack(i) {
   b = Math.min(track.len, a + 5);
   offset = (a + b - span()) / 2;
   if (isDemo()) pos = a + 1.36;
-  check();
+  checkSelection();
   paint();
 }
 function brush(box) {
@@ -11143,58 +11204,142 @@ function zoomTo(k) {
   offset = mid - span() / 2;
   redraw();
 }
-function blindTakes() {
+function collectionAudition(panel, statusSelector) {
   pause();
-  pop("收藏盲听", '<div id="blindPanel"></div>');
-  const d = modal(), panel = $("#blindPanel");
+  const d = modal();
   const events = new AbortController(), options = { signal: events.signal };
-  let chosen = [], order = [], samples = 0, player = null;
-  const describe = (m, end) =>
-    `<span>${esc(m.track.name)}<small>${tm(m.a, 1)}–${tm(end, 1)}</small></span>`;
-
-  function stopTake() {
+  let player = null;
+  function stop() {
     if (!player) return;
     player.onended = null;
     player.stop();
     player.disconnect();
     player = null;
-    $("#blindStatus").textContent = "已停止";
+    const status = panel.querySelector(statusSelector);
+    if (status) status.textContent = "已停止";
   }
-  function closeBlind() {
-    stopTake();
+  function closeAudition() {
+    stop();
     events.abort();
     panel.replaceChildren();
   }
-  d.querySelector("[data-act=close]").addEventListener("click", closeBlind, options);
-  d.addEventListener("cancel", closeBlind, options);
+  d.querySelector("[data-act=close]").addEventListener("click", closeAudition, options);
+  d.addEventListener("cancel", closeAudition, options);
   d.addEventListener("close", () => {
-    if (!d.open || !panel.isConnected) closeBlind();
+    if (!d.open || !panel.isConnected) closeAudition();
   }, options);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) stopTake();
+    if (document.hidden) stop();
   }, options);
 
-  function listen(i) {
-    stopTake();
-    const status = $("#blindStatus");
+  function play(x, first, samples, label) {
+    stop();
+    const status = panel.querySelector(statusSelector);
+    if (!status || !d.open || !panel.isConnected) return;
     if (muted || !volume) {
       status.textContent = "音量已关闭，请退出后调整音量。";
       return;
     }
-    const m = order[i], start = Math.round(m.a * 16000);
     const ac = engine(), node = ac.createBufferSource();
     node.buffer = ac.createBuffer(1, samples, 16000);
-    node.buffer.copyToChannel(m.track.x.subarray(start, start + samples), 0);
+    node.buffer.copyToChannel(x.subarray(first, first + samples), 0);
     node.connect(gain);
     node.onended = () => {
       if (node !== player) return;
       node.disconnect();
       player = null;
-      status.textContent = `${pad(i + 1)} 已播完`;
+      status.textContent = `${label} 已播完`;
     };
     node.start();
     player = node;
-    status.textContent = `正在播放 ${pad(i + 1)}`;
+    status.textContent = `正在播放 ${label}`;
+  }
+  return { play, stop, options };
+}
+function similarCues() {
+  const number = (m) => "VT-" + serial(tracks.indexOf(m.track));
+  const range = (start, end) => tm(start, 1) + " – " + tm(end, 1);
+  const caption = (e) => e.name + " · " + range(e.start, e.end);
+  pop("同类技巧对听", `<div id="cuePanel">
+    <p>选择一处滑音、转音或颤音，与其他音轨收藏里的同类候选对听。仅按事件类别查找，不评判唱法。</p>
+    <label>从收藏开始<select id="cueMark">${marks.map((m, i) =>
+      `<option value="${i}">${number(m)} · ${range(m.a, m.b)} · ${esc(m.track.name)}</option>`).join("")}</select></label>
+    <label>技巧与位置<select id="cueEvent"></select></label>
+    <button class="btn" id="cueRefresh">重新查找</button>
+    <div id="cueMatches"></div>
+    <div class="spread"><span id="cueStatus" role="status"></span><button id="cueStop" class="btn solid">停止</button></div>
+  </div>`);
+  const panel = $("#cuePanel"), origin = $("#cueMark"), events = $("#cueEvent");
+  const { play, stop, options } = collectionAudition(panel, "#cueStatus");
+  let rows = [];
+
+  function display() {
+    stop();
+    const m = marks[origin.value], cue = m.cues[events.value];
+    const matches = $("#cueMatches");
+    rows = [];
+    if (!cue) {
+      matches.innerHTML = "<p>暂无可对听的技巧证据。请打开收藏片段，等待选区分析完成后再试。</p>";
+      $("#cueStatus").textContent = "暂无候选";
+      $("#cueStop").disabled = true;
+      return;
+    }
+    rows.push({ mark: m, event: cue });
+    for (const mark of marks) {
+      if (mark.track === m.track) continue;
+      for (const event of mark.cues) {
+        if (event.family === cue.family) rows.push({ mark, event });
+      }
+    }
+    matches.innerHTML = rows.map(({ mark, event }, i) => {
+      const kind = mark.track.lines ? "合成示范" : mark.track.mode === "mix" ? "带伴奏" : "清唱";
+      return `<section>
+        <b>${caption(event)}</b>
+        <small>${number(mark)} · ${kind} · ${esc(mark.track.name)}</small>
+        <p>${esc(event.evidence)}</p>
+        <button class="btn" data-cue="${i}">回听${i ? "候选 " + i : "起点"}</button>
+      </section>`;
+    }).join("") + (rows.length === 1 ? "<p>其他音轨的收藏中暂无同类候选。完成其他片段的选区分析后可重新查找。</p>" : "");
+    $("#cueStop").disabled = false;
+    $("#cueStatus").textContent = `同类候选 ${rows.length - 1} 处`;
+  }
+  function refresh() {
+    const cues = marks[origin.value].cues;
+    events.innerHTML = cues.length
+      ? cues.map((e, i) => `<option value="${i}"${e === rows[0]?.event ? " selected" : ""}>${caption(e)}</option>`).join("")
+      : "<option>暂无可用事件</option>";
+    events.disabled = !cues.length;
+    display();
+  }
+  origin.value = Math.max(0, marked());
+  origin.addEventListener("change", refresh, options);
+  events.addEventListener("change", display, options);
+  panel.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.id === "cueStop") stop();
+    if (button.id === "cueRefresh") refresh();
+    if (button.dataset.cue != null) {
+      const i = +button.dataset.cue, { mark, event } = rows[i];
+      const first = Math.round(event.start * 16000);
+      play(mark.track.x, first, Math.round(event.end * 16000) - first, i ? "候选 " + i : "起点");
+    }
+  }, options);
+  refresh();
+  modal().scrollTop = 0;
+  origin.focus({ preventScroll: true });
+}
+function blindTakes() {
+  pop("收藏盲听", '<div id="blindPanel"></div>');
+  const d = modal(), panel = $("#blindPanel");
+  const { play, stop: stopTake, options } = collectionAudition(panel, "#blindStatus");
+  let chosen = [], order = [], samples = 0;
+  const describe = (m, end) =>
+    `<span>${esc(m.track.name)}<small>${tm(m.a, 1)}–${tm(end, 1)}</small></span>`;
+  function listen(i) {
+    const m = order[i];
+    play(m.track.x, Math.round(m.a * 16000), samples, pad(i + 1));
   }
   function show(html) {
     stopTake();
@@ -11360,9 +11505,14 @@ function act(key) {
           : "<p>还没有收藏。拖选一段音频，点击收藏即可保留起止位置。</p>",
       );
       modal().querySelector(".spread").insertAdjacentHTML("afterend",
-        `<button id="blindBegin" class="btn solid" ${marks.length < 2 ? "disabled" : ""}>盲听对比</button>` +
+        `<button id="blindBegin" class="btn solid" ${marks.length < 2 ? "disabled" : ""}>盲听对比</button>
+         <button id="cueBegin" class="btn" ${marks.length ? "" : "disabled"}>查找同类技巧</button>` +
           (marks.length < 2 ? "<p>至少收藏两段即可盲听。</p>" : ""),
       );
+      $("#cueBegin").onclick = (e) => {
+        e.stopPropagation();
+        similarCues();
+      };
       $("#blindBegin").onclick = (e) => {
         e.stopPropagation();
         blindTakes();
@@ -11374,7 +11524,7 @@ function act(key) {
         marks.splice(i, 1);
         say("已移出收藏");
       } else {
-        marks.push({ a, b, track });
+        marks.push({ a, b, track, cues: currentCues });
         say("已收藏至本次会话");
       }
       updateMarkCount();

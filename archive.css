@@ -2389,6 +2389,39 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   min-height: 44px;
   padding-inline: 10px;
 }
+#cueBegin,
+#cuePanel :is(button, select) {
+  min-height: 44px;
+}
+#cueBegin,
+#cuePanel select {
+  width: 100%;
+  margin-top: 6px;
+}
+#cuePanel {
+  overflow-wrap: anywhere;
+}
+#cuePanel label,
+#cuePanel small {
+  display: block;
+  margin: 6px 0 12px;
+}
+#cuePanel section {
+  border-top: 1px solid var(--hair);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+#cuePanel .spread {
+  position: sticky;
+  bottom: -23px;
+  padding: 12px 0;
+  background: var(--paper);
+  border-top: 1px solid var(--hair);
+  margin-top: 12px;
+}
+#cuePanel button {
+  scroll-margin-bottom: 78px;
+}
 #blindBegin {
   width: 100%;
   margin-top: 12px;
