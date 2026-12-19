@@ -375,7 +375,11 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 .mixpanel summary{color:var(--blue-ink);font-size:12px;font-weight:550;cursor:pointer}
 .mixpanel .wrapflex{margin-top:11px;gap:4px}.mixpanel button.small{min-height:30px;font-size:12px}
 .altmix{border-top:1px solid #d9e5fa;margin-top:10px;padding-top:10px;color:var(--muted);font-size:12px}
-.altmix button{display:block;text-align:left;white-space:normal;width:100%;height:auto;padding:4px 0;line-height:1.5}
+.altmix button{display:block;text-align:left;white-space:normal;width:100%;height:auto;min-height:44px;margin-top:6px;padding:8px 10px;line-height:1.5;overflow-wrap:anywhere;background:#fff}
+.altmix button span,.altmix button b{display:block}.altmix button span{font-variant-numeric:tabular-nums;color:#355ca4}
+.altmix button:focus-visible,.issueCard button:focus-visible,#returnScope:focus-visible{outline:3px solid #3159c8;outline-offset:2px}
+#returnScope{max-width:100%;white-space:normal;height:auto;min-height:40px;margin-bottom:10px}
+@media(max-width:510px){.issueCard .wrapflex button.small{min-height:44px}}
 .highfilter{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .highfilter select{padding:3px 6px;min-height:29px;margin:0 2px;color:var(--blue-ink);font-size:12px}
 

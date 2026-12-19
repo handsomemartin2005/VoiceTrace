@@ -4,7 +4,9 @@ let songReference=null,rawReference=null,wholeCheck={checks:[],issues:[]};
 const boundsSamples=()=>wind().map(t=>clamp(Math.round(t*16000),0,samples?.length||0));
 const sliceKey=()=>selection&&samples?[version,mode,entryNote,...boundsSamples()].join('/'):null;
 function checkedSegment(){return segResult&&segKey===sliceKey()?segResult:null}
-function resetSegment(){
+let previousScope=null;
+function resetSegment(keepReturn=false){
+ if(!keepReturn)previousScope=null;
  segSeq++;segTask?.terminate();segTask=null;segResult=null;segKey='';segError='';currentHigh=null;
 }
 function cancelEdits(){clearTimeout(editTimer);editDirty=false}
@@ -82,7 +84,7 @@ function offerPhrase(s){
 function beginSegment(){
  const key=sliceKey();if(!key){if(segKey)resetSegment();return}
  if(key===segKey)return;
- resetSegment();
+ resetSegment(true);
  const id=segSeq,[a,b]=boundsSamples();segKey=key;
  if(VoiceHigh.listenOnly(b-a)){
    segResult=playbackSegment(a,b);
@@ -152,16 +154,66 @@ function factsList(z){
  return [['判断依据',z.evidence],['可能原因',z.cause],['下一遍怎么改',z.advice],['如何验证',z.check]]
   .map(([k,t])=>'<p><b>'+k+'</b>　'+esc(t)+'</p>').join('');
 }
+// Suggest the neighboring voiced phrases. The user's selection stays put
+// until confirmation, and the analysis never extends beyond the recording.
+function issueContext(s,issue){
+ const focus=issue.focus||issue;
+ const phrases=wholeCheck.eligibility?.referenceRanges||[];
+ const first=phrases.findIndex(r=>intersects(r,focus.start,focus.end));
+ if(first<0)return {start:s.start,end:s.end};
+ let last=first;
+ while(last+1<phrases.length&&phrases[last+1].start<focus.end)last++;
+ const a=phrases[Math.max(0,first-1)],b=phrases[Math.min(phrases.length-1,last+1)];
+ return {start:Math.min(s.start,a.start),end:Math.min(dur,Math.max(s.end,b.end))};
+}
+function contextReturn(){
+ return previousScope?button('returnScope','返回原选区 · '+issueTime(previousScope),'plain small'):'';
+}
+function bindReturn(){
+ if(!previousScope)return;
+ const prior=previousScope;
+ on('returnScope',()=>{
+   if(prior!==previousScope||editDirty)return;
+   select(prior,false,prior.event);
+   $('sa').focus?.({preventScroll:true});
+ });
+}
+function bindIssue(s,z,i){
+ const live=()=>s===checkedSegment()&&!editDirty;
+ on('hearIssue'+i,()=>{
+   if(!live())return;
+   const f=z.focus||z;
+   playWindow(Math.max(s.start,f.start),Math.min(s.end,f.end));
+ });
+ on('contextIssue'+i,()=>{
+   if(!live())return;
+   const next=issueContext(s,z),preview=$('previewIssue'+i);
+   const same=next.start===s.start&&next.end===s.end;
+   preview.innerHTML='<p>'+(same?'没有更长的连续发声范围，将重算原选区':'建议重算范围')+'　'+issueTime(next)+'</p>'+
+    '<div class="wrapflex">'+button('confirmIssue'+i,'确认重算','primary small')+button('cancelIssue'+i,'取消','plain small')+'</div>';
+   on('cancelIssue'+i,()=>{
+     if(!live())return;
+     preview.innerHTML='';$('contextIssue'+i).focus?.();
+   });
+   on('confirmIssue'+i,()=>{
+     if(!live())return;
+     const prior=same?previousScope:{start:s.start,end:s.end,event:selectedEvent};
+     select(next,false,null,prior);
+   });
+   $('confirmIssue'+i).focus?.();
+ });
+}
 function sectionPanel(s){
  if(s.eligibility?.listenOnly)return '<div class="scopeNote">'+esc(s.eligibility.reason)+
    (phraseFor(s)?' '+button('expandPhrase','选整句','plain small')+'<div id="phrasePreview" aria-live="polite"></div>':
     '请手动拖选包含前后发声的完整乐句。')+'</div>';
  const list=s.guidance.issues;
   const card=(v,i)=>'<article class="issueCard"><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong>'+
-    '<div class="wrapflex"><button class="small" data-listenissue="'+i+'">听问题处</button><button class="small plain" data-scopeissue="'+i+'">只分析这里</button></div>'+
+    '<div class="wrapflex"><button class="small primary" id="hearIssue'+i+'" data-listenissue="'+i+'">听这一处</button><button class="small plain" id="contextIssue'+i+'" data-scopeissue="'+i+'">带前后句重算</button></div>'+
+    '<div id="previewIssue'+i+'" aria-live="polite"></div>'+
     '<details><summary>查看复听依据与练法</summary>'+pointLine(v)+factsList(v)+'</details></article>';
-  return '<section class="vocalPanel"><div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
-    (list.length?'<div class="listenFirst">优先复听</div>'+card(list[0],0):
+  return '<section class="vocalPanel">'+contextReturn()+'<div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
+    (list.length?'<div class="listenFirst">优先复听 · 原分析范围 '+issueTime(s)+'</div>'+card(list[0],0):
       '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点下方两项查看依据。')+'</div>')+
     (list.length>1?'<details class="otherIssues"><summary>另有 '+(list.length-1)+' 处可复听</summary>'+list.slice(1).map((v,i)=>card(v,i+1)).join('')+'</details>':'')+
     checkMarkup(s.checks)+
@@ -174,12 +226,8 @@ function bindSection(s){
    offerPhrase(s);return;
  }
  on('sectionReport',()=>exportSection(s));
- $$('[data-listenissue]').forEach(el=>el.onclick=()=>{
-   const z=s.guidance.issues[+el.dataset.listenissue];playWindow(Math.max(s.start,z.start-.16),Math.min(s.end,z.end+.16));
- });
- $$('[data-scopeissue]').forEach(el=>el.onclick=()=>{
-   const z=s.guidance.issues[+el.dataset.scopeissue];select({start:z.start,end:z.end},false)
- });
+ bindReturn();
+ s.guidance.issues.forEach((z,i)=>bindIssue(s,z,i));
 }
 function scopeReport(s){
  if(!s)return '';

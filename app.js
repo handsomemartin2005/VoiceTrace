@@ -60,11 +60,11 @@ function rangeHighs(a,b){
 function highPanel(z,local){
  if(!z)return selection?replayPanel({start:selection[0],end:selection[1]},'暂无可评估的持续高音'):'';
  const m=z.mix;
- const alt=local.filter(v=>v!==z&&v!==z.parent).sort((a,b)=>(b.end-b.start)-(a.end-a.start)).slice(0,3);
+ const parts=local.map((part,i)=>({part,i})).sort((a,b)=>a.part.start-b.part.start);
  const line=v=>esc((v.text?'「'+v.text+'」 ':'')+note(v.hz)+' · '+v.hz+' Hz');
   const play=button('hearHigh',comparedAudio?'听分离人声':'听这个高音','small');
   return '<section class="mixpanel'+(m.reg||m.dyn?'':' neutral')+'" aria-label="高音混声分析"><div class="mixsummary">'+
-    '<div class="mixlead"><div><b class="mixresult">'+esc(m.result)+'</b><div class="mixline">'+(local.length>1?'主段　':'')+issueTime(z)+'</div></div>'+play+'</div>'+
+    '<div class="mixlead"><div><b class="mixresult">'+esc(m.result)+'</b><div class="mixline">'+(local.length>1?'仅指当前段　':'')+issueTime(z)+'</div></div>'+play+'</div>'+
     '<div class="mixaxes"><div><small>混声强弱</small><div class="mixchoice">'+esc(m.strength)+'</div></div><div><small>音色线索</small><b>'+esc(m.color)+'</b></div></div></div>'+
     '<div class="mixcap"><b>高音 · 混声分析</b><span>'+line(z)+'</span></div>'+
     (m.reg==='reg.head_mix'?'<div class="mixhint">偏头描述音色，不能据此认定弱混。</div>':'')+
@@ -75,7 +75,9 @@ function highPanel(z,local){
  (m.metrics.pitchRepairs?'<p>有 '+m.metrics.pitchRepairs+' 帧经相邻音高和谐波复核后修正。原估计值保留在 JSON 中。</p>':'')+
  '<small>帧占比表示符合规则的时间比例，不代表识别准确率。原始谐波也受元音和录音处理影响。</small></details>'+
     (comparedAudio||local.length>1?'<div class="wrapflex">'+(comparedAudio?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>':'')+
- (alt.length?'<div class="altmix">同一选区还有 '+(local.length-1)+' 个高音段'+alt.map(v=>'<button class="plain small" data-hi="'+local.indexOf(v)+'">'+time(v.start,1)+'　'+line(v)+'　'+esc(v.mix.result)+'</button>').join('')+'</div>':'')+'</section>';
+ (parts.length>1?'<div class="altmix">按时间回听 · '+parts.length+' 段'+parts.map(({part:v,i})=>
+   '<button class="plain small" id="hearPart'+i+'" data-hi="'+i+'"><span>'+icon('play')+issueTime(v)+(v===z?' · 当前段':'')+'</span>'+
+   '<b>'+line(v)+'</b>'+esc(v.mix.result)+' · '+esc(v.mix.color)+'</button>').join('')+'</div>':'')+'</section>';
 }
 const whyFlag={
  'review.shout_like':'高音的音量和谐波同时突出。可能是有意加重，也可能靠音量推高。对照稍轻版，听是否能维持音高并顺接下一个字。',
@@ -299,17 +301,18 @@ $('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · �
 put('quality',(mode==='mix'?'伴奏模式跟踪主旋律，乐器与和声可能混入。':isDemo&&refFormat==='示范谱'?'合成信号用于检查曲线，不用于评价歌手。':'清唱模式适合单人、无修音的干声。')+(score.length?'偏差取中位数，成功匹配 '+c.length+' / '+score.length+' 个音。':'导入参考谱可对照音准和节奏。'))}
 function syncTabs(){for(let [k,v] of Object.entries({tab,view}))$$('[data-'+k+']').forEach(b=>b.classList.toggle('on',b.dataset[k]===v));show('filter',tab==='events')}
 function render(){syncTabs();setEditor();draw();rows();detail()}
-function select(z,play=true,keepWord=null){
+function select(z,play=true,keepWord=null,back=null){
 if(!z||!dur)return;
 let a=clamp(z.start,0,dur-1/16000),b=clamp(z.end,a+1/16000,dur);
 if(!Number.isFinite(a+b))return;
 resetSegment();
+previousScope=back;
 selection=[Math.round(a*16000)/16000,Math.round(b*16000)/16000];selectedEvent=keepWord||z;
 preferSection=true;setEditor();
 if(highs.includes(z)&&words.length)selectedEvent=words.find(u=>u.start===z.start&&u.end===z.end)||z;
 if(b>right||a<left||right-left>40&&b-a<5){let size=Math.min(dur,Math.max(6,(b-a)*2.1,Math.min(right-left,14)));left=clamp((a+b-size)/2,0,dur-size);right=left+size}
 audio.pause();seek(a);draw();detail();if(play)playPart();
-$$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.dataset.row]===z))}
+$$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.dataset.row]===(keepWord||z)))}
 on('allsel',()=>{resetSegment();selectedEvent=selection=null;stopAt=null;zoom(1000);render()});
 function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
@@ -345,7 +348,8 @@ const scope=checkedSegment();
 if(!editDirty)put('scopeStatus',!selection?'拖选音高曲线或输入时间，自动重算片段。':scope?
  '选区已重算 · '+scope.metrics.frameCount+' 帧 · 有效音高 '+scope.metrics.voicedPct+'%':segError?'重算失败，请点击重新分析。':'正在重算选区…');
 if(selection&&!scope){
- $('details').innerHTML=segError?'<div class="alert">'+esc(segError)+'</div>':'<div class="scopeNote pending">正在从选区音频重新提取音高和谐波，检查气息与挤卡感。</div>';
+ $('details').innerHTML=segError?contextReturn()+'<div class="alert">'+esc(segError)+'</div>':'<div class="scopeNote pending">正在从选区音频重新提取音高和谐波，检查气息与挤卡感。</div>';
+ if(segError)bindReturn();
  return;
 }
 const found=scope?scope.events:evs;
@@ -385,13 +389,15 @@ let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filt
   }
 const change=()=>!editDirty||commitScope();
 if(high){
- on('hearHigh',()=>{
+ const hearPart=part=>{
+   if(editDirty||scope!==checkedSegment())return;
    if($('isolate').classList.contains?.('active')){$('isolate').classList.remove('active');setAudio(original)}
-   playWindow(high.start,high.end);
- });
+   playWindow(Math.max(a,part.start),Math.min(b,part.end));
+ };
+ on('hearHigh',()=>hearPart(high));
  if(comparedAudio)on('hearRaw',()=>playRaw(high));
  if(local.length>1)on('listHighs',()=>{tab='highs';syncTabs();rows();$('rows').scrollTop=0;$('rows').scrollIntoView({block:'nearest'})});
- $$('[data-hi]').forEach(el=>el.onclick=()=>select(local[+el.dataset.hi]));
+ if(local.length>1)local.forEach((part,i)=>on('hearPart'+i,()=>hearPart(part)));
 }
 if(best?.compare)on('hearContrast',()=>openClip(best.compare));
 on('mark',()=>{if(change())mark()});on('saveRecord',()=>{if(change())saveRecord()});

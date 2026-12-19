@@ -75,6 +75,14 @@ const ctx=vm.createContext(sandbox);
   assert.match(lead,/class="mixresult">混声倾向 · 强弱待定</);
   assert.match(lead,/00:08\.40 – 00:10\.50/);assert.match(lead,/id="hearHigh"/);
   assert(!lead.includes('强混倾向'));assert.match(html,/data-hi="0"/);
+  assert.match(html,/仅指当前段/);assert(html.indexOf('data-hi="1"')<html.indexOf('data-hi="0"'));
+  const jobs=requests.length;
+  let enhanced=true;
+  registry.isolate.classList.contains=k=>k==='active'&&enhanced;
+  registry.isolate.classList.remove=k=>{if(k==='active')enhanced=false};
+  run('audio.src="enhanced"');
+  registry.hearPart0.click();assert(!enhanced);assert(run('audio.src===original'));assert.equal(run('audio.currentTime'),alt.start);assert.equal(run('stopAt'),alt.end);
+  assert.equal(requests.length,jobs);assert.equal(run('checkedSegment()').highs[0],alt);run('audio.pause()');
   registry.hearHigh.click();assert.equal(run('audio.currentTime'),main.start);assert.equal(run('stopAt'),main.end);run('audio.pause()');
   range.highs=[alt];run('detail()');
   assert.match(registry.details.innerHTML,/class="mixresult">强混倾向<[\s\S]*混声强弱[\s\S]*强混倾向[\s\S]*音色线索[\s\S]*偏头色彩/);
@@ -93,6 +101,31 @@ const ctx=vm.createContext(sandbox);
   range.highs=prior;range.events=priorEvents;run('detail()');
  }
  run('select(words[1],false)');
+ // Replay inside the phrase must not select a new PCM buffer.
+ const originalPhrase=run('checkedSegment()'),jobs=requests.length;
+ const changes=Array.from(originalPhrase.guidance.issues,(v,i)=>({v,i})).filter(({v})=>v.kind==='transition');
+ assert.equal(changes.length,2);
+ for(const {v,i} of changes){
+   const markup=registry.details.innerHTML;
+   assert.match(markup,/听这一处/);assert.match(markup,/带前后句重算/);assert.doesNotMatch(markup,/只分析这里/);
+   registry['hearIssue'+i].click();
+   assert.equal(run('audio.currentTime'),v.focus.start);assert.equal(run('stopAt'),v.focus.end);run('audio.pause()');
+   assert(run('checkedSegment()')===originalPhrase);assert.equal(registry.details.innerHTML,markup);
+   registry['contextIssue'+i].click();assert.match(registry['previewIssue'+i].innerHTML,/确认重算/);
+   registry['cancelIssue'+i].click();assert.equal(registry['previewIssue'+i].innerHTML,'');
+   assert.equal(requests.length,jobs);
+ }
+ const which=changes[0].i;
+ registry['contextIssue'+which].click();registry['confirmIssue'+which].click();
+ assert.equal(requests.length,jobs+1);assert(run('checkedSegment().start<4.2&&checkedSegment().end>7.8'));
+ const query=document.querySelectorAll;
+ let highlighted=false;
+ document.querySelectorAll=q=>q==='#rows [data-row]'?[{dataset:{row:'1'},classList:{toggle:(k,v)=>{if(k==='chosen')highlighted=v}}}]:query(q);
+ registry.returnScope.click();assert.equal(requests.length,jobs+2);
+ document.querySelectorAll=query;
+ assert(highlighted);assert.match(registry.details.innerHTML,/更新字界/);
+ assert.equal(run('checkedSegment().start'),4.2);assert.equal(run('checkedSegment().end'),7.8);
+ assert.equal(run('checkedSegment().guidance.issues[0].evidence'),originalPhrase.guidance.issues[0].evidence);
  registry.sectionReport.click();
  let text=await downloads.pop()[1].text();assert.match(text,/挤卡感/);assert.match(text,/声迹/);
  registry.export.click();
