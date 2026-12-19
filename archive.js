@@ -476,7 +476,7 @@ function brief() {
   const d = report;
   $("#notes").innerHTML = d
     ? `<div class="specs">${[
-        ["PITCH", "主高音", d.note || "—"],
+        [d.highs ? "HIGHS" : "PITCH", d.highs ? "高音段" : "主高音", d.note || "—"],
         ["REGISTER", "声区", d.title],
         ["STRENGTH", "力度", d.strength || "—"],
         ["TONE", "音色", d.color || "—"],
@@ -634,19 +634,31 @@ function check() {
         readout();
         return;
       }
-      const h = out.highs.slice().sort((x, y) => y.end - y.start - (x.end - x.start))[0],
+      const highs = out.highs.length > 1 ? out.highs.slice().sort((x, y) => x.start - y.start).map((z, i) => ({
+          start: z.start,
+          end: z.end,
+          label: "第 " + (i + 1) + " 段 · " + pitch(Math.round(midi(z.hz))) + "　" + tm(z.start, 1) + " – " + tm(z.end, 1),
+          description: [
+            z.mix.result || "暂不判断",
+            "力度 " + (z.mix.strength || "暂不细分"),
+            "音色 " + (z.mix.color || "暂不细分"),
+          ].join(" · "),
+          evidence: z.mix.evidence || "暂无补充依据。",
+        })) : null,
+        h = highs ? null : out.highs[0],
         m = h?.mix,
         ad = out.guidance.issues[0],
         reliable = out.metrics.voicedPct >= 35;
       report = {
-        title: reliable ? m?.result || "无持续高音" : "暂不判断",
-        note: h ? pitch(Math.round(midi(h.hz))) : "",
+        title: reliable ? (highs ? "逐段查看" : m?.result || "无持续高音") : "暂不判断",
+        note: highs ? highs.length + " 段" : h ? pitch(Math.round(midi(h.hz))) : "",
+        highs,
         strength: m?.strength,
         color: m?.color,
         issue: ad?.title || (reliable ? "暂无明确复听点" : "有效人声较少"),
         status: ad ? "建议复听" : "选区观察",
         why: ad?.evidence || out.limitations[0] || "可复听当前片段。",
-        how: ad?.advice || ad?.practice || "选择人声清楚且持续的片段，检查起音和收尾。",
+        how: ad?.advice || ad?.practice || (highs ? "打开判断依据，逐段回听高音，分别比较力度和音色。" : "选择人声清楚且持续的片段，检查起音和收尾。"),
         info: [
           ad?.evidence,
           ad?.cause,
@@ -690,7 +702,7 @@ function readout() {
   let d = report;
   $(".digest").innerHTML = !d
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
-    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">依据 ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
+    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">${d.highs ? "逐段依据" : "依据"} ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
  <section><div class="cap ${d.good ? "good" : d.status === "建议复听" ? "warn" : ""}">${ic(d.good ? "ok" : d.status === "建议复听" ? "flag" : "head")}${d.status}</div><h2>${esc(d.issue)}</h2><p>${esc(d.why)}</p><button class="hear" data-act="spot">${ic("head")}${d.target || "回听片段"}　${tm(d.spot?.[0] ?? a, 1)}</button></section>
  <section><div class="cap">${ic("target")}${d.unavailable ? "如何重新选段" : d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p>${d.unavailable ? "" : `<button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button>`}</section>`;
 }
@@ -1246,6 +1258,7 @@ function exportFile() {
           d.why,
           d.how,
           d.info,
+          ...(d.highs || []).flatMap((row) => [row.label, row.description, row.evidence]),
         ]
           .filter(Boolean)
           .join("\n"),
@@ -1479,7 +1492,12 @@ function act(key) {
       if (report)
         pop(
           "判断依据",
-          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3><p>${esc(report.info || report.why)}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
+          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3>
+          ${(report.highs || []).map((row, i) =>
+            `<section><div class="line"><button class="hear" data-high="${i}" aria-label="回听${esc(row.label)}">${ic("play")}${esc(row.label)}</button></div>
+            <p><strong>${esc(row.description)}</strong><br>${esc(row.evidence)}</p></section>`
+          ).join("")}
+          <p>${esc(report.info || report.why)}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
         );
       break;
     case "settings":
@@ -1502,6 +1520,11 @@ document.addEventListener("click", (e) => {
   if (!btt) return;
   let data = btt.dataset;
   if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (data.high != null) {
+    const row = report?.highs?.[+data.high];
+    if (row) start(row.start, row.end, "spot", a);
+    return;
+  }
   if (data.act) act(data.act);
   if (data.view) {
     view = data.view;
