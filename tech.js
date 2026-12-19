@@ -125,9 +125,11 @@ const voiceToneV1 = (() => {
       if(ctx.excludeSelf!==false&&t.source===(ctx.source??'')&&t.start<s.end+.06&&t.end>s.start-.06) continue;
       if(t.mode!==(mix?'mix':'dry')) continue;
       const gap=Math.abs(12*Math.log2(s.f/t.f));
-      if(gap>4.5) continue;
+      const dynamics=/^dynamics\.(strong|light)_mix$/.test(t.id);
+      if(gap>(dynamics?1:4.5))continue;
+      if(dynamics&&(s.c<(mix?.72:.66)||t.c<.66||Math.min(s.n,t.n)<5.6))continue;
       let extra=0;
-      if(t.id==='tone.pharyngeal'&&[s.h3Peak,t.h3Peak,s.clusterDb,t.clusterDb].every(Number.isFinite)){
+      if((t.id==='tone.pharyngeal'||dynamics)&&[s.h3Peak,t.h3Peak,s.clusterDb,t.clusterDb].every(Number.isFinite)){
         extra+=((s.h3Peak-t.h3Peak)/9)**2+((s.clusterDb-t.clusterDb)/7)**2;
       }
       if(t.id.startsWith('effect.')&&s.f>=190&&t.f>=190&&!mix&&[s.amDepth,t.amDepth].every(Number.isFinite)){
@@ -444,7 +446,10 @@ const voiceToneV1 = (() => {
         if(nearTop&&clear&&x.h< -3.5&&x.dd>Math.max(2.8,.33*(b.dh-b.dl))&&x.a> -14&&x.da>1.1&&x.c>.81&&x.n>(mix?3:6)){
           const increase=prev&&prev.c>.63&&x.start-prev.end<.04?(x.db-prev.db):null;
           const surging=increase!==null&&increase>3.4&&(x.m-prev.m>.8||x.range>3);
-          if(surging||(x.dd>=5&&x.da>=2&&x.h< -5.5)){
+          // A level and brightness rise is common in deliberate strong notes.
+          // With measured harmonics require an abrupt, less periodic attack.
+          const rougher=prev&&prev.n-x.n>=3;
+          if(hasHarmonicShape?surging&&rougher:surging||(x.dd>=5&&x.da>=2&&x.h< -5.5)){
             emit('review.shout_like',x,.60+quality,hz+'，'+db+'，'+(surging?'较前窗增加 '+rnd(increase,1)+' dB':alpha)+'。有喊感的可能，也可能是刻意的强声。','review');
           }
         }
