@@ -273,6 +273,60 @@ baseStats={range:span,lowHz:rnd(a),highHz:rnd(b),dynamic,bpm:beat.bpm||null,cent
 let cell=(k,v,u='')=>'<div class="stat"><small>'+k+'</small><b>'+v+'<sup>'+u+'</sup></b></div>';
 $('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · 已指定':' · 估计'),beat.bpm?Math.round(beat.bpm):'—','BPM')+(score.length?cell('音准绝对偏差',baseStats.cents??'—','音分')+cell('起音绝对偏差',baseStats.ms??'—','ms'):cell('电平跨度',dynamic??'—','dB')+cell('重点复听',flags,'处'));
 put('quality',(mode==='mix'?'伴奏模式跟踪主旋律，乐器与和声可能混入。':isDemo&&refFormat==='示范谱'?'合成信号用于检查曲线，不用于评价歌手。':'清唱模式适合单人、无修音的干声。')+(score.length?'偏差取中位数，成功匹配 '+c.length+' / '+score.length+' 个音。':'导入参考谱可对照音准和节奏。'))}
+// Use the same 16 kHz sample boundaries as select(). against is already shifted by compareScore.
+function renderWordNotes(target){
+ const refs=against.slice().sort((a,b)=>a.start-b.start),clips=[];
+ const sample=t=>Math.round(t*16000),last=sample(dur);
+ const span=(a,b)=>time(a/16000,3)+'–'+time(b/16000,3);
+ // A frame belongs to [a,b) only when its timestamp is inside it.
+ const measured=(a,b)=>{
+  // Pitch windows can reach into a voiced neighbour even when this clip is digitally silent.
+  if(!samples?.subarray(a,b).some(v=>v!==0))return 0;
+  return q(F.slice(Math.ceil(a/160),Math.ceil(b/160)).filter(valid).map(z=>z.f));
+ };
+ // detectPhrases emits a word-level candidate on the 10 ms frame grid, not note boundaries.
+ const key=z=>Math.round(z.start*100)+':'+Math.round(z.end*100);
+ const candidates=new Map(evs.filter(z=>z.id==='pitch.melisma').map(z=>[key(z),z]));
+ const hint=refs.length
+  ?'参考谱时间已计入偏移量，请核对对齐。点谱音听字内片段。实测是片段中位音，音分差沿用完整谱音的核心段。横线表示证据不足。'
+  :'无参考谱。实测为整字中位音，不判断音准。';
+ let first=0,previous=0;
+ const lines=words.map((word,i)=>{
+  const a=Math.max(0,sample(word.start)),b=Math.min(last,sample(word.end));
+  if(a<previous)first=0;
+  previous=a;
+  while(first<refs.length&&sample(refs[first].end)<=a)first++;
+  const steps=[];
+  for(let j=first;j<refs.length&&sample(refs[j].start)<b;j++){
+   const ref=refs[j],start=sample(ref.start),end=sample(ref.end);
+   const left=Math.max(a,start),right=Math.min(b,end);
+   if(!(right>left))continue;
+   const hz=measured(left,right),pitch=Number.isFinite(ref.midi)?nn(ref.midi):'—';
+   const clipped=start<left||end>right;
+   const delta=clipped?'跨字或截断，不计偏差':'偏差 '+rel(hz&&Number.isFinite(ref.cents)?ref.cents:null,'音分');
+   const index=clips.push([left/16000,right/16000])-1;
+   steps.push('<button data-wordclip="'+index+'"><span>'+icon('play')+' 第 '+(steps.length+1)+' 音 · 谱 '+pitch+
+    '</span><span>实测 '+note(hz)+' · '+delta+'</span><small>'+span(left,right)+'</small></button>');
+  }
+  const source=word.source||'来源未知',uncertain=/估|均分|普通歌词/.test(source);
+  const candidate=candidates.get(key(word));
+  return '<div class="wordLine"><button data-row="'+i+'" class="'+(word===selectedEvent?'chosen':'')+'">'+
+   '<b>'+esc(word.text)+'</b><small>第 '+(i+1)+' 字 · 听整字</small></button>'+
+   '<div class="wordBody"><div>实测中位音 '+note(measured(a,b))+' · '+span(a,b)+'</div>'+
+   '<small>字界 · '+esc(source)+(uncertain?' · 时间为估算，请核对':'')+'</small>'+
+   (steps.length?'<div class="wordSteps">'+steps.join('')+'</div>':refs.length?'<small>本字没有重叠的谱音</small>':'')+
+   (candidate?'<div class="wordCandidate">一字多音候选 · '+esc(candidate.evidence)+' 各音边界未确认。</div>':'')+
+   '</div></div>';
+ });
+ target.innerHTML='<div class="strip">点字回听整字，可微调字界。'+hint+'</div><div id="wordNotes">'+lines.join('')+'</div>';
+ const list=$('wordNotes');
+ list.onclick=e=>{
+  const button=e.target.closest('[data-wordclip]');
+  if(!button||list!==$('wordNotes')||tab!=='words'||editDirty)return;
+  const clip=clips[+button.dataset.wordclip];
+  if(clip)playWindow(...clip);
+ };
+}
 function syncTabs(){for(let [k,v] of Object.entries({tab,view}))$$('[data-'+k+']').forEach(b=>b.classList.toggle('on',b.dataset[k]===v));show('filter',tab==='events')}
 function render(){syncTabs();setEditor();draw();rows();detail()}
 function select(z,play=true,keepWord=null){
@@ -303,8 +357,7 @@ if(tab==='highs'){
 if(!displayed.length){
 let [t,b,act]=({words:['导入歌词后可按字回听。','导入歌词','lyrics'],score:['需要参考音符才能判断偏高、偏低、抢拍或拖拍。','添加参考谱','score'],marks:['在音高图拖出选区，添加你确认的技巧。','标注选区','mark'],flags:['未触发复听提示，仍可自行选择片段。'],events:['该类别未检出可靠片段。部分音色需要先添加个人范例。','查看识别方法','sources']})[tab];
 target.innerHTML='<div class="empty">'+t+(b?'<br>'+button('act',b):'')+'</div>';if(b)on('act',()=>act==='mark'?mark():$(act).click());return}
-if(tab==='words'){
-target.innerHTML='<div class="strip">'+esc(words[0].source)+' · 点字回听，右侧可微调时间</div><div class="wordwrap">'+words.map((z,i)=>'<button data-row="'+i+'" class="'+(z===selectedEvent?'chosen':'')+'"><span>'+esc(z.text)+'<small>'+note(q(section(z.start,z.end).filter(valid).map(v=>v.f)))+'</small></span></button>').join('')+'</div>';return}
+if(tab==='words')return renderWordNotes(target);
 if(tab==='score')hdr='相对参考谱，正值为偏高或偏晚。横线表示证据不足。';
 if(bad)hdr='点击复听。重音、下滑和喊感可能是风格选择。';
 if(idx)hdr='共 '+displayed.length+' 个片段 · 允许重叠，声区和音色为听感候选';
