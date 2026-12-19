@@ -28,6 +28,48 @@ for(const id of ['steady','waver','hard','catch','belt','decay','vibrato','silen
 }
 console.log('check short');const short=run(note('steady').slice(0,480),0);
 assert(short.checks.every(z=>z.state==='unknown'));
+for(const mode of ['dry','mix']){
+ const voice=note('steady',609).slice(4800,4800+32000);
+ for(const count of [1760,15999,16000,16001]){
+  const x=voice.slice(0,count), at=4.94, end=(79040+count)/16000;
+  const z=run(x,at,mode,{raw:x,words:[{start:at,end,text:'甲'}],score:[{start:at,end,midi:75}]});
+  assert.equal(z.eligibility.listenOnly,count<16000);
+  assert.equal(z.eligibility.target.start,at);assert.equal(z.eligibility.target.end,end);
+  assert.equal(z.words[0].end,end);assert.equal(z.comparisons.length,1);
+  assert(z.frames.some(v=>v.f>0));
+  if(count<16000){
+   assert(z.eligibility.reason);assert(!Object.values(z.eligibility.canReview).some(Boolean));
+   assert(!z.highs.length&&!z.events.length&&!z.guidance.issues.length&&!z.guidance.drills.length);
+   assert(z.checks.every(c=>c.state==='unknown'&&c.windows===0));
+  }else{
+   assert(z.eligibility.referenceRanges.some(r=>r.start>=at&&r.end<=end&&r.end-r.start>=.99999));
+   assert(z.highs.length,'一秒稳定音可以进入高音复核');
+  }
+ }
+ const padded=new Float32Array(32000);padded.set(voice.slice(0,1760),8000);
+ const z=run(padded,6,mode,{raw:voice});
+ assert.equal(z.eligibility.listenOnly,false);
+ assert.equal(z.eligibility.referenceRanges.length,0);
+ assert(z.checks.every(c=>c.state==='unknown'));assert(!z.highs.length&&!z.guidance.drills.length);
+ const silent=run(new Float32Array(16000),0,mode);
+ assert(!silent.eligibility.listenOnly&&!Object.values(silent.eligibility.canReview).some(Boolean));
+ const f=extract(voice.slice(0,15999),16000,mode);
+ assert.equal(f.length,100);
+ assert.equal(VoiceHigh.integrate(f,[],[],mode,{sampleCount:15999}).rows.length,0);
+ assert.equal(VoiceHigh.integrate(f,[],[],mode,{sampleCount:16000}).rows.length,1);
+ // A short second note keeps its pitch comparison, not a standalone drill.
+ const pair=new Float32Array(64000);
+ pair.set(note('steady',392).slice(4800,36800));
+ pair.set(note('steady',466).slice(4800,14400),48000);
+ const two=run(pair,0,mode,{words:[{start:3,end:3.6,text:'短'}],score:[{start:3,end:3.6,midi:69}]});
+ assert(two.comparisons[0].cents>80);
+ assert(two.highs.length&&two.highs.every(h=>h.end<3));
+ assert(!two.guidance.issues.some(i=>i.start>=3));
+ assert(!two.events.some(e=>e.start>=3));
+}
+const inside=run(note('hard',392),3.15);
+assert(inside.eligibility.canReview.pressed&&inside.guidance.issues.some(v=>v.kind==='pressed'&&v.end-v.start<1));
+assert(inside.eligibility.referenceRanges.every(r=>r.start>=inside.start&&r.end<=inside.end));
 console.log('check raw');const dry=note('steady');
 const s=run(dry,4,'dry',{words:[{start:3.8,end:5,text:'片'}],score:[{start:3.2,end:4.2,midi:67},{start:5,end:6,midi:67}],raw:dry});
 assert(s.comparisons.length===1&&s.comparisons[0].start===5);

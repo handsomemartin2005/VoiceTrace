@@ -11,6 +11,33 @@ const VoiceHigh=(()=>{
  const kind=/^dynamics\.(strong|light)_mix$/;
  const scoped=/^(reg\.|style\.|tone\.|review\.|dynamics\.(light|strong)_mix)/;
  const names={'reg.chest':'胸声感','reg.head':'头声感','reg.falsetto':'假声感','reg.reinforced_falsetto':'强化假声感','reg.whistle':'哨音感','reg.mix':'混声','reg.chest_mix':'偏胸混声','reg.head_mix':'偏头混声'};
+ const RATE=16000, MAX_GAP=.095;
+ const usable=(x,mode)=>x&&x.f>50&&x.f<=1650&&Number.isFinite(x.db)&&x.db> -70&&x.conf>=(mode==='mix'?.62:.53);
+ // Only a known PCM length decides the one-second boundary. Partial last
+ // frames make a frame count ambiguous. Legacy frame-only callers can still
+ // check continuity, but cannot establish the exact target length.
+ const listenOnly=n=>Number.isInteger(n)&&n>=0&&n<RATE;
+ function reviewScope(frames,mode,sampleCount){
+  const short=listenOnly(sampleCount),ranges=[];
+  let first=null,last=null;
+  function flush(){
+   if(first===null)return;
+   const a=Math.round(first*RATE),b=Math.min(sampleCount??Infinity,Math.round(last*RATE)+160);
+   if(b-a>=RATE)ranges.push({start:a/RATE,end:b/RATE});
+   first=last=null;
+  }
+  // Group all voiced pitches before splitting by height or word. A brief
+  // change inside a phrase keeps its context, silence around a syllable does not.
+  if(!short)for(const frame of frames){
+   if(!usable(frame,mode))continue;
+   if(last!==null&&frame.t-last>MAX_GAP)flush();
+   if(first===null)first=frame.t;
+   last=frame.t;
+  }
+  flush();
+  const reason=short?'独立片段不足一秒，仅供回听。':!ranges.length?'缺少连续一秒的可靠有声片段。':'';
+  return {listenOnly:short,reason,referenceRanges:ranges};
+ }
  function threshold(valid,entry){
    const low=med(valid,'f',.25),upper=med(valid,'f',.85),mid=med(valid,'f');
    const abs=440*2**((entry-69-.5)/12);
@@ -27,7 +54,7 @@ const VoiceHigh=(()=>{
      const z=valid[k];
      if(z.f<limit.hz*(run.length?.98:1))continue;
      const last=run.at(-1);
-     if(last&&z.t-last.t>.095)flush();
+   if(last&&z.t-last.t>MAX_GAP)flush();
      while(i<cuts.length&&cuts[i]<=z.t+.0001){
        if(run.length>=14&&last&&last.t<cuts[i]&&valid[k+10]?.t-z.t<=.15&&valid[k+10].f>=limit.hz)flush();
        i++;
@@ -149,11 +176,11 @@ const VoiceHigh=(()=>{
  // A cropped sustained vowel cannot define the singer's relative high
  // range or the track-wide level by itself. Pass only these two scalars.
  function reference(frames,mode,entry=67){
-   const valid=frames.filter(x=>x&&x.f>50&&x.f<=1650&&Number.isFinite(x.db)&&x.db> -70&&x.conf>=(mode==='mix'?.62:.53));
+  const valid=frames.filter(x=>usable(x,mode));
    return {hz:threshold(valid,entry).hz,baseDb:med(valid,'db')};
  }
  function scan(frames,events=[],words=[],mode='dry',opts={}){
-   const valid=frames.filter(x=>x&&x.f>50&&x.f<=1650&&Number.isFinite(x.db)&&x.db> -70&&x.conf>=(mode==='mix'?.62:.53));
+  const valid=frames.filter(x=>usable(x,mode));
    if(valid.length<10)return [];
    const entry=Number.isInteger(opts.entryNote)&&opts.entryNote>=55&&opts.entryNote<=84?opts.entryNote:67;
    const limit=threshold(valid,entry),ref=opts.reference;
@@ -162,6 +189,7 @@ const VoiceHigh=(()=>{
    const relevant=events.filter(e=>e.id&&scoped.test(e.id));
    for(const group of runs(valid,limit,words)){
      const slice={start:group[0].t,end:group.at(-1).t+.01};
+   if(opts.review&&!opts.review.referenceRanges.some(r=>overlap(r,slice)>0))continue;
      const near=relevant.filter(e=>overlap(e,slice)>=.055);
      let z=assess(group,base,limit,mode,near);
      z.text=words.filter(w=>overlap(w,z)>=Math.min(.075,.32*(w.end-w.start))).map(w=>w.text).join('').slice(0,32);
@@ -173,7 +201,14 @@ const VoiceHigh=(()=>{
    return out;
  }
  function integrate(frames,events,words,mode,opts={}){
-   const rows=scan(frames,events,words,mode,opts),extra=[];
+  const review=opts.review||reviewScope(frames,mode,opts.sampleCount);
+  // detectTech also uses this function for low-level, frame-only probes.
+  // Only a caller with an explicit target may suppress the original events.
+  if(opts.review||Number.isInteger(opts.sampleCount)){
+   if(!review.referenceRanges.length)return {rows:[],events:[]};
+   events=events.filter(e=>review.referenceRanges.some(r=>overlap(r,e)>0));
+  }
+  const rows=scan(frames,events,words,mode,{...opts,review}),extra=[];
    for(const z of rows){
      const m=z.mix;
      if(m.metrics.upperDb===null)continue;
@@ -215,7 +250,7 @@ const VoiceHigh=(()=>{
    const item=assess(group,baseDb,{abs:z.mix.trigger==='绝对音高'?0:Infinity},mode,near);
    return {...item,text:z.text,partial:true,tagIds:[...new Set([item.mix.dyn,item.mix.reg,...item.tagIds].filter(Boolean))]};
  }
- return {scan,integrate,overlap,focus,reference};
+ return {scan,integrate,overlap,focus,reference,listenOnly,reviewScope};
 })();
 function highNotes(frames,events,words=[],mode='dry',opts={}){return VoiceHigh.scan(frames,events,words,mode,opts)}
 if(typeof module!=='undefined')module.exports={highNotes,VoiceHigh};
