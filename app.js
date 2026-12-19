@@ -792,9 +792,9 @@ window.VoiceDuet=(()=>{
  }
  function filterSongs(){
    const term=$('duetSearch').value.trim().toLowerCase();
-   const choices=rows.filter(r=>(r.title+' '+r.version).toLowerCase().includes(term)||r===reference);
+   const choices=rows.filter(r=>(songLabel(r.title)+' '+songLabel(r.version)).toLowerCase().includes(term)||r===reference);
    $('duetSong').innerHTML=opt('',choices.length?'请选择作品和版本':rows.length?'没有匹配的版本':'先打开曲库目录')+
-     choices.map(r=>opt(r.recordingId,r.title+' · '+r.version+' (#'+r.workId+'/'+r.recordingId+')',r===reference)).join('');
+     choices.map(r=>opt(r.recordingId,songLabel(r.title)+' · '+songLabel(r.version)+' (#'+r.workId+'/'+r.recordingId+')',r===reference)).join('');
  }
  function refresh(){
    const shift=range.shift,relative=(shift>0?'+':'')+shift+' 半音';
@@ -893,6 +893,7 @@ window.VoiceDuet=(()=>{
  document.addEventListener?.('click',e=>{if(active()&&!slot.contains(e.target))stop()},true);
  return {catalog:()=>rows.slice(),snapshot,loadCatalog,select,attach,useTake,anchor,play,stop,detach,cancel,registerTool,mount,leave};
 })();
+function songLabel(s){return /[\\/:]/.test(s)?'未显示路径':s.slice(0,120)}
 let manualPair=[],reviewPair=[],abPlayer=null;
 function openPractice(s,recordAgain){
  if(editDirty||s&&s!==checkedSegment())return;
@@ -914,6 +915,175 @@ function openPractice(s,recordAgain){
  if(reviewPair[0]?.key!==key)reviewPair=[];
  go('lab',{s,start,end,a,b,frames,key,recordAgain});
 }
+// Candidate listening never selects a reference or creates a duet anchor.
+(function registerSongChoices(duet){
+ let panel,revision,serial=0,player=null,linked=null,heard=null,query=null;
+ const live=id=>id===serial&&panel?.isConnected&&!$('lab').hidden&&duet.snapshot().revision===revision;
+ const permitted=r=>['self_recorded','authorized'].includes(r.permission)&&['dry','mix','separated','manual'].includes(r.source);
+ const name=s=>esc(songLabel(s));
+ const status=t=>put('songStatus',t);
+ function stop(){
+   serial++;
+   if(player){player.onended=null;player.stop();player=null}
+ }
+ function release(){
+   stop();linked=null;heard=null;query=null;
+ }
+ function cancel(){
+   release();window.VoiceAlignment?.clear?.();duet.cancel();
+ }
+ function resetChoice(){
+   if(heard)$(heard.confirm).disabled=true;
+   heard=null;
+   stop();duet.stop();
+ }
+ // M29 filters weak positions. Recover the index in the full M28 result
+ // instead of treating the card number as an alignment index.
+ function alignmentIndex(choice){
+   const {row,match}=choice;
+   const ref=row.f0.map((f,i)=>({t:i*row.step,f}));
+   return alignMelody(query,ref).findIndex(m=>m.transpose===match.transpose&&m.offset===match.offset&&
+     m.path.length===match.path.length&&m.path.every((p,i)=>p.reference===match.path[i].reference&&
+       p.recording===match.path[i].recording));
+ }
+ async function confirm(choice){
+   if(!live(serial)||heard!==choice||!$('songPermit').checked||!linked||linked.row!==choice.row)return;
+   if(!permitted(choice.row)||!duet.catalog().includes(choice.row))return status('授权或目录已变化，请重新核对。');
+   const index=alignmentIndex(choice);
+   if(index<0)return status('这个位置已不可用，请重新查找。');
+   const {file,row}=linked,take=duet.snapshot().take,slot=$('duetBox');
+   window.VoiceAlignment.clear();
+   duet.select(row.recordingId);
+   const pending=duet.attach(file),loading=duet.snapshot().revision;
+   const current=()=>{
+     const s=duet.snapshot();
+     return slot===$('duetBox')&&!$('lab').hidden&&s.reference===row&&s.take===take&&
+       s.revision===loading+Number(s.attached);
+   };
+   try{
+     if(!await pending||!current())return;
+     if(!permitted(row))throw Error();
+     await window.VoiceAlignment.open(index);
+   }catch{
+     if(!current())return;
+     cancel();status('无法核对原轨或打开对齐。请重新连接获准的 WAV，或手选歌曲。');
+   }
+ }
+ async function listen(choice,file){
+   resetChoice();
+   const id=serial,{row,start,end}=choice;
+   if(!permitted(row)||!$('songPermit').checked)return status('未确认授权，无法回放。');
+   status('正在本机核对 WAV…');
+   try{
+     if(linked?.row!==row||linked.file!==file){
+       linked=null;
+       if(!globalThis.crypto?.subtle||file.size>240*1024*1024)throw Error();
+       const bytes=await file.arrayBuffer();
+       if(!live(id))return;
+       const header=String.fromCharCode(...new Uint8Array(bytes,0,12));
+       if(!header.startsWith('RIFF')||header.slice(8)!=='WAVE')throw Error();
+       const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+       if(!live(id))return;
+       if(Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('')!==row.sha256)throw Error();
+       const pcm=await decode(bytes);
+       if(!live(id))return;
+       if(Math.abs(pcm.length/16000-row.duration)>.001)throw Error();
+       linked={row,file,pcm};
+     }
+     audio.pause();if(abPlayer)abPlayer.stop();
+     const ac=context();await ac.resume();
+     if(!live(id)||!permitted(row)||!$('songPermit').checked)return;
+     const chunk=linked.pcm.subarray(Math.round(start*16000),Math.round(end*16000));
+     const buffer=ac.createBuffer(1,chunk.length,16000);buffer.copyToChannel(chunk,0);
+     const node=player=ac.createBufferSource();node.buffer=buffer;node.connect(ac.destination);
+     node.onended=()=>{
+       if(!live(id)||player!==node||!$('songPermit').checked||!permitted(row))return;
+       player=null;heard=choice;$(choice.confirm).disabled=false;
+       status('试听完毕。请核对作品、版本及位置，确认后再对齐。');
+     };
+     node.start();status('正在试听原轨 · '+time(start,2)+' – '+time(end,2)+'　尚未确认。');
+   }catch{
+     if(!live(id))return;
+     linked=null;stop();status('无法播放。请找回获准的同一版 WAV 并重试，确认文件完整、版本相符。');
+   }
+ }
+ function request(choice){
+   resetChoice();
+   if(!permitted(choice.row)||!$('songPermit').checked)return status('未确认授权，无法回放。请先核对使用许可。');
+   if(linked?.row===choice.row)return listen(choice,linked.file);
+   const input=$('songWav'),id=serial;
+   input.value='';
+   input.onchange=()=>{
+     const file=input.files[0];input.value='';
+     if(live(id)&&file)return listen(choice,file);
+   };
+   status('请选择此版本获准的原轨 WAV。没有原文件时可重唱或手选。');
+   input.click();
+ }
+ function results(found,rows){
+   const choices=[];
+   const cards=found.candidates.slice(0,3).map((work,i)=>{
+     const versions=work.versions.map(v=>{
+       const row=rows.find(r=>r.recordingId===v.recordingId&&r.workId===work.workId);
+       if(!row||!permitted(row))return '';
+       return '<p><b>'+name(row.title)+'</b>　'+name(row.version)+' · 录音 #'+row.recordingId+
+         (v.matches.length>1?'　有多个相似位置':'')+'</p>'+v.matches.map(match=>{
+           const start=match.intervals[0].referenceStart;
+           const end=Math.min(start+4,match.intervals.at(-1).referenceEnd,row.duration);
+           const n=choices.length,confirm='songConfirm'+n;
+           choices.push({row,match,start,end,confirm});
+           return '<div class="wrapflex"><span>原轨 '+time(start,2)+' – '+time(end,2)+'</span>'+
+             button('songListen'+n,'试听','small')+button(confirm,'确认此位置并对齐','primary small')+'</div>';
+         }).join('');
+     }).join('');
+     return versions?'<article class="boxnote"><b>候选 '+(i+1)+' · 作品 #'+work.workId+'</b>'+
+       (work.versionAmbiguous?'　版本相近，请逐一核对':'')+versions+'</article>':'';
+   }).join('');
+   $('songChoices').innerHTML=cards;
+   choices.forEach((c,i)=>{
+     const confirmButton=$(c.confirm);
+     confirmButton.disabled=true;
+     on('songListen'+i,()=>{if(query&&live(serial)&&$(c.confirm)===confirmButton)return request(c)});
+     on(c.confirm,()=>confirm(c));
+   });
+   status(choices.length?'先核对使用许可并试听，每段最长 4 秒。候选不代表已匹配。':
+     found.state==='insufficient'?'旋律证据不足，请再唱一段有变化的旋律。':'没有找到可用候选。可以重唱或手选歌曲。');
+ }
+ async function find(){
+   cancel();
+   const id=serial,rows=duet.catalog().filter(permitted),take=duet.snapshot().take;
+   if(!take)return status('请先录唱、导入练唱或使用分析台选区。');
+   if(!rows.length)return status('没有可用的人声参考，请打开已获授权的本机曲库目录。');
+   if(!window.VoiceAlignment?.frames||!window.VoiceAlignment.open||!window.VoiceAlignment.clear)return status('对齐工具未就绪。可先手选歌曲。');
+   status('正在本机查找相近的旋律…');
+   try{
+     const frames=await window.VoiceAlignment.frames(take);
+     if(!live(id))return;
+     query=frames;
+     results(identifyMelody(frames,rows),rows);
+   }catch{if(live(id))status('暂时无法识别，请更换录音或手选歌曲。')}
+ }
+ duet.registerTool((el,s)=>{
+   release();panel=el;revision=s.revision;
+   el.innerHTML='<h3>按练唱旋律找歌</h3><p class="note">仅查本机曲库。重新查找或更换版本会清除上次对齐与比较。</p>'+
+     '<div class="wrapflex">'+button('songFind',s.reference?'重新查找 / 更正版本':'查找候选','primary')+
+     button('songReject','都不是')+button('songRetry','再唱一段')+button('songManual','手选歌曲')+'</div>'+
+     '<p id="songStatus" role="status"></p><div class="wrapflex"><label><input type="checkbox" id="songPermit">已确认所选版本允许本机回听和分析</label>'+
+     button('songStop','停止试听','small')+'<input id="songWav" type="file" accept=".wav" hidden></div><div id="songChoices"></div>';
+   on('songFind',find);
+   on('songReject',()=>{cancel();status('已取消匹配，保留本次练唱。')});
+   on('songRetry',()=>{cancel();$('duetRecord').click()});
+   on('songManual',()=>{cancel();$('duetSearch').focus?.();$('duetSearch').scrollIntoView({block:'nearest'})});
+   on('songStop',()=>{resetChoice();status('试听已停止。')});
+   $('songPermit').onchange=()=>{if(!$('songPermit').checked){resetChoice();linked=null;status('未确认授权，无法回放。')}};
+ });
+ document.addEventListener?.('click',e=>{if(player&&!panel.contains(e.target)){stop();status('试听已停止。')}},true);
+ if(typeof MutationObserver!=='undefined'){
+   new MutationObserver(()=>{if($('lab').hidden||!panel?.isConnected)release()})
+     .observe($('lab'),{attributes:true,attributeFilter:['hidden'],childList:true});
+ }
+})(window.VoiceDuet);
+
 function lab(practice){
  const pair=practice?reviewPair:manualPair;
  const [a,b]=practice?[practice.start,practice.end]:wind(),frames=practice?practice.frames:part();
