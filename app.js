@@ -413,6 +413,7 @@ function draw(){
  const box=dragPreview||selection;
  positionBox(plotBox,box,left,right,xp);
  positionBox(waveBox,box,0,dur,t=>t/dur*ww);
+ positionGrips(box);
  drawEvidence();cursor();
 }
 function drawBackground(){
@@ -448,17 +449,88 @@ markers(g,xp,bottom,left,right);
 let last=-1;g.font='600 13px sans-serif';for(let z of words)if(intersects(z,left,right)){let x=xp((z.start+z.end)/2),str=z.text.slice(0,8),tw=g.measureText(str).width;if(x-tw/2<last+4)continue;last=x+tw/2;g.fillStyle=sp?'#fff':selection&&intersects(z,...selection)?'#3158d0':'#506286';g.fillText(str,x,12)}
 g.restore();$('legend').innerHTML=pitch?'<b></b>主旋律 '+(score.length?'<b class="ref"></b>参考音':'')+'<b class="aux"></b>弱证据':sp?'频率 Hz · 亮色表示能量较强':'<b></b>相对电平 dBFS';if(focused?.guidance.issues.length||evs.some(z=>z.id.startsWith('review.')&&intersects(z,left,right)))$('legend').innerHTML+='<b style="background:#e57548"></b>重点复听'}
 function zoom(k,t=(left+right)/2){let span=Math.min(dur,Math.max(.65,(right-left)*k));left=clamp(t-span/2,0,dur-span);right=left+span;draw()}
-on('plus',()=>zoom(.55,selection?(selection[0]+selection[1])/2:undefined));on('minus',()=>zoom(1.8));on('fit',()=>zoom(1000));
+// View changes never select audio. In the close view, a 10 ms grid is
+// available only when its points are at least two CSS pixels apart.
+let priorView=null;
+const grips=[$('startGrip'),$('endGrip')];
+function positionGrips(box){
+ if(priorView?.version!==version)priorView=null;
+ $('zoomRange').textContent=priorView?'返回原视图':'局部放大';
+ const points=box?.map(t=>Math.round(t*16000));
+ const count=points&&points[1]-points[0];
+ $('rangeReadout').textContent=points?rnd(count/16000,7)+' 秒 · '+count+' 样本':'单击定位，拖动选区';
+ grips.forEach((el,i)=>{
+   el.hidden=!box||box[i]<left||box[i]>right;
+   if(el.hidden)return;
+   el.style.left=xp(box[i])+'px';
+   el.setAttribute?.('aria-valuemin',i?(points[0]+1)/16000:0);
+   el.setAttribute?.('aria-valuemax',i?samples.length/16000:(points[1]-1)/16000);
+   el.setAttribute?.('aria-valuenow',points[i]/16000);
+   el.setAttribute?.('aria-valuetext',points[i]/16000+' 秒');
+ });
+}
+on('zoomRange',()=>{
+ if(!dur||drag)return;
+ if(priorView?.version===version){
+   ({left,right}=priorView);priorView=null;draw();return;
+ }
+ priorView={left,right,version};
+ const [a,b]=selection||[audio.currentTime,audio.currentTime];
+ zoom(Math.min(1,(b-a)*1.5/(right-left)),(a+b)/2);
+});
+on('plus',()=>zoom(.55,selection?(selection[0]+selection[1])/2:undefined));on('minus',()=>zoom(1.8));
+on('fit',()=>{priorView=null;zoom(1000)});
 $('views').onclick=e=>{let v=e.target.closest('button')?.dataset.view;if(v){view=v;draw();syncTabs()}};
 $('wave').onpointerdown=e=>{let t=e.offsetX/$('wave').clientWidth*dur;seek(t);zoom(1,t)};
 let drag=null,dragPreview=null,pendingMove=null,moveQueued=false;
-$('plot').onpointerdown=e=>{
- if(drag||e.isPrimary===false||e.button>0)return;
+function adjustEdge(points,edge,sample){
+ const [a,b]=points;
+ return edge===0?[clamp(sample,0,b-1),b]:[a,clamp(sample,a+1,samples.length)];
+}
+function setEdge(points){
+ const [a,b]=boundsSamples();
+ if(points[0]===a&&points[1]===b)return;
+ select({start:points[0]/16000,end:points[1]/16000},false,words.includes(selectedEvent)?selectedEvent:null);
+}
+grips.forEach((el,i)=>{
+ el.onpointerdown=e=>beginPointer(e,i);
+ el.onkeydown=e=>{
+   if(!selection||drag||editDirty)return;
+   const d={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];
+   if(!d&&e.key!=='Home'&&e.key!=='End')return;
+   e.preventDefault();
+   const points=boundsSamples();
+   const sample=d?points[i]+d*(e.shiftKey?1:160):e.key==='Home'?0:samples.length;
+   setEdge(adjustEdge(points,i,sample));
+ };
+});
+function beginPointer(e,edge=null){
+ if(drag||e.isPrimary===false||e.button>0||edge!==null&&(!selection||editDirty))return;
+ const plot=$('plot'),x=edge===null?e.offsetX:e.clientX-plot.getBoundingClientRect().left;
  pendingMove=null;
- drag={x:e.offsetX,t:tp(e.offsetX),pointer:e.pointerId,version};
- $('plot').setPointerCapture(e.pointerId);audio.pause();
+ drag={x,pointer:e.pointerId,version,key:sliceKey(),edge,
+   gap:edge===null?0:xp(selection[edge])-x,points:boundsSamples()};
+ plot.setPointerCapture(e.pointerId);audio.pause();
  statusBand.style.visibility='hidden';
-};
+}
+$('plot').onpointerdown=e=>beginPointer(e);
+function pointerSamples(from,x){
+ const step=(right-left)/(W()-L()-6);
+ const sample=px=>{
+   const t=tp(px);
+   const snapped=priorView&&step<=.005&&t>left&&t<right?clamp(Math.round(t*100)/100,left,right):t;
+   return Math.round(snapped*16000);
+ };
+ if(from.edge!==null){
+   if(x===from.x)return null;
+   const points=adjustEdge(from.points,from.edge,sample(x+from.gap));
+   return points[from.edge]===from.points[from.edge]?null:points;
+ }
+ // At overview scale a real short selection may occupy only two pixels.
+ if(Math.abs(from.x-x)<clamp(.04/step,1,4))return null;
+ const a=sample(from.x),b=sample(x);
+ return a===b?null:[Math.min(a,b),Math.max(a,b)];
+}
 $('plot').onpointermove=e=>{
  if(drag&&drag.pointer!==e.pointerId)return;
  pendingMove={offsetX:e.offsetX,offsetY:e.offsetY,pointerId:e.pointerId,version};
@@ -473,9 +545,9 @@ function flushPointer(){
  if(!e||e.version!==version||drag&&drag.version!==version)return;
  let t=tp(e.offsetX),local=checkedSegment(),z=local&&!local.eligibility?.listenOnly&&t>=local.start&&t<local.end?local.frames[clamp(Math.round((t-local.start)*100),0,local.frames.length-1)]:F[clamp(Math.round(t*100),0,F.length-1)];if(!z)return;
 if(drag&&drag.pointer===e.pointerId){
- const moved=Math.abs(drag.x-e.offsetX)>4;
- if(moved||dragPreview){
-   dragPreview=moved?[Math.min(drag.t,t),Math.max(drag.t,t)]:null;
+ const points=pointerSamples(drag,e.offsetX);
+ if(points||dragPreview){
+   dragPreview=points&&points.map(v=>v/16000);
    draw();
  }
 }
@@ -485,13 +557,15 @@ function finishPointer(e,cancel){
  if(!drag||e.pointerId!==drag.pointer)return;
  const from=drag,redraw=!!dragPreview;
  drag=dragPreview=pendingMove=null;show('hover',0);
- if(cancel||from.version!==version){if(redraw)draw();else drawEvidence();return}
- const t=tp(e.offsetX);
- if(Math.abs(e.offsetX-from.x)<=4||t===from.t){
+ if(cancel||from.version!==version||from.key!==sliceKey()){if(redraw)draw();else drawEvidence();return}
+ const points=pointerSamples(from,e.offsetX);
+ if(!points){
    if(redraw)draw();else drawEvidence();
-   seek(t);return;
+   if(from.edge===null)seek(tp(e.offsetX));
+   return;
  }
- select({start:Math.min(from.t,t),end:Math.max(from.t,t)},false);
+ if(from.edge!==null)setEdge(points);
+ else select({start:points[0]/16000,end:points[1]/16000},false);
 }
 $('plot').onpointerup=e=>finishPointer(e,false);
 $('plot').onpointercancel=$('plot').onlostpointercapture=e=>finishPointer(e,true);
@@ -532,7 +606,7 @@ if(highs.includes(z)&&words.length)selectedEvent=words.find(u=>u.start===z.start
 if(b>right||a<left||right-left>40&&b-a<5){let size=Math.min(dur,Math.max(6,(b-a)*2.1,Math.min(right-left,14)));left=clamp((a+b-size)/2,0,dur-size);right=left+size}
 audio.pause();clearPlayback();seek(a);draw();detail();if(play)playPart();
 $$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.dataset.row]===(keepWord||z)))}
-on('allsel',()=>{cancelEdits();resetSegment();selectedEvent=selection=null;clearPlayback();zoom(1000);render()});
+on('allsel',()=>{priorView=null;cancelEdits();resetSegment();selectedEvent=selection=null;clearPlayback();zoom(1000);render()});
 function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
 displayed=idx||bad?evs.filter(z=>bad?z.id.startsWith('review.'):!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
@@ -605,7 +679,7 @@ let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filt
 '<details style="margin-top:14px"><summary>更多声学指标</summary><div class="note">'+(v?['原始 H1−H2　'+rnd(q(f.map(z=>z.h12)),1)+' dB','谐噪比估计　'+rnd(q(f.map(z=>z.hnr)),1)+' dB','频谱质心　'+Math.round(q(f.map(z=>z.centroid)))+' Hz','1 kHz 上下能量比　'+rnd(q(f.map(z=>z.bright)),1)+' dB',...(mode==='dry'?['第三谐波相对强度　'+rnd(q(f.map(z=>z.h3Peak).filter(Number.isFinite)),1)+' dB','2.5–3.5 kHz 能量占比　'+rnd(q(f.map(z=>z.clusterDb).filter(Number.isFinite)),1)+' dB','快速调幅相对深度　'+rnd(q(f.map(z=>z.amDepth).filter(Number.isFinite)),3)]:[]),'指标取有效帧中位数。谐波受元音与伴奏影响，不能据此推断声带闭合比例。'].join('<br>'):'有效音不足')+'</div></details>';
   if(scope)bindSection(scope);
   if(scope&&!high)on('hearRange',()=>editDirty?commitScope(false,true):playPart());
-  if(reveal&&document.activeElement!==$('sa')&&document.activeElement!==$('sb')){
+  if(reveal&&!grips.includes(document.activeElement)&&document.activeElement!==$('sa')&&document.activeElement!==$('sb')){
     const head=$('details').querySelector('.mixsummary'), rect=head.getBoundingClientRect();
     if(rect.height&&(rect.bottom>window.innerHeight||rect.top<0))head.scrollIntoView({block:'nearest'});
   }
