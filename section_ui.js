@@ -140,6 +140,50 @@ function checkMarkup(checks){
  return '<div class="voicechecks">'+checks.map(c=>'<details class="'+c.state+'"><summary><span>'+esc(c.label)+'</span><b>'+checkLabel(c)+'</b></summary><div>'+esc(c.reason)+'</div></details>').join('')+'</div>';
 }
 const issueTime=z=>time(z.start,2)+' – '+time(z.end,2);
+// UI, reports and CSV use the same scope and decision. Keep raw measures
+// separate: a skipped check is neither an error nor a successful performance.
+function songHighs(){
+ if(VoiceHigh.listenOnly(samples?.length))return [];
+ return highs.filter(z=>!VoiceHigh.listenOnly(Math.round(z.end*16000)-Math.round(z.start*16000)));
+}
+function reviewData(s){
+ const start=s?s.start:0,end=s?s.end:dur,kind=s?s.mode:mode;
+ const result=s?s.guidance:guidance,eligibility=s?s.eligibility:wholeCheck.eligibility;
+ const count=s?s.metrics?.sampleCount:samples?.length;
+ const skipped=VoiceHigh.listenOnly(count)||eligibility?.listenOnly;
+ const issues=skipped?[]:result.issues,checks=skipped?[]:s?s.checks:wholeCheck.checks;
+ const unknown=!eligibility?.canReview?.mix&&!checks.some(c=>c.state!=='unknown');
+ const status=skipped?'仅回听':issues.length?'需要复听':unknown?'证据不足':'未检出明确问题';
+ const reason=skipped?(eligibility?.reason||'独立片段不足一秒，仅供回听。'):
+   issues.length?'优先复听'+issues[0].title+'。':unknown?(eligibility?.reason||'没有足够的稳定发声证据。'):'当前范围没有需要纠正的具体问题。';
+ const track=comparedAudio?'分离人声':kind==='mix'?'带伴奏':'清唱';
+ const summary={scope:s?'选区':'全曲',start,end,track,status,reason,listenOnly:!!skipped,issueCount:issues.length,reference:score.length?'已导入参考谱':'无参考谱'};
+ return {summary,issues,checks};
+}
+function reviewHeading(v){
+ const stamp=t=>time(t,Math.abs(t*100-Math.round(t*100))<1e-7?2:7);
+ return [v.scope,stamp(v.start)+' – '+stamp(v.end),v.track,v.reference,v.status].join(' · ');
+}
+function reviewCSV(data){
+ const {summary:s,checks,issues}=data;
+ return [['起始秒','结束秒','问题或检查项','重点位置（秒）','判断依据','可能原因','怎么改','如何验证'],
+   [s.start,s.end,reviewHeading(s),'',s.reason,'','',''],
+   ...checks.map(c=>[s.start,s.end,c.label+' · '+checkLabel(c),'',c.reason,'','','']),
+   ...issues.map(v=>[v.start,v.end,v.title,(v.points||[]).join(' / '),v.evidence,v.cause,v.advice,v.check])];
+}
+function reviewActions(prefix){
+ return button(prefix+'Record','录第二遍','small')+button(prefix+'Compare','对比','plain small');
+}
+function bindPractice(prefix,s){
+ on(prefix+'Record',()=>openPractice(s,true));
+ on(prefix+'Compare',()=>openPractice(s,false));
+}
+function listenIssue(z,context=false){
+ const f=z.focus||z;
+ if(editDirty)return;
+ if($('isolate').classList.contains?.('active')){$('isolate').classList.remove('active');setAudio(original)}
+ playWindow(context?f.start-1:f.start,context?f.end+1:f.end);
+}
 function replayPanel(range,label){
  const s=checkedSegment();
  if(s?.eligibility?.listenOnly)label='仅回听 · '+rnd(s.metrics.sampleCount/16000,5)+' 秒';
@@ -182,8 +226,7 @@ function bindIssue(s,z,i){
  const live=()=>s===checkedSegment()&&!editDirty;
  on('hearIssue'+i,()=>{
    if(!live())return;
-   const f=z.focus||z;
-   playWindow(Math.max(s.start,f.start),Math.min(s.end,f.end));
+   listenIssue(z);
  });
  on('contextIssue'+i,()=>{
    if(!live())return;
@@ -204,40 +247,43 @@ function bindIssue(s,z,i){
  });
 }
 function sectionPanel(s){
- if(s.eligibility?.listenOnly)return '<div class="scopeNote">'+esc(s.eligibility.reason)+
+ const {summary,checks,issues:list}=reviewData(s);
+ const heading='<p class="scopeNote reviewHeading">'+esc(reviewHeading(summary))+'</p>';
+ if(summary.listenOnly)return heading+'<div class="scopeNote">'+esc(summary.reason)+
    (phraseFor(s)?' '+button('expandPhrase','选整句','plain small')+'<div id="phrasePreview" aria-live="polite"></div>':
     '请手动拖选包含前后发声的完整乐句。')+'</div>';
- const list=s.guidance.issues;
   const card=(v,i)=>'<article class="issueCard"><small>'+issueTime(v)+'</small><strong>'+esc(v.title)+'</strong>'+
-    '<div class="wrapflex"><button class="small primary" id="hearIssue'+i+'" data-listenissue="'+i+'">听这一处</button><button class="small plain" id="contextIssue'+i+'" data-scopeissue="'+i+'">带前后句重算</button></div>'+
+    '<div class="wrapflex"><button class="small primary" id="hearIssue'+i+'" data-listenissue="'+i+'">听这一处</button><button class="small plain" id="contextIssue'+i+'" data-scopeissue="'+i+'">带前后句重算</button>'+(i?'':reviewActions('section'))+'</div>'+
     '<div id="previewIssue'+i+'" aria-live="polite"></div>'+
     '<details><summary>查看复听依据与练法</summary>'+pointLine(v)+factsList(v)+'</details></article>';
-  return '<section class="vocalPanel">'+contextReturn()+'<div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+
+  return '<section class="vocalPanel">'+contextReturn()+'<div class="flex spread"><h3>选区点评</h3>'+button('sectionReport','导出选区报告','plain small')+'</div>'+heading+
     (list.length?'<div class="listenFirst">优先复听 · 原分析范围 '+issueTime(s)+'</div>'+card(list[0],0):
-      '<div class="scopeNote">'+esc(s.metrics.voicedFrames<12?'人声证据不足，暂不评价表现。':s.checks.every(c=>c.state==='unknown')?'当前没有合适的稳定段。可以选同一个字的持续元音，保留一秒以上。':'这段暂未标出明确的演唱问题。点下方两项查看依据。')+'</div>')+
+      '<div class="scopeNote">'+esc(summary.reason)+'</div>')+
     (list.length>1?'<details class="otherIssues"><summary>另有 '+(list.length-1)+' 处可复听</summary>'+list.slice(1).map((v,i)=>card(v,i+1)).join('')+'</details>':'')+
-    checkMarkup(s.checks)+
+    checkMarkup(checks)+
     (s.limitations.length?'<div class="scopeNote">'+esc(s.limitations.join(' '))+'</div>':'')+
   '</section>';
 }
 function bindSection(s){
- if(s.eligibility?.listenOnly){
+ if(reviewData(s).summary.listenOnly){
    if(!editDirty)put('scopeStatus','仅回听 · '+s.metrics.sampleCount+' 样本 · 保留原曲音高和字界');
    offerPhrase(s);return;
  }
  on('sectionReport',()=>exportSection(s));
  bindReturn();
+ if(s.guidance.issues.length)bindPractice('section',s);
  s.guidance.issues.forEach((z,i)=>bindIssue(s,z,i));
 }
 function scopeReport(s){
  if(!s)return '';
- const m=s.metrics;
- if(s.eligibility?.listenOnly)return '<h2>选区仅回听　'+issueTime(s)+'</h2><p>'+esc(s.guidance.summary)+' 原曲轨迹 · '+m.sampleCount+' 样本</p>';
+ const m=s.metrics,{summary,checks,issues}=reviewData(s);
+ const heading='<p>'+esc(reviewHeading(summary))+' · '+m.sampleCount+' 样本</p>';
+ if(summary.status==='仅回听')return '<h2>选区仅回听</h2>'+heading+'<p>'+esc(summary.reason)+'</p>';
  return '<h2>选区复算　'+issueTime(s)+'</h2><p>'+esc(s.words.map(z=>z.text).join('').slice(0,80))+'　'+(s.mode==='dry'?'清唱':'带伴奏')+'　'+m.frameCount+' 帧 · 有效音高覆盖 '+m.voicedPct+'%'+(m.hz?' · 中位音 '+note(m.hz)+' / '+Math.round(m.hz)+' Hz':'')+'</p>'+
- '<p>'+esc(s.guidance.summary)+'</p>'+
- s.checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
- s.guidance.issues.map(v=>'<article><h3>'+issueTime(v)+'　'+esc(v.title)+'</h3>'+pointLine(v)+factsList(v)+'</article>').join('')+
- (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck?'<p>'+esc(z.crossCheck)+'</p>':'')+'</article>').join(''):'')+
+ heading+'<p>'+esc(summary.reason)+'</p>'+
+ checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
+ issues.map(v=>'<article><h3>'+issueTime(v)+'　'+esc(v.title)+'</h3>'+pointLine(v)+factsList(v)+'</article>').join('')+
+ (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.result)+'　'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck?'<p>'+esc(z.crossCheck)+'</p>':'')+'</article>').join(''):'')+
  '<p>'+esc(s.limitations.join(' '))+' 使用本段的实际音频重算，全曲只提供音区和电平参照。录音不能直接确认气流或喉部肌肉状态。</p>';
 }
 function exportSection(s){

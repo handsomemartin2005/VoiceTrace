@@ -129,12 +129,40 @@ const ctx=vm.createContext(sandbox);
  registry.sectionReport.click();
  let text=await downloads.pop()[1].text();assert.match(text,/挤卡感/);assert.match(text,/声迹/);
  registry.export.click();
- registry.exportLocalCSV.click();assert.match(await downloads.pop()[1].text(),/同音突然加重/);
+ registry.exportLocalCSV.click();const localCSV=await downloads.pop()[1].text();assert.match(localCSV,/同音突然加重/);
  registry.json.click();let d=JSON.parse(await downloads.pop()[1].text());
  assert.equal(d.selectionAnalysis.start,4.2);assert.equal(d.selectionAnalysis.end,7.8);
  assert(d.selectionAnalysis.guidance.issues[0].points[0]>4.2);
+ const headline='选区 · 00:04.20 – 00:07.80 · 清唱 · 无参考谱 · 需要复听';
+ assert(text.includes(headline)&&localCSV.includes(headline)&&registry.details.innerHTML.includes(headline));
+ assert.equal(d.selectionAnalysis.review.status,'需要复听');assert.equal(d.review.scope,'全曲');
+ assert.equal(d.selectionAnalysis.review.issueCount,d.selectionAnalysis.guidance.issues.length);
+ assert(!d.reference.length);
+ registry.hcsv.click();assert.equal((await downloads.pop()[1].text()).split('\r\n').length-1,d.highNotes.length);
+ registry.report.click();const wholeReport=await downloads.pop()[1].text();
+ assert.match(wholeReport,/全曲优先点评/);assert.doesNotMatch(wholeReport,/选区复算|选区高音与混声/);
  run('close();reviewPanel()');assert.match(registry.review.innerHTML,/选区/);
  registry.scopeGlobal.click();assert.match(registry.review.innerHTML,/气息稳定性/);registry.scopeLocal.click();
+ {
+  const scope=run('checkedSegment()'),n=requests.length;
+  assert.equal(+registry.reviewCount.textContent,scope.guidance.issues.length);
+  run('tab="flags";rows()');
+  assert(registry.rows.innerHTML.includes(headline)&&registry.review.innerHTML.includes(headline));
+  assert.equal(run('displayed.length'),scope.guidance.issues.length);
+  registry.focus0.click();assert.equal(run('stopAt'),scope.guidance.issues[0].end);run('audio.pause()');
+  registry.rows.onclick({target:{closest:()=>({dataset:{row:'0'}})}});
+  assert.equal(run('audio.currentTime'),scope.guidance.issues[0].start);run('audio.pause()');
+  registry.reviewCompare.click();assert.equal(run('reviewPair[0].x.length'),57600);
+  assert(!run('reviewPair[1]'));
+  const record=run('record'),decode=run('decode');
+  sandbox.record=done=>{sandbox.done=done};sandbox.decode=async()=>run('samples.slice(67200,124800)');
+  try{
+   registry.reviewRecord.click();await sandbox.done(new Blob([]));
+   assert.equal(run('reviewPair[1].x.length'),57600);assert.match(registry.abbox.innerHTML,/B 相对 A/);
+  }finally{sandbox.record=record;sandbox.decode=decode}
+  assert.equal(requests.length,n);assert(run('checkedSegment()')===scope);
+  run('go("desk");tab="words";rows()');
+ }
  const count=run('segSeq');registry.rescan.click();assert(run('segSeq')>count);
  const clickRow=i=>registry.rows.onclick({target:{closest:()=>({dataset:{row:String(i)}})}});
  const pointer=(event,t)=>registry.plot['onpointer'+event]({offsetX:run('xp('+t+')'),offsetY:60,pointerId:1});
@@ -175,12 +203,22 @@ const ctx=vm.createContext(sandbox);
  assert.match(registry.hover.textContent,/440 Hz/);[p.f,neighbor.f]=saved;
  input(4.33,4.46);shortAt(4.33,4.46,before+4);
  run('reviewPanel()');assert.match(registry.review.innerHTML,/仅供回听/);assert.doesNotMatch(registry.review.innerHTML,/证据不足|选区重算中/);
+ registry.export.click();registry.exportLocalCSV.click();
+ const shortCSV=await downloads.pop()[1].text();assert.match(shortCSV,/"4\.33","4\.46".*仅回听/);
+ assert.equal(shortCSV.split('\r\n').length,2);
+ registry.exportSection.click();assert.match(await downloads.pop()[1].text(),/选区仅回听/);
+ registry.json.click();const only=JSON.parse(await downloads.pop()[1].text()).selectionAnalysis.review;
+ assert.equal(only.status,'仅回听');assert.equal(only.issueCount,0);
+ run('close();lab()');assert.doesNotMatch(registry.todo.innerHTML,/class="coach"/);
+ assert(registry.reviewCount.hidden);
  registry.sa.value='8';registry.sb.value='0';registry.rescan.click();assert.match(registry.scopeStatus.textContent,/时间无效/);
  // An already terminated worker's late answer must not replace a new selection.
  const prevWorker=sandbox.Worker, delayed=[];
  sandbox.Worker=class{terminate(){}postMessage(data){delayed.push({w:this,data})}};
  run('select(words[0],false);select(words[1],false);select(words[2],false)');
  assert.equal(delayed.length,3);assert.equal(delayed[0].data.x.length,57600);
+ run('reviewPanel()');assert.doesNotMatch(registry.review.innerHTML,/气息稳定性|全曲优先点评/);
+ assert(registry.reviewExport.disabled);
  assert.equal(delayed[1].data.first,67200);assert(!delayed[1].data.frames);
  const reply=({w,data})=>{let self={};workerFunction(self,r=>w.onmessage({data:r}));self.onmessage({data})};
  reply(delayed[2]);assert.equal(run('checkedSegment().start'),8.2);
@@ -203,11 +241,20 @@ const ctx=vm.createContext(sandbox);
    assert.equal(run('displayed.length'),n<16000?0:1);assert.match(registry.rows.innerHTML,n<16000?/共 0 段/:/共 1 段/);
    run('select({start:0,end:dur},false)');
    assert.equal(requests.length,prior+(n<16000?0:1));
+   if(n<16000){
+     registry.allsel.click();assert.doesNotMatch(registry.details.innerHTML,/混声倾向|怎么练/);
+     registry.export.click();registry.json.click();const data=JSON.parse(await downloads.pop()[1].text());
+     assert.equal(data.review.status,'仅回听');assert(!data.highNotes.length&&!data.review.issueCount);
+     run('close()');
+   }
  }
  await run('loadTake(new Float32Array(32000),"长静音","dry",{demo:true})');check();
  const silence=requests.length;input(.1,1.6);
  assert.equal(requests.length,silence+1);assert(run("checkedSegment().checks.every(c=>c.state==='unknown')"));
  assert.match(registry.details.innerHTML,/证据不足/);
+ registry.export.click();registry.json.click();const quiet=JSON.parse(await downloads.pop()[1].text());
+ assert.equal(quiet.selectionAnalysis.review.status,'证据不足');assert.equal(quiet.selectionAnalysis.review.issueCount,0);
+ run('close()');
  input(.1,.3);shortAt(.1,.3,silence+1);assert.doesNotMatch(registry.details.innerHTML,/id="expandPhrase"/);
  console.log('PASS controls, new PCM for each selection, competing workers, absolute seconds, vocal prompts, selected HTML/JSON/CSV, full/selection review and tiny ranges.');
 

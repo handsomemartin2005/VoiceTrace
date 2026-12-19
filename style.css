@@ -437,4 +437,10 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #review .voicechecks{max-width:680px}#review .voicechecks summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;padding-right:18px}
 #review .voicechecks summary b{margin:0}#review .scopePick{margin-bottom:12px}
 @media(max-width:370px){.voicechecks{grid-template-columns:1fr}.voicechecks summary b,.voicechecks summary span{display:inline;margin-right:5px}}
+.reviewHeading{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#review>.finding,#review .otherIssues{margin-top:14px;overflow-wrap:anywhere}
+#review .otherIssues>summary{cursor:pointer;padding:12px 0;color:var(--blue-ink)}
+#review .finding .wrapflex{gap:8px}
+#review .finding .wrapflex button:focus-visible{outline:3px solid #3159c8;outline-offset:2px}
+@media(max-width:510px){#review .finding .wrapflex button{min-height:44px}}
 

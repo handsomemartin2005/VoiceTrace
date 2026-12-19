@@ -3,11 +3,16 @@ let guidance={issues:[],summary:'',drills:[]}, modelReport='', localTimer=0, pre
 const localEndpoint=location.protocol==='http:'&&location.hostname==='127.0.0.1';
 const isService=()=>!!backend?.ffmpeg;
 function reviewRecording(){
- guidance=buildCoach({frames:F,events:evs,words,mode,against,highs,duration:dur,diagnostics:wholeCheck});
+ const skip=VoiceHigh.listenOnly(samples?.length);
+ guidance=skip?{summary:wholeCheck.eligibility?.reason||'仅供回听',issues:[],drills:[]}:
+   buildCoach({frames:F,events:evs,words,mode,against,highs,duration:dur,diagnostics:wholeCheck});
  for(const z of guidance.issues)z.points=wholeCheck.issues.find(v=>v.kind===z.kind&&Math.abs(v.start-z.start)<.001)?.points||[];
- guidance.checks=wholeCheck.checks;
- put('reviewCount',guidance.issues.length?String(guidance.issues.length):'');
- $('reviewCount').hidden=!guidance.issues.length;
+ guidance.checks=skip?[]:wholeCheck.checks;
+ updateReviewCount(guidance.issues.length);
+}
+function updateReviewCount(n){
+ put('reviewCount',n?String(n):'');
+ $('reviewCount').hidden=!n;
 }
 function openClip(z,context=false){
  if(!z)return;
@@ -17,32 +22,38 @@ function openClip(z,context=false){
 }
 let preferSection=true;
 function reviewPanel(){
- const chosen=checkedSegment(),active=preferSection&&chosen;
- const result=active?chosen.guidance:guidance;
- const checks=active?chosen.checks:wholeCheck.checks;
- const issues=result.issues;
- const card=(z,i)=>'<article class="panel finding"><div class="flex spread"><small class="number">'+String(i+1).padStart(2,'0')+'　'+time(z.start,2)+' – '+time(z.end,2)+'</small><button class="plain small" data-loose="'+i+'">听前后句</button></div><h2>'+esc(z.title)+'</h2>'+pointLine(z)+
- [['判断依据',z.evidence],['可能原因',z.cause],['下一遍怎么改',z.advice],['如何验证',z.check]].map(([k,t])=>'<div class="facts"><b>'+k+'</b><span>'+esc(t)+'</span></div>').join('')+
- '<div class="wrapflex"><button data-focus="'+i+'" class="primary">'+icon('play')+'回听这段</button><button data-practice="'+i+'">存入 A 对比</button></div></article>';
- $('review').innerHTML='<div class="pagehead"><div><h1>演唱点评</h1><p class="muted">'+esc(file)+'　·　'+(mode==='dry'?'独唱':'带伴奏')+'　·　'+time(dur,0)+'</p></div><div class="wrapflex">'+button('reviewDesk','返回分析台')+button('reviewExport','导出报告','primary')+'</div></div>'+
- (selection?'<div class="wrapflex scopePick">'+button('scopeLocal',chosen?'选区　'+issueTime(chosen):segError?'选区复算失败':'选区重算中…',active?'primary':'')+button('scopeGlobal','全曲',active?'':'primary')+'</div>':'')+
- '<div class="reviewSummary"><h3>'+(isDemo?'合成练声 · 仅用于体验功能':'这次优先听哪里')+'</h3><p>'+esc(result.summary)+'</p>'+checkMarkup(checks)+(active?'<p class="note">'+esc(chosen.limitations.join(' '))+'</p>':'')+'</div>'+
- '<div class="cols">'+issues.map(card).join('')+'</div>'+
- '<h2 style="margin:24px 0 12px">本次练习</h2><div class="cols">'+result.drills.map(d=>'<article class="panel finding"><h3>'+esc(d.title)+'</h3><p>'+esc(d.text)+'</p></article>').join('')+'</div>'+
- '<div class="wrapflex" style="margin:18px 0">'+button('toLab','进入练习室','primary')+button('goLearn','训练我的模型')+'</div><p class="note">同一字可能包含多个技巧。相邻音、相近音高和另一遍录音能帮助排除伴奏及力度变化造成的误判。</p>';
- on('reviewDesk',()=>go('desk'));on('reviewExport',()=>active?exportSection(chosen):$('export').click());
+ const chosen=checkedSegment(),local=!!selection&&preferSection;
+ const active=local?chosen:null,pending=local&&!chosen;
+ const view=pending?null:reviewData(active),issues=view?.issues||[];
+ updateReviewCount(issues.length);
+ const card=(z,i)=>'<article class="panel finding"><div class="flex spread"><small class="number">'+(i?'复听':'优先复听')+'　'+issueTime(z)+'</small><button class="plain small" id="loose'+i+'">听前后句</button></div><h2>'+esc(z.title)+'</h2>'+pointLine(z)+
+   factsList(z)+'<div class="wrapflex">'+button('focus'+i,'听问题处','primary small')+(i?'':reviewActions('review'))+'</div></article>';
+ $('review').innerHTML='<div class="pagehead"><div><h1>演唱点评</h1><p class="muted">'+esc(file)+(isDemo?' · 合成练声':'')+'</p></div><div class="wrapflex">'+button('reviewDesk','返回分析台')+button('reviewExport','导出'+(local?'选区':'全曲')+'报告','primary')+'</div></div>'+
+  (selection?'<div class="wrapflex scopePick">'+button('scopeLocal',chosen?'选区　'+issueTime(chosen):segError?'选区复算失败':'选区重算中…',local?'primary':'')+button('scopeGlobal','全曲',local?'':'primary')+'</div>':'')+
+  (pending?'<p class="scopeNote">'+(segError?'选区复算失败，请返回分析台重试。':'正在准备选区结果。')+'</p>':
+   '<div class="reviewSummary"><h3>'+esc(reviewHeading(view.summary))+'</h3><p>'+esc(view.summary.reason)+'</p>'+checkMarkup(view.checks)+(active?'<p class="note">'+esc(active.limitations.join(' '))+'</p>':'')+'</div>'+
+   (issues.length?card(issues[0],0):'')+
+   (issues.length>1?'<details class="otherIssues"><summary>其他 '+(issues.length-1)+' 处可复听</summary>'+issues.slice(1).map((z,i)=>card(z,i+1)).join('')+'</details>':''))+
+  '<div class="wrapflex" style="margin:18px 0">'+button('toLab','进入练习室')+button('goLearn','训练我的模型')+'</div><p class="note">相邻音、相近音高和另一遍录音能帮助排除伴奏及力度变化造成的误判。</p>';
+ on('reviewDesk',()=>go('desk'));$('reviewExport').disabled=pending;
+ on('reviewExport',()=>{if(!pending){if(local)exportSection(chosen);else $('export').click()}});
  if(selection){
    $('scopeLocal').disabled=!chosen;
    on('scopeLocal',()=>{preferSection=true;reviewPanel()});
    on('scopeGlobal',()=>{preferSection=false;reviewPanel()});
  }
  on('toLab',()=>go('lab'));on('goLearn',showTrainer);
- $$('[data-focus]').forEach(b=>b.onclick=()=>openClip(issues[+b.dataset.focus]));
- $$('[data-loose]').forEach(b=>b.onclick=()=>openClip(issues[+b.dataset.loose],true));
- $$('[data-practice]').forEach(b=>b.onclick=()=>{let z=issues[+b.dataset.practice];if(z.end-z.start>30||z.end-z.start<.18)return notify('请在分析台拖选 0.2–30 秒的有声片段。');select(z,false);go('lab');$('setA').click()});
+ issues.forEach((z,i)=>{
+   on('focus'+i,()=>listenIssue(z));
+   on('loose'+i,()=>listenIssue(z,true));
+ });
+ if(issues.length)bindPractice('review',active);
 }
 function reportIntro(){
- return '<h2>全曲优先点评</h2><p>'+esc(guidance.summary)+'</p>'+wholeCheck.checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+guidance.issues.map((z,i)=>'<article style="border:1px solid #d6e3fd;border-radius:12px;padding:0 20px;margin:12px 0;break-inside:avoid"><h3>'+(i+1)+'　'+time(z.start,2)+' – '+time(z.end,2)+'　'+esc(z.title)+'</h3>'+pointLine(z)+'<p><b>依据　</b>'+esc(z.evidence)+'</p><p><b>可能原因　</b>'+esc(z.cause)+'</p><p><b>怎么改　</b>'+esc(z.advice)+'</p><p><b>如何验证　</b>'+esc(z.check)+'</p></article>').join('')+'<h2>本次练习</h2>'+guidance.drills.map(d=>'<p><b>'+esc(d.title)+'</b>　'+esc(d.text)+'</p>').join('')
+ const {summary,checks,issues}=reviewData(null);
+ return '<h2>全曲优先点评</h2><p>'+esc(reviewHeading(summary))+'</p><p>'+esc(summary.reason)+'</p>'+
+   checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
+   issues.map((z,i)=>'<article><h3>'+(i?'':'优先复听 · ')+issueTime(z)+'　'+esc(z.title)+'</h3>'+pointLine(z)+factsList(z)+'</article>').join('');
 }
 function showTrainer(){
  modal('训练我的模型','<p>只用你手动确认过的正例和反例。自动候选不会当作训练答案。训练在本机运行，不上传音频。</p>'+

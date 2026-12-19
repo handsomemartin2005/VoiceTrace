@@ -55,7 +55,7 @@ const pickHigh=(items,scope=null)=>{
 };
 function rangeHighs(a,b){
  const focus={start:a,end:b};
- return highs.filter(z=>VoiceHigh.overlap(z,focus)>=Math.min(.09,.35*(z.end-z.start),.5*(b-a)));
+ return songHighs().filter(z=>VoiceHigh.overlap(z,focus)>=Math.min(.09,.35*(z.end-z.start),.5*(b-a)));
 }
 function highPanel(z,local){
  if(!z)return selection?replayPanel({start:selection[0],end:selection[1]},'暂无可评估的持续高音'):'';
@@ -148,7 +148,7 @@ original=URL.createObjectURL(wav(x));setAudio(original);dur=x.length/16000;sourc
 if(entryOptions.includes(config.entryNote))entryNote=config.entryNote;mode=kind;isDemo=demo;file=name;F=out.frames;beat=config.beat||out.beat;offset=config.offset||0;words=startWords.map(z=>({...z,source:z.source||'自动转写·估时'}));lyricText=config.lyricText||'';score=config.score||[];marks=config.marks||[];refFormat=config.refFormat||'';left=0;right=Math.min(dur,config.view||16);spec=null;selection=null;selectedEvent=null;tab=config.sel?'highs':'events';view='pitch';$('filter').value='';$('mode').value=kind;
 put('filename',file);put('meta',[demo?(personal&&config.sel?'副歌已标字 · 01:09–02:00':'示范音频'):'本机录音分析',time(dur,0),kind==='dry'?'清唱模式':'伴奏模式','16 kHz'].join('　·　'));put('total',' / '+time(dur,0));
 processTake();if(!F.some(valid))warnings.push('没有找到可靠的音高，检查是否为空录音。');
-const highlight=!demo&&!config.sel&&pickHigh(highs.filter(z=>z.end-z.start>=.22&&z.mix.reg));
+const highlight=!demo&&!config.sel&&pickHigh(songHighs().filter(z=>z.end-z.start>=.22&&z.mix.reg));
 if(highlight)tab='highs';
 let first=words[startWords.indexOf(config.sel)]||config.sel||highlight||evs.find(z=>z.id==='pitch.vibrato'&&z.start<right)||evs.find(z=>z.id.startsWith('pitch.')&&z.end-z.start>.15)||evs[0];
 preferSection=!!config.sel;
@@ -297,7 +297,7 @@ let f=held.map(z=>z.f),levels=held.map(z=>z.db),a=q(f,.02),b=q(f,.98),span=f.len
 let c=against.filter(n=>n.cents!=null).map(n=>Math.abs(n.cents)),ms=against.filter(n=>n.ms!=null).map(n=>Math.abs(n.ms)),flags=evs.filter(z=>z.id.startsWith('review.')).length;
 baseStats={range:span,lowHz:rnd(a),highHz:rnd(b),dynamic,bpm:beat.bpm||null,cents:c.length?q(c):null,ms:ms.length?q(ms):null,flags,vibratoCount:evs.filter(z=>z.id==='pitch.vibrato').length,validSeconds:rnd(f.length*.01)};
 let cell=(k,v,u='')=>'<div class="stat"><small>'+k+'</small><b>'+v+'<sup>'+u+'</sup></b></div>';
-$('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · 已指定':' · 估计'),beat.bpm?Math.round(beat.bpm):'—','BPM')+(score.length?cell('音准绝对偏差',baseStats.cents??'—','音分')+cell('起音绝对偏差',baseStats.ms??'—','ms'):cell('电平跨度',dynamic??'—','dB')+cell('重点复听',flags,'处'));
+$('stats').innerHTML=cell('主要音域',span)+cell('速度'+(beat.manual?' · 已指定':' · 估计'),beat.bpm?Math.round(beat.bpm):'—','BPM')+(score.length?cell('音准绝对偏差',baseStats.cents??'—','音分')+cell('起音绝对偏差',baseStats.ms??'—','ms'):cell('电平跨度',dynamic??'—','dB')+cell('全曲复听标记',flags,'处'));
 put('quality',(mode==='mix'?'伴奏模式跟踪主旋律，乐器与和声可能混入。':isDemo&&refFormat==='示范谱'?'合成信号用于检查曲线，不用于评价歌手。':'清唱模式适合单人、无修音的干声。')+(score.length?'偏差取中位数，成功匹配 '+c.length+' / '+score.length+' 个音。':'导入参考谱可对照音准和节奏。'))}
 function syncTabs(){for(let [k,v] of Object.entries({tab,view}))$$('[data-'+k+']').forEach(b=>b.classList.toggle('on',b.dataset[k]===v));show('filter',tab==='events')}
 function render(){syncTabs();setEditor();draw();rows();detail()}
@@ -316,10 +316,21 @@ $$('#rows [data-row]').forEach(r=>r.classList.toggle('chosen',displayed[+r.datas
 on('allsel',()=>{resetSegment();selectedEvent=selection=null;stopAt=null;zoom(1000);render()});
 function rows(){
 let bad=tab==='flags',idx=tab==='events',target=$('rows'),hdr='';
-displayed=idx||bad?evs.filter(z=>bad?z.id.startsWith('review.'):!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
+if(bad){
+ const s=checkedSegment();
+ if(selection&&!s){
+   displayed=[];target.innerHTML='<div class="strip">'+(segError?'选区复算失败':'正在准备选区结果')+'</div>';return;
+ }
+ const view=reviewData(s);
+ displayed=view.issues;
+ target.innerHTML='<div class="strip">'+esc(reviewHeading(view.summary))+' · '+displayed.length+' 处</div>'+
+   displayed.map((z,i)=>'<button data-row="'+i+'" class="row"><span class="time">'+time(z.start,2)+'</span><b>'+esc(z.title)+'</b><span>'+esc(z.evidence)+'</span>'+icon('play')+'</button>').join('');
+ return;
+}
+displayed=idx?evs.filter(z=>!z.id.startsWith('review.')&&(!$('filter').value||z.id.startsWith($('filter').value+'.'))):tab==='words'?words:tab==='score'?against:marks;
 if(tab==='highs'){
- displayed=highs.filter(z=>!VoiceHigh.listenOnly(Math.round(z.end*16000)-Math.round(z.start*16000)));
- target.innerHTML='<div class="strip highfilter"><label>从 <select id="highEntry" aria-label="自动分析混声的起始音">'+entryOptions.map(k=>'<option value="'+k+'" '+(entryNote===k?'selected':'')+'>'+nn(k)+'</option>').join('')+'</select> 起分析混声</label><span>也检查相对高音 · 共 '+displayed.length+' 段</span></div>'+(displayed.length?displayed.map((z,i)=>'<button data-row="'+i+'" class="row '+(selection&&Math.abs(selection[0]-z.start)<.01?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc((z.text&&z.text!==note(z.hz)?z.text+'　':'')+note(z.hz)+' · '+z.hz+' Hz')+'</b><span>'+esc(highText(z))+'</span>'+icon('play')+'</button>').join(''):'<div class="empty">暂无可独立分析的持续高音。短音仍可在曲线和逐字列表中回听。</div>');
+ displayed=songHighs();
+ target.innerHTML='<div class="strip highfilter"><label>从 <select id="highEntry" aria-label="自动分析混声的起始音">'+entryOptions.map(k=>'<option value="'+k+'" '+(entryNote===k?'selected':'')+'>'+nn(k)+'</option>').join('')+'</select> 起分析混声</label><span>全曲高音 · 共 '+displayed.length+' 段</span></div>'+(displayed.length?displayed.map((z,i)=>'<button data-row="'+i+'" class="row '+(selection&&Math.abs(selection[0]-z.start)<.01?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc((z.text&&z.text!==note(z.hz)?z.text+'　':'')+note(z.hz)+' · '+z.hz+' Hz')+'</b><span>'+esc(highText(z))+'</span>'+icon('play')+'</button>').join(''):'<div class="empty">暂无可独立分析的持续高音。短音仍可在曲线和逐字列表中回听。</div>');
  $('highEntry').onchange=()=>{
    const next=+$('highEntry').value;if(!entryOptions.includes(next))return;
    entryNote=next;save('mixEntry',next);processTake();selectedEvent=null;render();
@@ -328,23 +339,29 @@ if(tab==='highs'){
  return
 }
 if(!displayed.length){
-let [t,b,act]=({words:['导入歌词后可按字回听。','导入歌词','lyrics'],score:['需要参考音符才能判断偏高、偏低、抢拍或拖拍。','添加参考谱','score'],marks:['在音高图拖出选区，添加你确认的技巧。','标注选区','mark'],flags:['未触发复听提示，仍可自行选择片段。'],events:['该类别未检出可靠片段。部分音色需要先添加个人范例。','查看识别方法','sources']})[tab];
+let [t,b,act]=({words:['导入歌词后可按字回听。','导入歌词','lyrics'],score:['需要参考音符才能判断偏高、偏低、抢拍或拖拍。','添加参考谱','score'],marks:['在音高图拖出选区，添加你确认的技巧。','标注选区','mark'],events:['该类别未检出可靠片段。部分音色需要先添加个人范例。','查看识别方法','sources']})[tab];
 target.innerHTML='<div class="empty">'+t+(b?'<br>'+button('act',b):'')+'</div>';if(b)on('act',()=>act==='mark'?mark():$(act).click());return}
 if(tab==='words'){
 target.innerHTML='<div class="strip">'+esc(words[0].source)+' · 点字回听，右侧可微调时间</div><div class="wordwrap">'+words.map((z,i)=>'<button data-row="'+i+'" class="'+(z===selectedEvent?'chosen':'')+'"><span>'+esc(z.text)+'<small>'+note(q(section(z.start,z.end).filter(valid).map(v=>v.f)))+'</small></span></button>').join('')+'</div>';return}
 if(tab==='score')hdr='相对参考谱，正值为偏高或偏晚。横线表示证据不足。';
-if(bad)hdr='点击复听。重音、下滑和喊感可能是风格选择。';
+
 if(idx)hdr='共 '+displayed.length+' 个片段 · 允许重叠，声区和音色为听感候选';
 target.innerHTML=(hdr?'<div class="strip">'+hdr+'</div>':'')+displayed.map((z,i)=>{
-let label=tab==='score'?nn(z.midi)+(z.text&&z.text!==nn(z.midi)?' '+z.text:''):(z.present===false?'排除 · ':'')+nameOf(z.id),ex=tab==='score'?rel(z.cents,'音分')+'　'+rel(z.ms,'ms'):bad?((words.filter(w=>intersects(w,z.start,z.end)).map(w=>w.text).join(' ').slice(0,14)||'')+'　'+z.evidence):z.evidence||z.memo||'人工标注';
+let label=tab==='score'?nn(z.midi)+(z.text&&z.text!==nn(z.midi)?' '+z.text:''):(z.present===false?'排除 · ':'')+nameOf(z.id),ex=tab==='score'?rel(z.cents,'音分')+'　'+rel(z.ms,'ms'):z.evidence||z.memo||'人工标注';
 return '<button data-row="'+i+'" class="row '+(z===selectedEvent?'chosen':'')+'"><span class="time">'+time(z.start,2)+'</span><b>'+esc(label)+'</b><span>'+esc(ex)+'</span>'+icon('play')+'</button>'}).join('')}
-$('rows').onclick=e=>{let r=e.target.closest('[data-row]');if(r)select(displayed[+r.dataset.row])};
+$('rows').onclick=e=>{
+ const r=e.target.closest('[data-row]'),z=r&&displayed[+r.dataset.row];
+ if(!z)return;
+ if(tab==='flags')listenIssue(z);else select(z);
+};
 $('filter').innerHTML=opt('','全部类别')+lex.categories.map(z=>opt(z.id,z.name)).join('');
 $('filter').onchange=rows;$('tabs').onclick=e=>{let k=e.target.closest('button')?.dataset.tab;if(k){tab=k;syncTabs();rows();$('rows').scrollTop=0}};
 function detail(){
 stopRaw();
 beginSegment();
 const scope=checkedSegment();
+if(tab==='flags')rows();
+updateReviewCount(selection&&!scope?0:reviewData(scope).summary.issueCount);
 if(!editDirty)put('scopeStatus',!selection?'拖选音高曲线或输入时间，自动重算片段。':scope?
  '选区已重算 · '+scope.metrics.frameCount+' 帧 · 有效音高 '+scope.metrics.voicedPct+'%':segError?'重算失败，请点击重新分析。':'正在重算选区…');
 if(selection&&!scope){
@@ -369,7 +386,7 @@ let sample=best?.evidence||'此处没有足够的技巧判据。可以标注为�
 if(focusMix){row=false;style='高音分析'}
 let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filter(z=>/^(reg|tone|style|review)\./.test(z.id)).map(z=>z.id),...active.map(z=>z.id)].filter(Boolean))).slice(0,12);
   const reveal=scope&&preferSection&&!editDirty&&$('details').querySelector?.('.pending');
-  $('details').innerHTML=highPanel(high,local)+(scope?sectionPanel(scope):'')+
+  $('details').innerHTML=highPanel(high,local)+(scope?sectionPanel(scope):'<p class="scopeNote reviewHeading">'+esc(reviewHeading(reviewData(null).summary))+'</p>')+
     '<div class="selhead"><b>'+esc(e?.id&&(best?.id===e.id||marks.includes(e))?nameOf(e.id):msg||(!selection?'全曲':note(v)+' · 选段'))+'</b><span class="badge '+(row?'warn':'')+'">'+style+'</span></div>'+
 '<div class="note">'+(msg&&e?.id?'「'+esc(msg)+'」 · ':'')+(high?(b-a>high.end-high.start+.20?'选区中位音　':''):'')+(v?note(v)+'　'+Math.round(v)+' Hz　'+rnd(q(f.map(z=>z.db)),1)+' dBFS':'音高不确定')+'　'+rnd(b-a,scope?.eligibility?.listenOnly?5:2)+' 秒</div>'+
 (ref&&selection?'<div class="note">参考 '+nn(ref.midi)+' · '+rel(ref.cents,'音分')+' · '+rel(ref.ms,'ms')+'</div>':'')+
@@ -377,7 +394,6 @@ let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filt
 (best?.compare?button('hearContrast','听同音高对照','plain'):'')+
 (!focusMix&&best&&(!row||!targeted)?'<details><summary>查看技巧判断依据</summary><p>'+esc(sample)+'</p>'+
  (row?'<div class="note"><strong>可能原因</strong>　'+esc(best.cause||whyFlag[best.id]||high?.cause||'')+'</div>':'')+'</details>':'')+
-((scope?.eligibility?.listenOnly||scope?.guidance.issues.length||scope&&scope.metrics.voicedFrames<12)?'':'<div class="coach"><strong>'+(!selection?'从一个字开始':'怎么练')+'</strong>'+esc((focusMix&&high.tip)||(row&&targeted?.advice)||best?.advice||high?.tip||'点击曲线定位，拖选后循环回听。用相同歌词和麦距录一个稍轻的版本，对比字头和收尾。')+'</div>')+
 
 '<div class="wrapflex">'+button('mark','标注与范例')+button('saveRecord','保存练习')+(words.includes(e)?button('cutWord','更新字界'):'')+(marks.includes(e)?button('dropMark','删除标注'):'')+'</div>'+
 '<details style="margin-top:14px"><summary>更多声学指标</summary><div class="note">'+(v?['原始 H1−H2　'+rnd(q(f.map(z=>z.h12)),1)+' dB','谐噪比估计　'+rnd(q(f.map(z=>z.hnr)),1)+' dB','频谱质心　'+Math.round(q(f.map(z=>z.centroid)))+' Hz','1 kHz 上下能量比　'+rnd(q(f.map(z=>z.bright)),1)+' dB',...(mode==='dry'?['第三谐波相对强度　'+rnd(q(f.map(z=>z.h3Peak).filter(Number.isFinite)),1)+' dB','2.5–3.5 kHz 能量占比　'+rnd(q(f.map(z=>z.clusterDb).filter(Number.isFinite)),1)+' dB','快速调幅相对深度　'+rnd(q(f.map(z=>z.amDepth).filter(Number.isFinite)),3)]:[]),'指标取有效帧中位数。谐波受元音与伴奏影响，不能据此推断声带闭合比例。'].join('<br>'):'有效音不足')+'</div></details>';
@@ -443,7 +459,7 @@ $('mf').onchange=async e=>{try{let m=JSON.parse(await e.target.files[0].text());
 $('tf').onchange=async e=>{try{let t=JSON.parse(await e.target.files[0].text());if(!Array.isArray(t)||t.length>500||t.some(z=>!z||!Object.hasOwn(titles,z.id)||z.version!==1||!Number.isFinite(z.start)))throw Error('不支持的范例文件');templates.push(...t);save('templates',templates);refresh();$('model').click()}catch(e){modalError(e.message)}};
 on('detach',()=>{model=null;modelReport='';refresh();close()});on('exportTpl',()=>download('声迹_范例.json',JSON.stringify(templates)));
 $$('[data-del]').forEach(b=>b.onclick=()=>{templates.splice(+b.dataset.del,1);save('templates',templates);refresh();$('model').click()})});
-function go(page){stopRaw();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab();else records()}
+function go(page,practice){stopRaw();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
 $('nav').onclick=e=>{let k=e.target.closest('button')?.dataset.page;if(k)go(k)};
 function lib(){$('dict').innerHTML='<div class="pagehead"><div><h1>技巧库</h1><p class="muted">62 个教学词条和 6 项复听提示 · 点已检出的片段回听</p></div><div class="wrapflex"><input id="search" placeholder="查找混声、Belting…"><select id="cats">'+$('filter').innerHTML+opt('review','问题复听')+'</select></div></div><div id="cards" class="lib"></div>';
 function search(){let kw=$('search').value.trim().toLowerCase(),cat=$('cats').value;$('cards').innerHTML=lex.labels.concat(lex.review_flags.map(v=>({...v,category:'review',observation:v.check,approach:'复听',en:''}))).filter(z=>(!cat||cat===z.category)&&[z.en,z.zh,z.observation,z.caution].join(' ').toLowerCase().includes(kw)).map(z=>{
@@ -478,24 +494,67 @@ let x=part().filter(valid).map(v=>v.f);
 if(!x.length||mid(q(x,.95))-mid(q(x,.05))<5)return '选区音域不足。请用同一元音平顺地上行和下行，覆盖舒适的五度或更宽音程。';
 if(!intervals.length)return '没有找到可靠的音色转折点。无明显断层也可能是平滑过渡。';
 return intervals.slice(0,12).map(z=>{let f=q(section(z.start,z.end).filter(valid).map(v=>v.f));return '<button class="chip" data-jump="'+evs.indexOf(z)+'">'+time(z.start)+' · '+note(f)+' '+nameOf(z.id)+'</button>'}).join(' ')}
-let pair=[],abPlayer=null;
-function lab(){let result=exercise(part()),[a,b]=wind();$('lab').innerHTML='<div class="pagehead"><div><h1>练习室</h1><p class="muted">当前选区　'+esc(file)+'　'+time(a)+' – '+time(b)+'</p></div>'+button('return','回分析台选区')+'</div><div class="cols">'+
+let manualPair=[],reviewPair=[],abPlayer=null;
+function openPractice(s,recordAgain){
+ if(editDirty||s&&s!==checkedSegment())return;
+ const {summary,issues}=reviewData(s),first=issues[0];
+ if(!first)return;
+ const f=first.focus||first,outer=first.analysisRange||summary;
+ // Keep both recordings on the same passage. Never replace the manual pair.
+ let {start,end}=outer;
+ if(end-start>30){
+   const ranges=(s?s.eligibility:wholeCheck.eligibility)?.referenceRanges||[];
+   const r=ranges.find(r=>r.start<=f.start&&r.end>=f.end&&r.end-r.start<=30);
+   if(!r)return notify('请先在分析台选择包含问题处的完整乐句，最长 30 秒。');
+   ({start,end}=r);
+ }
+ const a=Math.round(start*16000),b=Math.round(end*16000);
+ const frames=(s?s.frames:F).filter(v=>v.t>=start&&v.t<end);
+ if(frames.filter(valid).length<18||b-a>30*16000)return notify('请先选择有清晰人声的完整乐句。');
+ const key=[version,mode,entryNote,a,b].join('/');
+ if(reviewPair[0]?.key!==key)reviewPair=[];
+ go('lab',{s,start,end,a,b,frames,key,recordAgain});
+}
+function lab(practice){
+ const pair=practice?reviewPair:manualPair;
+ const [a,b]=practice?[practice.start,practice.end]:wind(),frames=practice?practice.frames:part();
+ const result=exercise(frames),s=practice?practice.s:checkedSegment();
+ const first=(!practice&&selection&&!s)?null:reviewData(s).issues[0];
+ $('lab').innerHTML='<div class="pagehead"><div><h1>练习室</h1><p class="muted">'+(practice?'本次对比':'当前范围')+'　'+esc(file)+'　'+issueTime({start:a,end:b})+'</p></div>'+button('return','回分析台选区')+'</div><div class="cols">'+
 '<article class="panel padded"><h2>同音强弱控制</h2><p>用一个舒适的音唱 5–8 秒，先轻，逐渐增强，再收轻，保持同一个元音。唱到不适就停。</p><div class="boxnote">'+(mode==='mix'?'请使用清唱，避免鼓点影响电平。':result.text)+'</div><div class="wrapflex">'+button('refTone','听参考音')+'<select id="refPitch">'+Array.from({length:29},(_,i)=>opt(i+45,nn(i+45),i===12)).join('')+'</select>'+button('messa','录一遍','primary')+'</div></article>'+
 '<article class="panel padded"><h2>换声区复听</h2><p>轻声唱连续的“呜”，从低到高再回到低音。用两三次相同练习核对反复出现的音色变化。</p><div class="boxnote">'+transition()+'</div><p class="note">显示转折处附近的音名。元音切换、破音和换气也会产生变化，单次测试不确定生理换声点。</p>'+button('siren','录制滑音','primary')+'</article>'+
-'<article class="panel padded"><h2>两遍对听</h2><p>分别录制原力度和稍轻版。也可在分析台选择同一句的两次演唱，依次存入 A、B。</p><div id="abbox"></div><div class="wrapflex">'+button('setA','选区存入 A')+button('setB','选区存入 B')+button('abrec','录制一遍')+'</div></article>'+
+'<article class="panel padded"><h2>两遍对听</h2><p>'+(practice?'A 为本次分析轨上的原句。按同一练法录 B，分别试听两遍。':'可在分析台选择同一句的两次演唱，依次存入 A、B。')+'</p><div id="abbox"></div><div class="wrapflex">'+button('setA','选区存入 A')+button('setB','选区存入 B')+button('abrec',practice?'录第二遍':'录制一遍')+'</div></article>'+
 '<article class="panel padded"><h2>本次练习建议</h2><div id="todo"></div><div class="wrapflex">'+button('saveLab','保存练习')+button('sample','打开合成练习')+'</div></article></div>';
 on('return',()=>go('desk'));on('refTone',()=>{let ac=context();ac.resume();let t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=freq(+$('refPitch').value);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.04);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+1.5)});
 let take=label=>record(f=>loadTake(f,label,'dry',{after:()=>{selection=selectedEvent=null;zoom(1000);go('lab')}}),label,30);on('messa',()=>take('同音渐强渐弱'));on('siren',()=>take('换声区滑音'));
-let suggestions=evs.filter(z=>z.id.startsWith('review.')&&intersects(z,a,b));if(!suggestions.length)suggestions=evs.filter(z=>intersects(z,a,b)).sort((x,y)=>y.score-x.score);
-let picks=Array.from(new Set(suggestions.map(z=>z.id))).slice(0,3).map(k=>suggestions.find(z=>z.id===k));$('todo').innerHTML=picks.map(z=>'<div class="coach"><strong><button class="chip" data-jump="'+evs.indexOf(z)+'">'+time(z.start)+'　'+esc(nameOf(z.id))+'</button></strong>'+esc(z.advice)+'</div>').join('')||'<p>先录一段舒适的清唱。片段过短或追踪证据不足时无法给出针对性建议。</p>';
+$('todo').innerHTML=first?'<div class="coach"><strong>'+issueTime(first)+'　'+esc(first.title)+'</strong>'+esc(first.advice)+'<p>'+esc(first.check)+'</p>'+button('hearPractice','听问题处','small')+'</div>':'<p>当前范围暂无针对性建议。</p>';
+if(first)on('hearPractice',()=>listenIssue(first));
 $$('[data-jump]').forEach(el=>el.onclick=()=>{go('desk');select(evs[+el.dataset.jump])});
 on('saveLab',saveRecord);on('sample',()=>openDemo(true));
 function ab(){let ready=pair[0]&&pair[1],delta=ready?Math.round(1200*Math.log2(pair[1].f/pair[0].f)):0;
-$('abbox').innerHTML=[0,1].map(i=>'<div class="boxnote">'+(i?'B':'A')+'　'+(pair[i]?note(pair[i].f)+' · '+pair[i].db+' dBFS · '+pair[i].span+' 音分跨度 <button class="chip" data-ab="'+i+'">试听</button>':'未选择')+'</div>').join('')+(ready?'<p>B 相对 A 中位音高 '+rel(delta,'音分')+'，电平相差 '+rnd(pair[1].db-pair[0].db,1)+' dB。'+(Math.abs(delta)>60?'两遍音高相差较大，请用同调同字复测。':'听轻声版本是否仍然连贯。')+'</p>':'');
+$('abbox').innerHTML=[0,1].map(i=>'<div class="boxnote">'+(i?'B':'A')+'　'+(pair[i]?note(pair[i].f)+' · '+pair[i].db+' dBFS · '+pair[i].span+' 音分跨度 <button class="chip" data-ab="'+i+'">试听</button>':'未选择')+'</div>').join('')+(ready?'<p>B 相对 A 中位音高 '+rel(delta,'音分')+'，电平相差 '+rnd(pair[1].db-pair[0].db,1)+' dB。'+(Math.abs(delta)>60?'两遍音高相差较大，请用同调同字复测。':'按同一练法比较两遍的变化。')+'</p>':'');
 $$('[data-ab]').forEach(z=>z.onclick=()=>{let ac=context();ac.resume();audio.pause();if(abPlayer){try{abPlayer.stop()}catch{}}let data=pair[+z.dataset.ab].x,n=abPlayer=ac.createBufferSource(),buf=ac.createBuffer(1,data.length,16000);buf.copyToChannel(data,0);n.buffer=buf;n.connect(ac.destination);n.start()})}
-function set(i,x,fr){let u=fr.filter(valid);if(u.length<18||x.length>16000*30)return notify('请选取 0.2–30 秒清晰有声片段');let f=u.map(z=>z.f);pair[i]={x,f:q(f),db:rnd(q(u.map(z=>z.db)),1),span:Math.round(1200*Math.log2(q(f,.9)/q(f,.1)))};ab()}
-ab();on('setA',()=>set(0,samples.slice(a*16000,b*16000),part()));on('setB',()=>set(1,samples.slice(a*16000,b*16000),part()));
-on('abrec',()=>record(async f=>{let x=await decode(await f.arrayBuffer());try{let d=await job({x,mode:'dry'},'分析对照片段');set(!pair[0]?0:1,x,d.frames)}finally{busy('')}},'录制对照 · '+(!pair[0]?'A':'B'),29))}
+function set(i,x,fr){let u=fr.filter(valid);if(u.length<18||x.length>16000*30)return notify('请选取 0.2–30 秒清晰有声片段');let f=u.map(z=>z.f);pair[i]={x,f:q(f),db:rnd(q(u.map(z=>z.db)),1),span:Math.round(1200*Math.log2(q(f,.9)/q(f,.1)))};ab();return true}
+const copyPassage=()=>samples.slice(Math.round(a*16000),Math.round(b*16000));
+ab();on('setA',()=>set(0,copyPassage(),frames));on('setB',()=>set(1,copyPassage(),frames));
+const slot=$('abbox');
+on('abrec',()=>record(async f=>{
+ const x=await decode(await f.arrayBuffer());
+ try{
+   const d=await job({x,mode:'dry'},'分析对照片段');
+   if($('abbox')===slot)set(!pair[0]?0:1,x,d.frames);
+ }finally{busy('')}
+},'录制对照 · '+(!pair[0]?'A':'B'),29));
+if(practice){
+ $('setA').hidden=$('setB').hidden=true;
+ if(!pair[0]){
+   if(!set(0,copyPassage(),frames))return;
+   pair[0].key=practice.key;
+ }
+ $('abbox').scrollIntoView({block:'center'});
+ if(practice.recordAgain)$('abrec').click();
+}
+}
 function saveRecord(){let [a,b]=wind(),ex=exercise(part());
 modal('保存到练习记录','<p>仅在本机浏览器保存指标和笔记，不保存录音。主要音域、复听提示与对谱偏差按整段计算。清唱选区音高跨度不超过 120 音分时记录同音强弱。</p><input id="recName" class="wide" value="'+esc(file)+'" maxlength="100"><textarea id="comment" placeholder="本次练习、调性与感受"></textarea>'+button('persist','保存','primary'));
 on('persist',()=>{let name=$('recName').value.trim()||file;historyList.unshift({name,date:new Date().toISOString(),mode,a,b,ref:score.length?JSON.stringify(score.map(z=>[z.start,z.end,z.midi])).split('').reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7):null,stats:baseStats,ex:mode==='dry'&&ex.ok&&ex.range<=120?ex:null,notes:$('comment').value.slice(0,1000)});if(save('history',historyList))notify('已保存在练习记录');close();if(!$('history').hidden)records()})}
@@ -521,23 +580,21 @@ const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^([=+@-
 on('export',()=>{
 const focused=checkedSegment();
 if(selection&&segTask){notify('选区正在重算，完成后再导出。');return}
-modal('导出分析','<p>分析数据不含音频。片段导出为 16 kHz 单声道 WAV。规则分数用于排序，不代表概率。</p><div class="wrapflex">'+(focused?button('exportSection','仅选区 · HTML','primary')+button('exportLocalCSV','选区点评 · CSV'):'')+button('report','完整报告 · HTML',focused?'':'primary')+button('json','完整数据 · JSON')+button('ecsv','技巧片段 · CSV')+button('hcsv','高音与混声 · CSV')+button('scsv','对谱偏差 · CSV')+button('downloadAudio','选区音频 · WAV')+'</div><h3>训练用人工标注</h3><p>仅导出手工确认的正反例及声学帧。请用固定代号区分不同歌手。</p><div class="wrapflex"><input id="singer" placeholder="歌手代号">'+button('train','导出样本')+'</div>');
+modal('导出分析','<p>分析数据不含音频。片段导出为 16 kHz 单声道 WAV。规则分数用于排序，不代表概率。</p><div class="wrapflex">'+(focused?button('exportSection','仅选区 · HTML','primary')+button('exportLocalCSV','选区点评 · CSV'):'')+button('report','全曲报告 · HTML',focused?'':'primary')+button('json','完整数据 · JSON')+button('ecsv','技巧片段 · CSV')+button('hcsv','全曲高音 · CSV')+button('scsv','对谱偏差 · CSV')+button('downloadAudio','选区音频 · WAV')+'</div><h3>训练用人工标注</h3><p>仅导出手工确认的正反例及声学帧。请用固定代号区分不同歌手。</p><div class="wrapflex"><input id="singer" placeholder="歌手代号">'+button('train','导出样本')+'</div>');
 let title=file.replace(/[^a-zA-Z0-9_一-龥.-]/g,'_').slice(0,60);
 if(focused){
  on('exportSection',()=>exportSection(focused));
- on('exportLocalCSV',()=>download(title+'_选区点评.csv',csv([['起始秒','结束秒','问题或检查项','重点位置（秒）','判断依据','可能原因','怎么改','如何验证'],
-   ...focused.checks.map(c=>[focused.start,focused.end,c.label+' · '+checkLabel(c),'',c.reason,'','','']),
-   ...focused.guidance.issues.map(v=>[v.start,v.end,v.title,(v.points||[]).join(' / '),v.evidence,v.cause,v.advice,v.check])]),'text/csv'));
+ on('exportLocalCSV',()=>download(title+'_选区点评.csv',csv(reviewCSV(reviewData(focused))),'text/csv'));
 }
 let rowData=[['起始秒','结束秒','类型','歌词','判断依据','练习建议'],...evs.map(z=>[z.start,z.end,nameOf(z.id),words.filter(w=>intersects(w,z.start,z.end)).map(w=>w.text).join(''),z.evidence,z.advice])],nt=[['起始秒','结束秒','参考音','歌词','偏差（音分）','偏差（毫秒）'],...against.map(n=>[n.start,n.end,nn(n.midi),n.text,n.cents,n.ms])];
-const highData=[['起始秒','结束秒','歌词','局部高音','混声强弱','音色线索','复核倍频帧数','筛查依据','测量','分离前对照','判断与限制','怎么练'],...[...(focused?.highs||[]),...highs].map(z=>[z.start,z.end,z.text,note(z.hz)+' · '+z.hz+' Hz',z.mix.strength,z.mix.color,z.mix.metrics.octaveDown,(z.partial?'按选区重算 · ':'')+z.mix.trigger,z.mix.evidence,z.crossCheck||'—',z.cause,z.tip])];
-on('hcsv',()=>highData.length>1?download(title+'_高音与混声.csv',csv(highData),'text/csv'):modalError('本次还没有可用的高音片段。'));
+const highData=[['起始秒','结束秒','歌词','局部高音','混声强弱','音色线索','复核倍频帧数','筛查依据','测量','分离前对照','判断与限制','怎么练','混声判断','范围'],...songHighs().map(z=>[z.start,z.end,z.text,note(z.hz)+' · '+z.hz+' Hz',z.mix.strength,z.mix.color,z.mix.metrics.octaveDown,(z.partial?'按选区重算 · ':'')+z.mix.trigger,z.mix.evidence,z.crossCheck||'—',z.cause,z.tip,z.mix.result,'全曲'])];
+on('hcsv',()=>highData.length>1?download(title+'_全曲高音与混声.csv',csv(highData),'text/csv'):modalError('本次还没有可用的高音片段。'));
 on('ecsv',()=>download(title+'_技巧.csv',csv(rowData),'text/csv'));on('scsv',()=>against.length?download(title+'_对谱.csv',csv(nt),'text/csv'):modalError('请先导入参考谱。'));
 on('downloadAudio',()=>{let [a,b]=wind();download(title+'_选区.wav',wav(samples.slice(a*16000,b*16000)))});
-on('json',()=>download(title+'_分析.json',JSON.stringify({file,mode,entryNote,duration:dur,metrics:baseStats,beat,words,reference:score,offset,comparisons:against,coaching:guidance,selectionAnalysis:focused,selectedHigh:currentHigh?{...currentHigh,parent:undefined}:null,highNotes:highs,events:evs,manual:marks,frames:F,warning:'音色和声区是未校准的听感候选，分数不代表概率。'})));
+on('json',()=>download(title+'_分析.json',JSON.stringify({file,mode,entryNote,duration:dur,metrics:baseStats,beat,words,reference:score,offset,comparisons:against,coaching:guidance,review:reviewData(null).summary,selectionAnalysis:focused?{...focused,review:reviewData(focused).summary}:null,selectedHigh:currentHigh?{...currentHigh,parent:undefined}:null,highNotes:songHighs(),events:evs,manual:marks,frames:F,warning:'音色和声区是未校准的听感候选，分数不代表概率。'})));
 on('train',()=>{let singer=$('singer').value.trim(),examples=marks.filter(z=>!z.id.startsWith('review.')&&z.end-z.start>=.35);if(!singer||!examples.length)return modalError('请输入歌手代号，并标注至少一个 0.35 秒以上的技巧片段。');download(title+'_样本.json',JSON.stringify({format:'voicelab.examples.v1',singer,mode,examples,frames:F}))});
 on('report',()=>{
 let table=rows=>'<table>'+rows.map(row=>'<tr>'+row.map(z=>'<td>'+esc(z)+'</td>').join('')+'</tr>').join('')+'</table>';
-download(title+'_练习报告.html','<!doctype html><meta charset="utf-8"><title>声迹 · 练习报告</title><style>body{font:15px/1.7 system-ui;margin:4% auto;max-width:1150px;padding:20px;color:#18284c}td{padding:9px;border-bottom:1px solid #ddd;vertical-align:top}tr:first-child{background:#e2eaff}table{border-collapse:collapse;width:100%}h2{color:#3058e5}tr{break-inside:avoid}</style><h2>声迹　/　练习报告</h2><h1>'+esc(file)+'</h1><p>'+esc($('meta').textContent)+' · 主要音域 '+esc(baseStats.range)+' · 复听 '+baseStats.flags+' 处</p><p>'+esc($('quality').textContent)+' 声区与音色为未校准候选，喊感无法确认生理发力，原声优先。</p>'+scopeReport(focused)+reportIntro()+'<h2>重点复听</h2>'+table(rowData.filter((z,i)=>i===0||evs[i-1].id.startsWith('review.')))+(highs.length?'<h2>高音与混声</h2><p>起始音 '+nn(entryNote)+'，另含相对高音。支持帧比例不是分类概率。</p>'+table(highData):'')+'<h2>全部片段</h2>'+table(rowData)+(against.length?'<h2>对谱偏差</h2>'+table(nt):'')+'<h2>人工标注</h2>'+table([['开始','结束','特征','确认','笔记'],...marks.map(z=>[z.start,z.end,nameOf(z.id),z.present?'有':'无',z.memo])])+'<h2>研究参考</h2>'+papers.map(([t,u])=>'<p><a href="'+esc(u)+'">'+esc(t)+'</a></p>').join(''),'text/html;charset=utf-8')})});
+download(title+'_练习报告.html','<!doctype html><meta charset="utf-8"><title>声迹 · 练习报告</title><style>body{font:15px/1.7 system-ui;margin:4% auto;max-width:1150px;padding:20px;color:#18284c}td{padding:9px;border-bottom:1px solid #ddd;vertical-align:top}tr:first-child{background:#e2eaff}table{border-collapse:collapse;width:100%}h2{color:#3058e5}tr{break-inside:avoid}</style><h2>声迹　/　全曲练习报告</h2><h1>'+esc(file)+'</h1><p>'+esc($('meta').textContent)+' · 主要音域 '+esc(baseStats.range)+' · 全曲原始复听标记 '+baseStats.flags+' 处</p><p>'+esc($('quality').textContent)+' 声区与音色为未校准候选，喊感无法确认生理发力，原声优先。</p>'+reportIntro()+'<h2>全曲原始复听标记</h2>'+table(rowData.filter((z,i)=>i===0||evs[i-1].id.startsWith('review.')))+(highData.length>1?'<h2>全曲高音与混声</h2><p>起始音 '+nn(entryNote)+'，另含相对高音。支持帧比例不是分类概率。</p>'+table(highData):'')+'<h2>全部片段</h2>'+table(rowData)+(against.length?'<h2>对谱偏差</h2>'+table(nt):'')+'<h2>人工标注</h2>'+table([['开始','结束','特征','确认','笔记'],...marks.map(z=>[z.start,z.end,nameOf(z.id),z.present?'有':'无',z.memo])])+'<h2>研究参考</h2>'+papers.map(([t,u])=>'<p><a href="'+esc(u)+'">'+esc(t)+'</a></p>').join(''),'text/html;charset=utf-8')})});
 newSlots();installSection();
 openDemo();
