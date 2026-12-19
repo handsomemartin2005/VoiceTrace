@@ -1,0 +1,88 @@
+/* Selected PCM only. Keep the recording's two scalar references, no old annotations. */
+const VoiceSection=(()=>{
+ const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+ const median=a=>a.length?a.sort((a,b)=>a-b)[Math.floor((a.length-1)/2)]:null;
+ function attach(frames,events,words,mode,baseDb,seconds){
+   const diag=VocalReview.scan(frames,{mode,events,words,baseDb});
+   const extra=[];
+   for(const v of diag.issues){
+     v.start=clamp(v.start,0,seconds);v.end=clamp(v.end,0,seconds);
+     if(v.end<=v.start)continue;
+     extra.push({id:'review.'+v.kind,start:v.start,end:v.end,source:'review',method:'listening',score:.65,
+       title:v.title,evidence:v.evidence,cause:v.cause,advice:v.practice,check:v.check,points:v.points||[]});
+   }
+   return {diag,events:events.concat(extra).sort((a,b)=>a.start-b.start||b.score-a.score)};
+ }
+ function run(d,progress=()=>{}){
+   const {x,mode,raw,entryNote,reference,ctx,model}=d;
+   if(!x.length||!Number.isInteger(d.first)||d.first<0)throw Error('选区内没有采样点。');
+   const length=x.length/16000,start=d.first/16000,end=(d.first+x.length)/16000;
+   const actual=t=>clamp(Math.round((start+t)*1e7)/1e7,start,end);
+   const bounded=rows=>rows.filter(v=>v.end>0&&v.start<length&&v.start<v.end)
+    .map(v=>({...v,start:Math.max(v.start,0),end:Math.min(v.end,length)}));
+   const absolute=v=>{
+     const r={...v,start:actual(v.start),end:actual(v.end)};
+     if(v.compare)r.compare=absolute(v.compare);
+     if(v.points)r.points=v.points.map(actual);
+     if(v.original)r.original=absolute(v.original);
+     return r;
+   };
+   const frames=extract(x,16000,mode,p=>progress(p*(raw?.56:.84)));
+   const words=bounded(d.words.map(v=>({...v,start:v.start-start,end:v.end-start})));
+   const shift=(d.offset||0)-start;
+   const notes=d.score.filter(z=>z.start+shift>=-1e-6&&z.end+shift<=length+1e-6);
+   const against=notes.length?bounded(compareScore(frames,notes,{offset:shift})): [];
+
+   const templates=(ctx.templates||[]).map(t=>t.source===ctx.source?
+       {...t,start:t.start-start,end:t.end-start}:t);
+   const c={...ctx,mode,origin:start,words,segments:words,templates,excludeSelf:true};
+   let events=[...detectPhrases(frames,c),...detectTech(frames,{...c,deferHigh:true})];
+   if(model)events.push(...predictTrained(frames,model,c));
+   for(const z of against)if(Number.isFinite(z.ms)&&Math.abs(z.ms)>70)
+     events.push({id:z.ms>0?'phrasing.behind':'phrasing.ahead',start:z.start,end:z.end,score:.7,
+       evidence:'相对参考谱起音'+(z.ms>0?'晚 ':'早 ')+Math.abs(z.ms)+' ms。',advice:'先排除录音延时，再慢速核对字头。'});
+   const batch=VoiceHigh.integrate(frames,bounded(events),words,mode,{entryNote,reference});
+   const highs=bounded(batch.rows);
+   const {diag,events:local}=attach(frames,bounded(batch.events),words,mode,reference?.baseDb,length);
+   const guidance=buildCoach({frames,words,events:local,mode,against,highs,duration:length,diagnostics:diag,origin:start});
+   for(const v of diag.issues)if(!guidance.issues.some(w=>w.kind===v.kind&&Math.abs(w.start-v.start)<.001)){
+     guidance.issues.push({...v,advice:v.practice});
+   }
+   for(const v of guidance.issues)if(!v.points){
+     v.points=diag.issues.find(w=>w.kind===v.kind&&Math.abs(v.start-w.start)<.001)?.points||[];
+   }
+   guidance.issues.sort((a,b)=>b.priority-a.priority||a.start-b.start);
+   if(guidance.issues.length)guidance.summary='优先复听'+guidance.issues[0].title+'。'+(mode==='mix'?'混音中的伴奏和和声可能影响判断。':'');
+   if(raw?.length){
+     const alt=extract(raw,16000,'mix',p=>progress(.56+p*.40));
+     const rows=highNotes(alt,[],words,'mix',{entryNote,reference:d.rawReference});
+     for(const z of highs){
+       const peer=rows.filter(r=>VoiceHigh.overlap(r,z)>=.38*Math.min(r.end-r.start,z.end-z.start)&&Math.abs(12*Math.log2(r.hz/z.hz))<1.25)
+         .sort((a,b)=>VoiceHigh.overlap(b,z)-VoiceHigh.overlap(a,z))[0];
+       z.original=peer?{start:peer.start,end:Math.min(length,peer.end),hz:peer.hz,result:peer.mix.result,color:peer.mix.color,strength:peer.mix.strength,evidence:peer.mix.evidence}:null;
+       z.crossCheck=peer?('原音轨 '+peer.hz+' Hz · '+peer.mix.result+' · '+peer.mix.color+
+         (peer.mix.result!==z.mix.result||peer.mix.color!==z.mix.color?'。两轨判断不同，建议对听。':'。两轨候选一致。')):'原音轨未找到可比的同音高段。';
+     }
+   }
+
+   const voiced=frames.filter(v=>v.f>50&&v.f<=1650&&v.db> -70&&v.conf>=(mode==='mix'?.62:.53));
+   let clipping=0;for(let v of x)if(Math.abs(v)>.998)clipping++;
+   const metrics={sampleCount:x.length,frameCount:frames.length,voicedFrames:voiced.length,
+      voicedPct:Math.round(100*voiced.length/frames.length),hz:median(voiced.map(v=>v.f)),db:median(voiced.map(v=>v.db)),
+      clipped:clipping/x.length>.001,referenceLevel:reference?.baseDb,highThresholdHz:reference?.hz};
+   const limitations=[];
+   if(length<.22)limitations.push('选段太短，无法比较混声强弱。请保留完整的持续元音。');
+   else if(voiced.length<12)limitations.push('可靠音高太少，请保留一段清楚的人声。');
+   else if(metrics.voicedPct<35)limitations.push('稳定音高覆盖偏低。换气、伴奏或停顿可能干扰判断。');
+   if(metrics.clipped)limitations.push('有削波迹象，音色发硬可能来自录音失真。');
+   if(mode==='mix')limitations.push('带伴奏的结果需用清唱或分离人声复核。');
+   if(d.score.length&&!against.length)limitations.push('当前选区没有完整的参考音，未对谱。');
+   if(!d.score.length)limitations.push('未导入参考谱，只检查变化，不判定跑调或抢拍。');
+   progress(1);
+   return {start,end,mode,entryNote,engine:'2.4',sampleRate:16000,source:ctx.source,metrics,limitations,
+     checks:diag.checks,words:words.map(absolute),comparisons:against.map(absolute),
+     frames:frames.map(v=>({...v,t:actual(v.t)})),events:local.map(absolute),
+     highs:highs.map(v=>({...absolute(v),partial:true})),guidance:{...guidance,issues:guidance.issues.map(absolute)}};
+ }
+ return {run,attach};
+})();

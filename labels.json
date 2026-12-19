@@ -1,0 +1,831 @@
+{
+  "version": "0.1",
+  "title": "中文流行演唱技巧与听感标签",
+  "purpose": "候选标注词表，尚未做模型训练或准确率验证。",
+  "multi_label": true,
+  "allow_unknown": true,
+  "principles": [
+    "以华语流行演唱为主，兼收音乐剧、美声和摇滚的常用说法。这里列出供开发讨论的标签，包含技巧、声音特征、演唱事件和少量练声动作。各组资料供核对概念，细分类和判读边界是本项目的设计建议。",
+    "同一个字可以有多个标签。记录每个标签的起止时间和证据。细分类已经选定时，父类只用于检索汇总。证据不足时允许待判。",
+    "把声区色彩、相对响度与音色分开。偏胸和偏头描述声音色彩，强和弱另记。不可把模型分数写成胸声或头声的物理占比。",
+    "先标可听事实，再讨论演唱控制。喊感是听感评价。硬撑、气息不足、喉部发力位置、声带闭合比例等都不能凭普通录音确认。",
+    "比较同一歌手时优先选择相同音高、元音、麦克风和伴奏条件。若伴奏、和声、混响、修音或削波遮挡主唱，要标明局限。"
+  ],
+  "approaches": {
+    "轨迹": "从相对干净的人声估计音高、时长或相对响度的变化。识别轨迹不等于知道歌手意图。",
+    "听感": "与统一标准的演唱示例做听感分类，给出候选项并支持回放。",
+    "参照": "需要歌词、节拍、旋律或相邻音符等上下文。参照缺失时可保留原始测量。",
+    "复核": "定义因教学流派而异或容易混淆，保留给教师、歌手对听确认。"
+  },
+  "categories": [
+    {
+      "id": "reg",
+      "name": "声区与换声",
+      "reading": [
+        1,
+        2,
+        3,
+        18,
+        19
+      ]
+    },
+    {
+      "id": "style",
+      "name": "强声与风格",
+      "reading": [
+        3,
+        4,
+        5,
+        6,
+        20,
+        21
+      ]
+    },
+    {
+      "id": "tone",
+      "name": "音质与共鸣色彩",
+      "reading": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        19
+      ]
+    },
+    {
+      "id": "boundary",
+      "name": "起音与收音",
+      "reading": [
+        5,
+        11
+      ]
+    },
+    {
+      "id": "pitch",
+      "name": "音高和装饰音",
+      "reading": [
+        7,
+        9,
+        12,
+        13,
+        14
+      ]
+    },
+    {
+      "id": "dynamics",
+      "name": "强弱与持续控制",
+      "reading": [
+        12,
+        14,
+        15
+      ]
+    },
+    {
+      "id": "phrasing",
+      "name": "连断与节奏",
+      "reading": [
+        12,
+        13
+      ]
+    },
+    {
+      "id": "effect",
+      "name": "特殊音效",
+      "reading": [
+        12,
+        16,
+        17,
+        18,
+        22
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "id": "reg.chest",
+      "category": "reg",
+      "zh": "胸声感",
+      "en": "Chest voice",
+      "approach": "听感",
+      "observation": "厚实，接近有音高的说话声。",
+      "caution": "低音或大音量本身不能证明胸声。"
+    },
+    {
+      "id": "reg.head",
+      "category": "reg",
+      "zh": "头声感",
+      "en": "Head voice",
+      "approach": "复核",
+      "observation": "轻盈而有音芯，高音听感较圆润。",
+      "caution": "不同流派的头声和假声边界不同。"
+    },
+    {
+      "id": "reg.falsetto",
+      "category": "reg",
+      "zh": "假声感",
+      "en": "Falsetto",
+      "approach": "听感",
+      "observation": "相对本人的实声更轻、更空，可带气。",
+      "caution": "假声可以很清晰，气声也可以出现在胸声中。"
+    },
+    {
+      "id": "reg.reinforced_falsetto",
+      "category": "reg",
+      "zh": "强化假声",
+      "en": "Reinforced falsetto",
+      "approach": "复核",
+      "observation": "保留假声色彩，声音更集中。清唱中与相近音高较轻的假声候选比较。",
+      "caution": "与头声、偏头混声容易重叠。先核对元音和麦距。"
+    },
+    {
+      "id": "reg.mix",
+      "category": "reg",
+      "zh": "混声感",
+      "en": "Mixed voice",
+      "approach": "复核",
+      "observation": "升高后仍有一定厚度，又带轻巧感。",
+      "caution": "没有明显破音，也不足以确认混声。"
+    },
+    {
+      "id": "reg.chest_mix",
+      "category": "reg",
+      "zh": "偏胸混声",
+      "en": "Chest-dominant mix",
+      "approach": "复核",
+      "observation": "混声听感偏厚，有说话感。",
+      "caution": "只描述音色。强弱另看持续段的电平与谐波分布。",
+      "parent": "reg.mix"
+    },
+    {
+      "id": "reg.head_mix",
+      "category": "reg",
+      "zh": "偏头混声",
+      "en": "Head-dominant mix",
+      "approach": "复核",
+      "observation": "混声中基频较突出，听感偏头。",
+      "caution": "只描述音色。强声和轻声都可能有偏头色彩，需与头声、强化假声对听。",
+      "parent": "reg.mix"
+    },
+    {
+      "id": "reg.whistle",
+      "category": "reg",
+      "zh": "哨音",
+      "en": "Whistle register",
+      "approach": "复核",
+      "observation": "极高且接近哨笛的音色。",
+      "caution": "要排除乐器、泛音和音高追踪的八度错误。"
+    },
+    {
+      "id": "reg.smooth_transition",
+      "category": "reg",
+      "zh": "平滑换声听感",
+      "en": "Smooth register transition",
+      "approach": "复核",
+      "observation": "跨一段音域时音色逐步过渡，声音连贯。",
+      "caution": "无法仅凭平滑的声音确定换声点。"
+    },
+    {
+      "id": "reg.flip",
+      "category": "reg",
+      "zh": "声区翻转感",
+      "en": "Register flip",
+      "approach": "听感",
+      "observation": "厚薄、虚实或音高在短时间内明显切换。",
+      "caution": "可能有意设计，也可能是演唱失误。"
+    },
+    {
+      "id": "style.belt",
+      "category": "style",
+      "zh": "强而明亮的唱法",
+      "en": "Belting",
+      "approach": "听感",
+      "observation": "强烈、明亮，有向外呼唤的穿透感。",
+      "caution": "与喊感可能并存，响度不能说明费力程度。"
+    },
+    {
+      "id": "style.chesty_belt",
+      "category": "style",
+      "zh": "偏胸的 Belt",
+      "en": "Chesty belt",
+      "approach": "复核",
+      "observation": "较强的电平伴随偏胸色彩，声音宽厚结实。",
+      "caution": "高音处强而厚也可能来自元音共振，不能直接等同于纯胸声上拉。",
+      "parent": "style.belt"
+    },
+    {
+      "id": "style.twangy_belt",
+      "category": "style",
+      "zh": "带 Twang 的 Belt",
+      "en": "Twangy belt",
+      "approach": "复核",
+      "observation": "强声里同时出现集中的亮边，1 kHz 以上的能量比例突出。",
+      "caution": "带 Twang 的轻声未必属于 Belt。先排除麦克风、均衡器与伴奏影响。",
+      "parent": "style.belt",
+      "related": [
+        "tone.twang"
+      ]
+    },
+    {
+      "id": "style.mix_belt",
+      "category": "style",
+      "zh": "混声色彩的 Belt",
+      "en": "Mix belt",
+      "approach": "复核",
+      "observation": "混声色彩和强声在同一短窗重合。",
+      "caution": "两类听感可以共同存在，不能推断胸声与头声的比例。",
+      "parent": "style.belt",
+      "related": [
+        "reg.mix"
+      ]
+    },
+    {
+      "id": "style.speech_like",
+      "category": "style",
+      "zh": "说话式演唱",
+      "en": "Speech-like singing",
+      "approach": "听感",
+      "observation": "咬字、语气接近自然说话，仍有旋律。",
+      "caution": "要与真正的对白分开。"
+    },
+    {
+      "id": "style.cry",
+      "category": "style",
+      "zh": "哭腔",
+      "en": "Cry quality",
+      "approach": "听感",
+      "observation": "字头或延音带有欲哭的语气。清唱中只筛查从上方回落并伴有音色转折的短促字头。",
+      "caution": "倚音、声区翻转也可产生相似起音。仅凭歌曲情绪无法判定。"
+    },
+    {
+      "id": "style.sob",
+      "category": "style",
+      "zh": "啜泣感",
+      "en": "Sob quality",
+      "approach": "复核",
+      "observation": "有较暗、圆、下沉的啜泣式音色。",
+      "caution": "此处按教学音质描述，不判断歌手的情绪。"
+    },
+    {
+      "id": "tone.twang",
+      "category": "tone",
+      "zh": "明亮集中的音色",
+      "en": "Twang",
+      "approach": "听感",
+      "observation": "声音带一条突出的亮边，容易穿过伴奏。",
+      "caution": "不一定鼻化，也不自动归入咽音。"
+    },
+    {
+      "id": "tone.pharyngeal",
+      "category": "tone",
+      "zh": "咽音色彩",
+      "en": "Pharyngeal quality",
+      "approach": "复核",
+      "observation": "清唱中第三谐波和 2.5–3.5 kHz 频带同时突出时，查找相近音高与响度的对照段。也可与个人咽音示范对听。",
+      "caution": "胸声、换元音也可能出现相似谱形。无法据此确认具体咽音练声法或发力位置。"
+    },
+    {
+      "id": "tone.nasal",
+      "category": "tone",
+      "zh": "鼻化色彩",
+      "en": "Nasalization",
+      "approach": "听感",
+      "observation": "元音带鼻腔色彩，与相邻元音对比明显。",
+      "caution": "先排除普通话鼻音声母、鼻韵尾的正常影响。"
+    },
+    {
+      "id": "tone.breathy",
+      "category": "tone",
+      "zh": "气声",
+      "en": "Breathy voice",
+      "approach": "听感",
+      "observation": "有音高的声音中混有持续气流噪声。",
+      "caution": "排除送气辅音、环境噪声和换气声。"
+    },
+    {
+      "id": "tone.clear",
+      "category": "tone",
+      "zh": "清晰实声感",
+      "en": "Clear tone",
+      "approach": "听感",
+      "observation": "清唱中周期性较强、气流噪声较少，听起来音芯清楚。",
+      "caution": "降噪和压缩可能影响结果，不能据此量化声带闭合。"
+    },
+    {
+      "id": "tone.pressed",
+      "category": "tone",
+      "zh": "紧压感",
+      "en": "Pressed quality",
+      "approach": "复核",
+      "observation": "声音紧、压缩感重，音头可能很硬。",
+      "caution": "不能据此判断喉部肌肉用力程度或声带状态。"
+    },
+    {
+      "id": "tone.fry",
+      "category": "tone",
+      "zh": "气泡音",
+      "en": "Vocal fry",
+      "approach": "听感",
+      "observation": "低而颗粒分明，能听见断续的脉冲。",
+      "caution": "注意和失真、低频噪声以及尾音衰减区分。"
+    },
+    {
+      "id": "tone.covered",
+      "category": "tone",
+      "zh": "遮盖色彩",
+      "en": "Covered tone",
+      "approach": "复核",
+      "observation": "在上行中听到音色转暗、元音变圆。",
+      "caution": "不同母音或录音均衡器也会造成明暗差别。"
+    },
+    {
+      "id": "tone.vowel_modify",
+      "category": "tone",
+      "zh": "元音调整",
+      "en": "Vowel modification",
+      "approach": "复核",
+      "observation": "同一字在上行或延长时听起来逐渐改变。",
+      "caution": "先区分正常复韵母归韵，最好有同字对照。"
+    },
+    {
+      "id": "boundary.airy_onset",
+      "category": "boundary",
+      "zh": "气起音",
+      "en": "Aspirate onset",
+      "approach": "听感",
+      "observation": "先听见一小段气声，再出现稳定的音高。",
+      "caution": "送气声母会产生类似效果。"
+    },
+    {
+      "id": "boundary.smooth_onset",
+      "category": "boundary",
+      "zh": "平衡起音感",
+      "en": "Smooth onset",
+      "approach": "听感",
+      "observation": "音头平顺，既无明显气流前导，也无突出的撞击声。",
+      "caution": "音频不能显示声带与气流启动的精确时序。"
+    },
+    {
+      "id": "boundary.hard_onset",
+      "category": "boundary",
+      "zh": "硬起音感",
+      "en": "Hard onset",
+      "approach": "听感",
+      "observation": "元音起点骤然清晰，有短促冲击感。",
+      "caution": "爆破辅音、鼓点和剪辑都可能混入。"
+    },
+    {
+      "id": "boundary.fry_onset",
+      "category": "boundary",
+      "zh": "气泡音起音",
+      "en": "Fry onset",
+      "approach": "听感",
+      "observation": "气泡状颗粒很快进入清晰的延音。",
+      "caution": "同时记录气泡音持续时间。",
+      "related": [
+        "tone.fry"
+      ]
+    },
+    {
+      "id": "boundary.airy_release",
+      "category": "boundary",
+      "zh": "气声收尾",
+      "en": "Breathy release",
+      "approach": "听感",
+      "observation": "音芯退出后仍留下短暂气流声。",
+      "caution": "排除换气、混响和齿音。"
+    },
+    {
+      "id": "boundary.cutoff",
+      "category": "boundary",
+      "zh": "截断式收音",
+      "en": "Abrupt cutoff",
+      "approach": "轨迹",
+      "observation": "有声段快速停止，尾声很短。",
+      "caution": "噪声门或剪辑也会截断尾音。"
+    },
+    {
+      "id": "pitch.straight",
+      "category": "pitch",
+      "zh": "直声",
+      "en": "Straight tone",
+      "approach": "轨迹",
+      "observation": "延音中没有明显的周期性音高摆动。",
+      "caution": "过短的音不能支持直声或颤音判定。"
+    },
+    {
+      "id": "pitch.vibrato",
+      "category": "pitch",
+      "zh": "颤音",
+      "en": "Vibrato",
+      "approach": "轨迹",
+      "observation": "音高围绕中心音有规律地起伏，记录速率和幅度。",
+      "caution": "需观察多个周期，避免把相邻音交替当颤音。"
+    },
+    {
+      "id": "pitch.delayed_vibrato",
+      "category": "pitch",
+      "zh": "尾颤",
+      "en": "Delayed vibrato",
+      "approach": "轨迹",
+      "observation": "先唱直声，之后出现持续的周期性起伏。",
+      "caution": "记录颤音开始位置，不以一两个波动下结论。",
+      "parent": "pitch.vibrato"
+    },
+    {
+      "id": "pitch.slide_up",
+      "category": "pitch",
+      "zh": "上滑音",
+      "en": "Upward slide",
+      "approach": "轨迹",
+      "observation": "基频沿连续轨迹上行。",
+      "caution": "不预设是走音还是刻意设计。"
+    },
+    {
+      "id": "pitch.slide_down",
+      "category": "pitch",
+      "zh": "下滑音",
+      "en": "Downward slide",
+      "approach": "轨迹",
+      "observation": "基频沿连续轨迹下行。",
+      "caution": "与语调、旋律下行和尾音分开核对。"
+    },
+    {
+      "id": "pitch.scoop",
+      "category": "pitch",
+      "zh": "从下方滑入",
+      "en": "Scoop",
+      "approach": "轨迹",
+      "observation": "音头从目标音下方滑至较稳定的中心音。",
+      "caution": "没有参考谱时，注明目标音来自局部估算。"
+    },
+    {
+      "id": "pitch.bend",
+      "category": "pitch",
+      "zh": "弯音",
+      "en": "Bend",
+      "approach": "轨迹",
+      "observation": "一个音之内偏离中心音后又回到附近。",
+      "caution": "与连续颤音及独立音符区分。"
+    },
+    {
+      "id": "pitch.drop",
+      "category": "pitch",
+      "zh": "尾音下坠",
+      "en": "Drop",
+      "approach": "轨迹",
+      "observation": "延音末端滑离中心音并向下收尾。",
+      "caution": "无法仅凭下坠判断气息不足。"
+    },
+    {
+      "id": "pitch.portamento",
+      "category": "pitch",
+      "zh": "连滑",
+      "en": "Portamento",
+      "approach": "轨迹",
+      "observation": "相邻两个相对稳定的音之间有可听的连续过渡。",
+      "caution": "可同时记录方向，不重复计作两次动作。"
+    },
+    {
+      "id": "pitch.melisma",
+      "category": "pitch",
+      "zh": "一字多音",
+      "en": "Melisma",
+      "approach": "参照",
+      "observation": "同一音节上有多个可区分的旋律音。",
+      "caution": "需要歌词或音节边界，别把颤音拆成音符。"
+    },
+    {
+      "id": "pitch.run",
+      "category": "pitch",
+      "zh": "快速转音",
+      "en": "Vocal run",
+      "approach": "参照",
+      "observation": "多个短音迅速连接，形成清晰的旋律走向。",
+      "caution": "可与一字多音重叠，速度应相对节拍描述。"
+    },
+    {
+      "id": "pitch.trill",
+      "category": "pitch",
+      "zh": "双音交替颤奏",
+      "en": "Trill",
+      "approach": "轨迹",
+      "observation": "两个可辨认的音高快速交替。",
+      "caution": "与围绕单一中心音的颤音分开。"
+    },
+    {
+      "id": "pitch.grace",
+      "category": "pitch",
+      "zh": "倚音",
+      "en": "Grace note",
+      "approach": "参照",
+      "observation": "主音附近有短促的装饰性小音符。",
+      "caution": "需要旋律或节奏上下文来判断主次。"
+    },
+    {
+      "id": "dynamics.crescendo",
+      "category": "dynamics",
+      "zh": "渐强",
+      "en": "Crescendo",
+      "approach": "轨迹",
+      "observation": "同一段人声的相对响度逐步增大。",
+      "caution": "麦距、伴奏和自动增益会改变响度。"
+    },
+    {
+      "id": "dynamics.decrescendo",
+      "category": "dynamics",
+      "zh": "渐弱",
+      "en": "Decrescendo",
+      "approach": "轨迹",
+      "observation": "同一段人声的相对响度逐步减小。",
+      "caution": "区分刻意渐弱与自然衰减。"
+    },
+    {
+      "id": "dynamics.messa",
+      "category": "dynamics",
+      "zh": "同音渐强渐弱",
+      "en": "Messa di voce",
+      "approach": "轨迹",
+      "observation": "同一个稳定音上先渐强再渐弱。",
+      "caution": "动态压缩会削弱变化，优先使用干声。"
+    },
+    {
+      "id": "dynamics.accent",
+      "category": "dynamics",
+      "zh": "重音",
+      "en": "Accent",
+      "approach": "参照",
+      "observation": "某个字相对邻字更突出，可由力度、时长或音高形成。",
+      "caution": "需要区分歌词重音、旋律高点和鼓点。"
+    },
+    {
+      "id": "dynamics.sustain",
+      "category": "dynamics",
+      "zh": "持续长音",
+      "en": "Sustained note",
+      "approach": "轨迹",
+      "observation": "持续保持中心音，记录时长、漂移和音量变化。",
+      "caution": "偏离目标音需有参照，颤音不直接计为跑调。"
+    },
+    {
+      "id": "phrasing.legato",
+      "category": "phrasing",
+      "zh": "连音",
+      "en": "Legato",
+      "approach": "参照",
+      "observation": "相邻旋律音连贯，过渡处没有突兀空白。",
+      "caution": "辅音造成的短暂停顿可能正常。"
+    },
+    {
+      "id": "phrasing.staccato",
+      "category": "phrasing",
+      "zh": "断音",
+      "en": "Staccato",
+      "approach": "参照",
+      "observation": "音符短促且彼此分开。",
+      "caution": "结合音符时值与速度比较。"
+    },
+    {
+      "id": "phrasing.breath",
+      "category": "phrasing",
+      "zh": "可闻换气",
+      "en": "Audible breath",
+      "approach": "听感",
+      "observation": "两段有声演唱之间出现吸气声。",
+      "caution": "听不到吸气声不能推断没有换气。"
+    },
+    {
+      "id": "phrasing.ahead",
+      "category": "phrasing",
+      "zh": "提前入拍",
+      "en": "Ahead of the beat",
+      "approach": "参照",
+      "observation": "选定的字头或元音起点早于参照拍点。",
+      "caution": "明确对齐基准，先扣除设备延迟。"
+    },
+    {
+      "id": "phrasing.behind",
+      "category": "phrasing",
+      "zh": "延后入拍",
+      "en": "Behind the beat",
+      "approach": "参照",
+      "observation": "选定的字头或元音起点晚于参照拍点。",
+      "caution": "有意拖拍需要结合风格来判断。"
+    },
+    {
+      "id": "effect.distortion",
+      "category": "effect",
+      "zh": "失真音色",
+      "en": "Distortion",
+      "approach": "听感",
+      "observation": "清唱中出现明显粗糙、颗粒或快速颤响，可结合功率包络调幅和谐噪比复听。",
+      "caution": "排除叠声、效果器和削波，细分音效需要可靠示范。"
+    },
+    {
+      "id": "effect.growl",
+      "category": "effect",
+      "zh": "咆哮感",
+      "en": "Growl",
+      "approach": "复核",
+      "observation": "带低沉、翻滚的粗糙感。",
+      "caution": "需要同一体系的示范音，不指定振动组织。"
+    },
+    {
+      "id": "effect.rattle",
+      "category": "effect",
+      "zh": "滚动杂音感",
+      "en": "Rattle",
+      "approach": "复核",
+      "observation": "主音旁有明显滚动或颤响的颗粒感。",
+      "caution": "与其他粗糙音效容易混淆。"
+    },
+    {
+      "id": "effect.scream",
+      "category": "effect",
+      "zh": "嘶吼音色",
+      "en": "Scream",
+      "approach": "复核",
+      "observation": "尖锐、强烈，可能含有大量噪声成分。",
+      "caution": "不从成品中细分具体喉部动作。"
+    },
+    {
+      "id": "effect.lip_trill",
+      "category": "effect",
+      "zh": "唇颤音",
+      "en": "Lip trill",
+      "approach": "听感",
+      "observation": "音高上叠加有节律的扑动声，常用于练声。",
+      "caution": "与舌颤音及音乐性的颤音区分。"
+    },
+    {
+      "id": "dynamics.strong_mix",
+      "category": "dynamics",
+      "zh": "强混倾向",
+      "en": "Strong mix",
+      "approach": "复核",
+      "observation": "持续音有清楚的周期和多阶谐波，电平保持。第二谐波突出或高阶成分持续较强。",
+      "caution": "音高、音量或某一条谐波都不足以单独判断。可伴随偏头或偏胸色彩。"
+    },
+    {
+      "id": "dynamics.light_mix",
+      "category": "dynamics",
+      "zh": "弱混倾向",
+      "en": "Light mix",
+      "approach": "复核",
+      "observation": "基频突出，较轻的持续音里仍保留多阶谐波。",
+      "caution": "需排除麦距、音量变化以及头声和假声的影响。"
+    }
+  ],
+  "references": [
+    {
+      "ref": 1,
+      "title": "Roubeau 等 · 教学声区和喉部振动机制的对应关系",
+      "url": "https://www.lam.jussieu.fr/Membres/Castellengo/publications/2009a-Vocal-Registers-revisited_Engl.pdf"
+    },
+    {
+      "ref": 2,
+      "title": "Lee 等 · 混声、胸声、假声的多参数研究",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/33518476/"
+    },
+    {
+      "ref": 3,
+      "title": "Bourne 等 · 音乐剧声乐教师对 Belt 和 Mix 的理解",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25882989/"
+    },
+    {
+      "ref": 4,
+      "title": "Bourne 等 · 男声偏胸 Belt 和带 Twang 的 Belt",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27475183/"
+    },
+    {
+      "ref": 5,
+      "title": "Estill Voice International · 教学体系的六种音质",
+      "url": "https://estillvoice.com/level2/"
+    },
+    {
+      "ref": 6,
+      "title": "Perta 等 · Twang 的音色和影像研究",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/32396757/"
+    },
+    {
+      "ref": 7,
+      "title": "GTSinger · 技巧标注方法见第 3 节，识别结果见表 4",
+      "url": "https://proceedings.neurips.cc/paper_files/paper/2024/file/023d2c1a17cf35b11a0cbb43a0677c91-Paper-Datasets_and_Benchmarks_Track.pdf"
+    },
+    {
+      "ref": 8,
+      "title": "周敏 · 声乐教育家林俊卿“咽音”发声法理论与实践",
+      "url": "https://m.fx361.com/news/2020/0102/14001904.html"
+    },
+    {
+      "ref": 9,
+      "title": "SinTechSVS · 中文歌曲中八种音高和音色技巧的试听例句",
+      "url": "https://danny-nus.github.io/SinTechSVS/"
+    },
+    {
+      "ref": 10,
+      "title": "Iseli 等 · 元音对声学参数的影响",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/17471742/"
+    },
+    {
+      "ref": 11,
+      "title": "Estill Voice International · 起音与收音示范分类",
+      "url": "https://estillvoice.com/wp-content/uploads/2024/04/Figure-Quality-Exercises-EN_F08042024.pdf"
+    },
+    {
+      "ref": 12,
+      "title": "VocalSet · 歌唱技巧的录音类别与共现，见表 2",
+      "url": "https://zenodo.org/records/1492453/files/114_Paper.pdf"
+    },
+    {
+      "ref": 13,
+      "title": "Yamamoto 等 · 真实流行歌曲的技巧标注和检测",
+      "url": "https://yamathcy.github.io/files/ismir22.pdf"
+    },
+    {
+      "ref": 14,
+      "title": "颤音参数 · 速率、幅度、音高与声级",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/14513957/"
+    },
+    {
+      "ref": 15,
+      "title": "Titze 等 · 同音渐强渐弱",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10335642/"
+    },
+    {
+      "ref": 16,
+      "title": "Aaen 等 · 失真、咆哮及其他粗糙音效",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34972633/"
+    },
+    {
+      "ref": 17,
+      "title": "Lee 等 · 摇滚、金属等风格的失真音色研究",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39788848/"
+    },
+    {
+      "ref": 18,
+      "title": "Guzman 等 · 同音高下的强化假声与普通假声",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30115576/"
+    },
+    {
+      "ref": 19,
+      "title": "Mayr · 历史男高音的 voce faringea 个案",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27430862/"
+    },
+    {
+      "ref": 20,
+      "title": "Heidemann · 流行演唱中的声音翻转和哭腔式装饰，3.11 节",
+      "url": "https://mtosmt.org/issues/mto.16.22.1/mto.16.22.1.heidemann.html"
+    },
+    {
+      "ref": 21,
+      "title": "NATS 教学资料 · 上倚音式的 Cry",
+      "url": "https://www.nats.org/_Library/Las_Vegas_2018/Weekly_-_Vocal_Stylisms_Broken_Down.pdf"
+    },
+    {
+      "ref": 22,
+      "title": "Arnal 等 · 人声中的快速调幅与粗糙感",
+      "url": "https://www.sciencedirect.com/science/article/pii/S096098221500737X"
+    }
+  ],
+  "review_flags": [
+    {
+      "id": "review.shout_like",
+      "zh": "喊感明显",
+      "check": "给出同一句的两个版本，听强音出现时音头、元音、字尾和下一个字有何变化。",
+      "caution": "单凭喊感不能确认在硬撑，不能自动给 Belting 扣分。"
+    },
+    {
+      "id": "review.drift",
+      "zh": "长音中心偏移",
+      "check": "去掉滑入、收尾和规则颤动后，检查音高中心是否持续偏移。",
+      "caution": "先核对参考旋律。尾滑或有意弯音可能是设计。"
+    },
+    {
+      "id": "review.tone_change",
+      "zh": "音色突变",
+      "check": "记录变化前后的元音、音高和响度，回放相邻两字。",
+      "caution": "跨元音时未校正的前两条谐波强度差不能直接判定换声。"
+    },
+    {
+      "id": "review.accent_change",
+      "zh": "重音突变",
+      "check": "标出突然突出的字，请歌手确认是否为预定重音。",
+      "caution": "高音或鼓点可能让某个字听起来更重。"
+    },
+    {
+      "id": "review.breath",
+      "zh": "气息不稳待核",
+      "check": "同一长音里反复变弱又恢复时，标出两次电平下落的位置。",
+      "caution": "先排除规律颤音、唱词变化、刻意强弱、麦距或自动增益。录音无法确认呼吸方式。"
+    },
+    {
+      "id": "review.pressed",
+      "zh": "挤卡感待核",
+      "check": "同一个音突然变硬，录音电平、谐波分布和周期性同时变化时，听加重前后是否顺畅。",
+      "caution": "稳定的强混或 Belting 不单独触发提示。音色持续紧压与瞬间卡顿需分别核对。"
+    }
+  ]
+}
