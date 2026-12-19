@@ -55,8 +55,41 @@ const ctx=vm.createContext(sandbox);
    assert.equal(s.metrics.sampleCount,57600);
    assert.match(registry.details.innerHTML,/选区点评/);assert.match(registry.scopeStatus.textContent,/已重算/);
    assert.match(registry.details.innerHTML,/气息稳定性/);assert.match(registry.details.innerHTML,/挤卡感/);
+   const markup=registry.details.innerHTML;
+   assert(markup.indexOf('class="mixresult"')>=0 && markup.indexOf('class="mixresult"')<markup.indexOf('class="vocalPanel"'),'主段结论应在选区点评之前');
+   assert(!/<details\b[^>]*\bopen\b/.test(markup),'初始不展开依据');
+   assert(!markup.includes('✓'),'没有报警或出现混声都不是达标依据');
+   if(kind!=='none')assert.match(markup,/优先复听[\s\S]*data-listenissue="0"/);
    assert(!/undefined|NaN/.test(registry.details.innerHTML));
    if(kind!=='none')assert.match(registry.details.innerHTML,/下一遍怎么改/);
+ }
+ // A second high or the strength field can contain the same words as the verdict.
+ // Assert the lead itself, using a different result, strength and alternate.
+ {
+  const range=run('checkedSegment()'),prior=range.highs,seed=prior[0];
+  const main={...seed,start:8.4,end:10.5,hz:440,mix:{...seed.mix,reg:'reg.mix',dyn:null,result:'混声倾向 · 强弱待定',strength:'强弱待定',color:'暂不细分'}};
+  const alt={...seed,start:10.6,end:11.2,hz:490,mix:{...seed.mix,reg:'reg.head_mix',dyn:'dynamics.strong_mix',result:'强混倾向',strength:'强混倾向',color:'偏头色彩'}};
+  range.highs=[alt,main];run('detail()');
+  const html=registry.details.innerHTML,lead=html.split('class="mixaxes"')[0];
+  assert.match(lead,/class="mixresult">混声倾向 · 强弱待定</);
+  assert.match(lead,/00:08\.40 – 00:10\.50/);assert.match(lead,/id="hearHigh"/);
+  assert(!lead.includes('强混倾向'));assert.match(html,/data-hi="0"/);
+  registry.hearHigh.click();assert.equal(run('audio.currentTime'),main.start);assert.equal(run('stopAt'),main.end);run('audio.pause()');
+  range.highs=[alt];run('detail()');
+  assert.match(registry.details.innerHTML,/class="mixresult">强混倾向<[\s\S]*混声强弱[\s\S]*强混倾向[\s\S]*音色线索[\s\S]*偏头色彩/);
+  const priorEvents=range.events;
+  range.events=[{id:'pitch.vibrato',start:8.4,end:9.8,evidence:'合成颤音依据',score:.9}];
+  range.highs=[];run('detail()');
+  assert.match(registry.details.innerHTML,/暂无可评估的持续高音/);
+  assert(!registry.details.innerHTML.includes('未采用混声'));
+  assert(!registry.details.innerHTML.includes('id="hearHigh"'));
+  assert.match(registry.details.innerHTML,/<details><summary>查看技巧判断依据<\/summary><p>合成颤音依据/);
+  const replay=registry.hearRange;
+  replay.click();assert.equal(run('stopAt'),range.end);run('audio.pause()');
+  assert.equal(registry.hearRange,replay,'回听时保留焦点和展开状态');
+  const preview=run("replayPanel({start:4.94,end:5.05},'仅回听')");
+  assert.match(preview,/neutral[\s\S]*仅回听[\s\S]*00:04\.94 – 00:05\.05[\s\S]*回听选区/);
+  range.highs=prior;range.events=priorEvents;run('detail()');
  }
  run('select(words[1],false)');
  registry.sectionReport.click();
@@ -77,12 +110,14 @@ const ctx=vm.createContext(sandbox);
  // An already terminated worker's late answer must not replace a new selection.
  const prevWorker=sandbox.Worker, delayed=[];
  sandbox.Worker=class{terminate(){}postMessage(data){delayed.push({w:this,data})}};
- run('select(words[0],false);select(words[1],false)');
- assert.equal(delayed.length,2);assert.equal(delayed[0].data.x.length,57600);
+ run('select(words[0],false);select(words[1],false);select(words[2],false)');
+ assert.equal(delayed.length,3);assert.equal(delayed[0].data.x.length,57600);
  assert.equal(delayed[1].data.first,67200);assert(!delayed[1].data.frames);
  const reply=({w,data})=>{let self={};workerFunction(self,r=>w.onmessage({data:r}));self.onmessage({data})};
- reply(delayed[1]);assert.equal(run('checkedSegment().start'),4.2);reply(delayed[0]);assert.equal(run('checkedSegment().start'),4.2);
- run('select(words[0],false)');registry.allsel.click();reply(delayed[2]);assert.equal(run('checkedSegment()'),null);
+ reply(delayed[2]);assert.equal(run('checkedSegment().start'),8.2);
+ const last=registry.details.innerHTML;assert.match(last,/丙/);
+ reply(delayed[1]);reply(delayed[0]);assert.equal(run('checkedSegment().start'),8.2);assert.equal(registry.details.innerHTML,last);
+ run('select(words[0],false)');registry.allsel.click();reply(delayed[3]);assert.equal(run('checkedSegment()'),null);
  sandbox.Worker=prevWorker;
  console.log('PASS controls, new PCM for each selection, competing workers, absolute seconds, vocal prompts, selected HTML/JSON/CSV, full/selection review and tiny ranges.');
 

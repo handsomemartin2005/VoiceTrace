@@ -385,7 +385,19 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 .mixaxes small{display:block;color:#62748f;font-size:12px}
 .mixaxes .mixchoice,.mixaxes b{font-weight:650;font-size:16px;margin-top:3px;display:block;line-height:1.4}
 .mixaxes b{color:#2a4164}.mixhint,#details .mixpanel .mixhint{font-size:12px;line-height:1.55;color:#305d8a}
-.mixline{margin-top:5px}
+.mixpanel:first-child{margin-top:0}
+.mixsummary{scroll-margin-block:195px 106px}
+.mixlead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mixlead>div{min-width:0}
+.mixlead button.small{flex:none;min-height:36px;color:var(--blue-ink);padding:6px 9px}
+.mixresult{display:block;color:var(--blue-ink);font-size:17px;line-height:1.4}
+.mixline{margin-top:3px}
+.mixpanel.neutral{background:#f6f8fb;border-color:#dfe4ed}
+.mixpanel.neutral .mixresult,.mixpanel.neutral .mixchoice,.mixpanel.neutral .mixlead button{color:#50617b}
+.mixpanel details{margin-top:6px}
+.mixcap span{text-align:right}
+@media(min-width:1001px){.side .detail:has(#contextPlay:not([hidden])){order:-1}}
+@media(max-width:510px){.mixlead button.small{min-height:44px}.mixresult{font-size:16px}}
 
 
 /* A selected range always owns its listening notes. */
@@ -397,15 +409,18 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #details .vocalPanel h3{margin:0;font-size:15px}
 .voicechecks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 0}
 .voicechecks details{border-radius:10px;border:1px solid #dce3ed;background:#fafbfe;min-width:0;padding:9px 11px;font-size:12px;line-height:1.55;align-self:start}
-.voicechecks details.clear{background:#f1faf7;border-color:#cbe8e0}.voicechecks details.flag{background:#fff7ed;border-color:#f3d4ad}
+#review .voicechecks details.clear{background:#f1faf7;border-color:#cbe8e0}.voicechecks details.flag{background:#fff7ed;border-color:#f3d4ad}
 .voicechecks details>div{padding-top:7px;color:#495f7b}
 .voicechecks summary,.issueCard summary{cursor:pointer;list-style:none;color:var(--ink);position:relative;padding-right:10px}
 .voicechecks summary::-webkit-details-marker,.issueCard summary::-webkit-details-marker{display:none}
 .voicechecks summary::after,.issueCard summary::after{position:absolute;right:0;top:3px;content:'';width:6px;height:6px;border:solid #65718b;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.voicechecks details[open] summary::after,.issueCard[open] summary::after{transform:rotate(225deg);top:6px}
+.voicechecks details[open] summary::after,.issueCard details[open]>summary::after{transform:rotate(225deg);top:6px}
 .voicechecks summary span{display:block;color:#415776}
 .voicechecks summary b{display:block;font-weight:650;color:#53637b;margin-top:2px;font-size:13px}
-.voicechecks .clear b{color:#116451}.voicechecks .flag b{color:#95460b}
+#review .voicechecks .clear b{color:#116451}.voicechecks .flag b{color:#95460b}
+.listenFirst{font-size:13px;font-weight:650;color:#874a0f;margin-top:8px}
+.otherIssues>summary{cursor:pointer;color:#70451c;font-size:13px}
+#details .issueCard summary{font-size:13px;font-weight:600;color:#81450d}
 .scopeNote{color:#5a6f8d;line-height:1.6;font-size:12px;margin:6px 0}
 .scopeNote:first-letter{font-weight:500}
 .issueCard{background:#fffcf6;border:1px solid #f1dfc4;border-radius:12px;padding:13px;margin:9px 0}
