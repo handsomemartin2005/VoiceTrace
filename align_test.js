@@ -75,3 +75,111 @@ if(process.argv[2]){
  const b=c.execFileSync('ffmpeg',['-v','error','-i',process.argv[2],'-vn','-ar','16000','-ac','1','-f','f32le','-'],{maxBuffer:1e8});
  console.log('Input beat grid',estimateBeat(new Float32Array(b.buffer,b.byteOffset,b.length/4),16000));
 }
+
+{
+const {alignMelody}=require('./align.js');
+// Synthetic melody controls only. Anchors below are authored note times,
+// not independent human labels, and do not measure singer accuracy.
+const line=[62,65,63,67,69,72,68,70,65,62,60,67,64,69,66,61,64,71,68,63,66,60];
+function phrase(notes,start,rate=1,shift=0){
+ let t=start;
+ return notes.map((pitch,i)=>{
+   const span=[.48,.60,.72,.54,.66][i%5]/rate;
+   const point={start:t,end:t+span-.06/rate,midi:pitch+shift};t+=span;return point;
+ });
+}
+function asFrames(notes,hz=100){
+ const size=Math.ceil((notes.at(-1).end+.8)*hz);
+ let k=0;
+ return Array.from({length:size},(_,i)=>{
+   const t=i/hz;
+   while(notes[k]&&notes[k].end<t+1e-8)k++;
+   const n=notes[k],active=n&&t>=n.start-1e-8;
+   return {t,f:active?440*2**((n.midi-69+.11*Math.sin(31*t))/12):0,conf:active?.95:0};
+ });
+}
+const lead=phrase([70,64,60,61,68,66,63,58,63,62],.25);
+const target=phrase(line,8.303),guide=asFrames(lead.concat(target),91);
+const cases=[];
+for(const shift of [-5,-2,2,5])for(const rate of [.8,1.2]){
+ const track=phrase(line,.73,rate,shift),input=asFrames(track,rate<1?100:80);
+ const all=alignMelody(input,guide);
+ cases.push({track,rate,shift,all});
+}
+const clip=phrase(line,.35),audio=asFrames(clip);
+const repeated=asFrames(lead.concat(target,phrase(line,26.303)));
+const skip=asFrames(clip.filter((_,i)=>i<9||i>=14).map((n,i)=>{
+ const d=i>=9?clip[14].start-clip[9].start:0;
+ return {...n,start:n.start-d,end:n.end-d};
+}));
+const late=asFrames(clip.map((n,i)=>i===8?{...n,start:n.start+.16}:n));
+const muted=asFrames(clip.filter((_,i)=>i<9||i>=14));
+const errors=[],clockErrors=[];
+function monotone(m){
+ assert(m.coverage>0&&m.coverage<=1&&m.confidence>0&&m.confidence<=1);
+ for(let i=1;i<m.path.length;i++){
+   assert(m.path[i].recording>m.path[i-1].recording);
+   assert(m.path[i].reference>m.path[i-1].reference);
+ }
+ for(let i=0;i<m.intervals.length;i++){
+   const z=m.intervals[i],p=m.intervals[i-1];
+   assert(z.recordingStart<z.recordingEnd&&z.referenceStart<z.referenceEnd);
+   if(p)assert(z.recordingStart>=p.recordingEnd&&z.referenceStart>=p.referenceEnd);
+ }
+}
+for(const {shift,rate,track,all} of cases){
+ assert.equal(all.length,1);
+ const m=all[0];monotone(m);
+ assert(!m.ambiguous);assert.equal(m.transpose,shift);
+ near(m.rate,rate,.01);near(m.offset,target[0].start-rate*track[0].start,.015);
+ assert(m.coverage>.95&&m.confidence>.8);assert.equal(m.path.length,track.length);
+ for(const [i,p] of m.path.entries()){
+   near(p.recording,track[i].start,.013);near(p.reference,target[i].start,.012);
+   near(p.expectedReference,p.recording*m.rate+m.offset,.00002);
+   assert(Math.abs(p.cents)<20);
+   errors.push(Math.abs(1000*(p.reference-target[i].start)));
+   clockErrors.push(Math.abs(1000*(p.expectedReference-target[i].start)));
+ }
+}
+function summary(values){
+ const sorted=values.slice().sort((a,b)=>a-b);
+ return [.5,.9].map(p=>Number(sorted[Math.ceil(sorted.length*p)-1].toFixed(2)));
+}
+console.log('Synthetic anchors',errors.length,'median/P90 ms: path',summary(errors),'coarse clock',summary(clockErrors));
+for(const n of [8,22]){
+ const partial=n===22?audio:asFrames(phrase(line.slice(0,n),.35));
+ const copies=n===22?repeated:asFrames(phrase(line.slice(0,n),1).concat(phrase(line.slice(0,n),7)));
+ const ties=alignMelody(partial,copies);
+ assert.equal(ties.length,2);
+ assert(ties.every(m=>m.ambiguous&&m.confidence<=.65));
+ assert(Math.abs(ties[0].offset-ties[1].offset)>5);
+ ties.forEach(monotone);
+}
+const before=JSON.stringify([late,guide]);
+const delayed=alignMelody(late,guide)[0];
+monotone(delayed);near(delayed.path[8].timingMs,160,15);
+assert.equal(JSON.stringify([late,guide]),before);
+console.log('Synthetic 160 ms late entry retained',delayed.path[8].timingMs,'ms');
+for(const s of [skip,muted]){
+ const m=alignMelody(s,guide)[0];monotone(m);
+ assert.equal(m.intervals.length,2);assert.equal(m.path.length,line.length-5);
+ assert(m.unmatched.reference.some(z=>z.start<target[10].start&&z.end>target[13].end));
+ if(s===muted)assert(m.unmatched.recording.some(z=>z.start<clip[10].start&&z.end>clip[13].end));
+}
+const interlude=asFrames(target.map((n,i)=>i<11?n:{...n,start:n.start+4,end:n.end+4}));
+const [joined]=alignMelody(audio,interlude);monotone(joined);
+assert.equal(joined.intervals.length,2);assert(joined.unmatched.reference.some(z=>z.start>8&&z.end-z.start>4));
+for(const bad of [[],audio.slice(0,95),audio.slice().reverse(),audio.map(v=>({...v,t:0})),
+ audio.map(v=>({...v,f:440})),audio.map(v=>({...v,f:0})),audio.map(v=>({...v,valid:false})),
+ audio.map(v=>({...v,conf:.1})),audio.map(v=>({...v,octaveUncertain:true})),
+ asFrames(phrase(line.slice().reverse(),.35)),asFrames(phrase(line,.35,1.8))]){
+ assert.deepEqual(alignMelody(bad,guide),[]);
+}
+assert.deepEqual(alignMelody(audio,[]),[]);
+// A local start near the end of a long track must not require a full frame grid.
+const prefix=Array.from({length:900},(_,i)=>50+Math.floor((Math.sin(i*.819)+1)*12));
+const fullGuide=asFrames(phrase(prefix,.25).concat(phrase(line,566)));
+const [far]=alignMelody(audio,fullGuide);
+near(far.path[0].reference,566,.011);assert(!far.ambiguous);
+console.log('PASS bounded subsequence alignment: transposition, tempo, skips, late entry and ambiguous repeats.');
+}
