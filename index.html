@@ -446,6 +446,23 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #review .finding .wrapflex button:focus-visible{outline:3px solid #3159c8;outline-offset:2px}
 @media(max-width:510px){#review .finding .wrapflex button{min-height:44px}}
 
+/* Practice modes share the same in-memory recordings. */
+#lab .labModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#lab .labModes button{padding:14px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;white-space:normal;min-height:46px;border-radius:13px}
+#lab .labModes b{font-size:15px}
+#lab .labModes span{font-size:13px;color:var(--muted)}
+#lab .labModes [aria-selected=true]{background:var(--tint);border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+#lab .labModes [aria-selected=true] :is(b,span){color:var(--blue-ink)}
+#lab .labModes button:focus-visible{outline:3px solid var(--blue-ink);outline-offset:3px}
+#lab [role=tabpanel] article>h2+p{margin-top:8px}
+#labPanel-drill>.panel{margin-top:18px}
+#lab #duetBox :is(input,select){min-width:0;max-width:100%}
+@media(max-width:640px){
+ #lab .labModes{gap:6px}
+ #lab .labModes button{align-items:center;padding:10px 2px;text-align:center}
+ #lab .labModes b{font-size:14px}
+ #lab .labModes span{display:none}
+}
 </style></head>
 <body>
 <header><div class="wrap bar">
@@ -10547,7 +10564,7 @@ $('mf').onchange=async e=>{try{let m=JSON.parse(await e.target.files[0].text());
 $('tf').onchange=async e=>{try{let t=JSON.parse(await e.target.files[0].text());if(!Array.isArray(t)||t.length>500||t.some(z=>!z||!Object.hasOwn(titles,z.id)||z.version!==1||!Number.isFinite(z.start)))throw Error('不支持的范例文件');templates.push(...t);save('templates',templates);refresh();$('model').click()}catch(e){modalError(e.message)}};
 on('detach',()=>{model=null;modelReport='';refresh();close()});on('exportTpl',()=>download('声迹_范例.json',JSON.stringify(templates)));
 $$('[data-del]').forEach(b=>b.onclick=()=>{templates.splice(+b.dataset.del,1);save('templates',templates);refresh();$('model').click()})});
-function go(page,practice){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}window.VoiceDuet.leave();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
+function go(page,practice){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}if(!$('lab').hidden)stopLabPlayback();window.VoiceDuet.leave();if(page!=='desk')audio.pause();$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
 $('nav').onclick=e=>{let k=e.target.closest('button')?.dataset.page;if(k)go(k)};
 function lib(){$('dict').innerHTML='<div class="pagehead"><div><h1>技巧库</h1><p class="muted">62 个教学词条和 6 项复听提示 · 点已检出的片段回听</p></div><div class="wrapflex"><input id="search" placeholder="查找混声、Belting…"><select id="cats">'+$('filter').innerHTML+opt('review','问题复听')+'</select></div></div><div id="cards" class="lib"></div>';
 function search(){let kw=$('search').value.trim().toLowerCase(),cat=$('cats').value;$('cards').innerHTML=lex.labels.concat(lex.review_flags.map(v=>({...v,category:'review',observation:v.check,approach:'复听',en:''}))).filter(z=>(!cat||cat===z.category)&&[z.en,z.zh,z.observation,z.caution].join(' ').toLowerCase().includes(kw)).map(z=>{
@@ -10717,7 +10734,7 @@ window.VoiceDuet=(()=>{
  async function play(mode,loop=false){
    stop();
    if(!['ref','take','ab'].includes(mode)||mode==='ab'&&!matched)throw Error('请先确认两轨起点。');
-   if(!active()||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
+   if(!active()||slot.closest?.('[hidden]')||recording||pendingRec)throw Error('请在练习室完成录音后回听。');
    const tracks=mode==='ab'?['ref','take']:[mode];
    const plan=tracks.map(k=>{
      const x=k==='ref'?ref:take,start=range[k+'Start'];
@@ -10783,6 +10800,7 @@ window.VoiceDuet=(()=>{
  const picker=(id,t,accept)=>button('duetPick'+id,t)+'<input hidden id="duetFile'+id+'" type="file" accept="'+accept+'">';
  const startField=(k,id,label)=>'<label>'+label+'起点（秒） <input type="number" min="0" step="any" style="width:8em" id="'+id+'"></label>'+
    '<input type="range" min="0" step="0.01" class="wide" aria-label="调整'+label+'起点" id="duetSlide'+k+'">';
+ let savedView;
  function mount(){
    slot=$('duetBox');
    slot.innerHTML='<details open><summary>手动选歌 · 原轨与我的录音</summary>'+
@@ -10842,13 +10860,75 @@ window.VoiceDuet=(()=>{
    on('duetMatch',attempt(()=>anchor(range)));
    for(const [id,k] of Object.entries({PlayRef:'ref',PlayTake:'take',AB:'ab'}))
      on('duet'+id,attempt(()=>play(k,$('duetLoop').checked)));
+   if(savedView?.revision===revision){
+     $('duetSearch').value=savedView.search;
+     $('duetLoop').checked=savedView.loop;
+   }
    sources();refresh();mountTools();
+   if(savedView?.revision===revision)$('duetPart').value=savedView.part;
  }
- function leave(){stop();slot=null}
+ function leave(){
+   if(active())savedView={revision,search:$('duetSearch').value,loop:$('duetLoop').checked,part:$('duetPart').value};
+   stop();slot=null;
+ }
  document.addEventListener?.('click',e=>{if(active()&&!slot.contains(e.target))stop()},true);
  return {catalog:()=>rows.slice(),snapshot,loadCatalog,select,attach,useTake,anchor,play,stop,detach,cancel,registerTool,mount,leave};
 })();
 let manualPair=[],reviewPair=[],abPlayer=null;
+let labMode='free',labPitch=57;
+function stopLabPlayback(){
+ window.VoiceDuet.stop();
+ if(abPlayer){
+   const node=abPlayer;abPlayer=null;
+   node.onended=null;
+   try{node.stop()}catch{}
+   node.disconnect?.();
+ }
+ audio.pause();
+ if(preview){preview.playing=false;finishPreview()}
+}
+function labSource(node){
+ abPlayer=node;
+ node.onended=()=>{node.disconnect?.();if(abPlayer===node)abPlayer=null};
+ return node;
+}
+function practiceModes(panels){
+ const modes=[
+   ['free','自由演唱','听选区，录两遍对比'],
+   ['duet','原唱模仿','连接原唱，按句交替听'],
+   ['drill','专项训练','练强弱控制与换声']
+ ];
+ const tabs=modes.map(([id,name,hint])=>
+   '<button type="button" role="tab" id="labTab-'+id+'" aria-controls="labPanel-'+id+'" aria-selected="'+
+   (labMode===id)+'" tabindex="'+(labMode===id?0:-1)+'"><b>'+name+'</b><span>'+hint+'</span></button>');
+ return '<div class="labModes" role="tablist" aria-label="练习模式">'+tabs.join('')+'</div>'+
+   modes.map(([id])=>'<section role="tabpanel" id="labPanel-'+id+'" aria-labelledby="labTab-'+id+'"'+
+     (labMode===id?'':' hidden')+'>'+panels[id]+'</section>').join('');
+}
+function bindPracticeModes(){
+ const tabs=$$('#lab [role=tab]');
+ function pick(button){
+   const id=button.id.slice('labTab-'.length);
+   if(id===labMode)return;
+   stopLabPlayback();
+   labMode=id;
+   for(const tab of tabs){
+     const active=tab===button;
+     tab.tabIndex=active?0:-1;
+     tab.setAttribute('aria-selected',String(active));
+     $(tab.getAttribute('aria-controls')).hidden=!active;
+   }
+ }
+ tabs.forEach((button,i)=>{
+   button.onclick=()=>pick(button);
+   button.onkeydown=e=>{
+     const next={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,
+       Home:0,End:tabs.length-1}[e.key];
+     if(!Number.isInteger(next))return;
+     e.preventDefault();tabs[next].focus();tabs[next].click();
+   };
+ });
+}
 function openPractice(s,recordAgain){
  if(editDirty||s&&s!==checkedSegment())return;
  const {summary,issues}=reviewData(s),first=issues[0];
@@ -10874,33 +10954,50 @@ function lab(practice){
  const [a,b]=practice?[practice.start,practice.end]:wind(),frames=practice?practice.frames:part();
  const result=exercise(frames),s=practice?practice.s:checkedSegment();
  const first=(!practice&&selection&&!s)?null:reviewData(s).issues[0];
- $('lab').innerHTML='<div class="pagehead"><div><h1>练习室</h1><p class="muted">'+(practice?'本次对比':'当前范围')+'　'+esc(file)+'　'+issueTime({start:a,end:b})+'</p></div>'+button('return','回分析台选区')+'</div>'+
- (practice?'':'<article class="panel padded" id="duetBox" style="margin-bottom:18px"></article>')+'<div class="cols">'+
-'<article class="panel padded"><h2>同音强弱控制</h2><p>用一个舒适的音唱 5–8 秒，先轻，逐渐增强，再收轻，保持同一个元音。唱到不适就停。</p><div class="boxnote">'+(mode==='mix'?'请使用清唱，避免鼓点影响电平。':result.text)+'</div><div class="wrapflex">'+button('refTone','听参考音')+'<select id="refPitch">'+Array.from({length:29},(_,i)=>opt(i+45,nn(i+45),i===12)).join('')+'</select>'+button('messa','录一遍','primary')+'</div></article>'+
-'<article class="panel padded"><h2>换声区复听</h2><p>轻声唱连续的“呜”，从低到高再回到低音。用两三次相同练习核对反复出现的音色变化。</p><div class="boxnote">'+transition()+'</div><p class="note">显示转折处附近的音名。元音切换、破音和换气也会产生变化，单次测试不确定生理换声点。</p>'+button('siren','录制滑音','primary')+'</article>'+
-'<article class="panel padded"><h2>两遍对听</h2><p>'+(practice?'A 为本次分析轨上的原句。按同一练法录 B，分别试听两遍。':'可在分析台选择同一句的两次演唱，依次存入 A、B。')+'</p><div id="abbox"></div><div class="wrapflex">'+button('setA','选区存入 A')+button('setB','选区存入 B')+button('abrec',practice?'录第二遍':'录制一遍')+'</div></article>'+
-'<article class="panel padded"><h2>本次练习建议</h2><div id="todo"></div><div class="wrapflex">'+button('saveLab','保存练习')+button('sample','打开合成练习')+'</div></article></div>';
-if(!practice)window.VoiceDuet.mount();
-on('return',()=>go('desk'));on('refTone',()=>{let ac=context();ac.resume();let t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.value=freq(+$('refPitch').value);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.04);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+1.5)});
-let take=label=>record(f=>loadTake(f,label,'dry',{after:()=>{selection=selectedEvent=null;zoom(1000);go('lab')}}),label,30);on('messa',()=>take('同音渐强渐弱'));on('siren',()=>take('换声区滑音'));
+ const header='<div class="pagehead"><div><h1>练习室</h1><p class="muted">'+(practice?'本次对比':'当前范围')+'　'+esc(file)+'　'+issueTime({start:a,end:b})+'</p></div>'+button('return','回分析台选区')+'</div>';
+ const compareBox='<article class="panel padded"><h2>两遍对听</h2><p>'+(practice?'A 为本次分析轨上的原句。按同一练法录 B，分别试听两遍。':'可存入分析台选区，也可以直接录音。先录 A，再录 B。继续录音会替换 B。')+'</p><div id="abbox"></div><div class="wrapflex">'+button('setA','选区存入 A')+button('setB','选区存入 B')+button('abrec',practice?'录第二遍':'录制一遍')+'</div></article>';
+ const advice='<article class="panel padded"><h2>本次练习建议</h2><div id="todo"></div><div class="wrapflex">'+button('saveLab','保存练习')+button('sample','打开合成练习')+'</div></article>';
+ const drills='<article class="panel padded"><h2>同音强弱控制</h2><p>用一个舒适的音唱 5–8 秒，先轻，逐渐增强，再收轻，保持同一个元音。唱到不适就停。</p><div class="boxnote">'+(mode==='mix'?'请使用清唱，避免鼓点影响电平。':result.text)+'</div><div class="wrapflex">'+button('refTone','听参考音')+'<select id="refPitch">'+Array.from({length:29},(_,i)=>opt(i+45,nn(i+45),i+45===labPitch)).join('')+'</select>'+button('messa','录一遍','primary')+'</div></article>'+
+   '<article class="panel padded"><h2>换声区复听</h2><p>轻声唱连续的“呜”，从低到高再回到低音。用两三次相同练习核对反复出现的音色变化。</p><div class="boxnote">'+transition()+'</div><p class="note">显示转折处附近的音名。元音切换、破音和换气也会产生变化，单次测试不确定生理换声点。</p>'+button('siren','录制滑音','primary')+'</article>';
+ const free='<article class="panel padded"><h2>'+(selection?'回听当前选区':'回听整段录音')+'</h2>'+
+   '<p>无需连接原唱。先听一遍，选一句想练的旋律，再按自己的速度唱。</p>'+
+   '<div class="boxnote">'+(editDirty?'有未确认的时间，请先回分析台确认。':issueTime({start:a,end:b})+
+     '　·　'+(b-a>30?'对比时请选取不超过 30 秒的一句。':'对比时尽量保持同调、同一句。'))+'</div>'+
+   '<div class="wrapflex">'+button('labListen',selection?'听当前选区':'听整段录音','primary')+button('labStop','停止回听')+'</div></article>';
+ const imitation='<article class="panel padded" id="duetBox"></article>';
+ // A review links to one particular passage, independently of the last general mode.
+ $('lab').innerHTML=header+(practice?'<div class="cols">'+compareBox+advice+drills+'</div>':practiceModes({
+   free:'<div class="cols">'+free+compareBox+'</div>',
+   duet:imitation,
+   drill:'<div class="cols">'+drills+'</div>'+advice
+ }));
+ if(!practice){
+   bindPracticeModes();window.VoiceDuet.mount();
+   $('labListen').disabled=$('setA').disabled=$('setB').disabled=editDirty||!samples||!(b>a);
+   on('labListen',()=>{stopLabPlayback();playWindow(a,b)});
+   on('labStop',stopLabPlayback);
+ }
+ $('refPitch').onchange=()=>labPitch=+$('refPitch').value;
+on('return',()=>go('desk'));on('refTone',()=>{stopLabPlayback();let ac=context();ac.resume();let t=ac.currentTime,o=labSource(ac.createOscillator()),g=ac.createGain();o.frequency.value=freq(+$('refPitch').value);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.04);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+1.5)});
+let take=label=>{stopLabPlayback();return record(f=>loadTake(f,label,'dry',{after:()=>{selection=selectedEvent=null;zoom(1000);go('lab')}}),label,30)};on('messa',()=>take('同音渐强渐弱'));on('siren',()=>take('换声区滑音'));
 $('todo').innerHTML=first?'<div class="coach"><strong>'+issueTime(first)+'　'+esc(first.title)+'</strong>'+esc(first.advice)+'<p>'+esc(first.check)+'</p>'+button('hearPractice','听问题处','small')+'</div>':'<p>当前范围暂无针对性建议。</p>';
-if(first)on('hearPractice',()=>listenIssue(first));
+if(first)on('hearPractice',()=>{stopLabPlayback();listenIssue(first)});
 $$('[data-jump]').forEach(el=>el.onclick=()=>{go('desk');select(evs[+el.dataset.jump])});
 on('saveLab',saveRecord);on('sample',()=>openDemo(true));
 function ab(){let ready=pair[0]&&pair[1],delta=ready?Math.round(1200*Math.log2(pair[1].f/pair[0].f)):0;
 $('abbox').innerHTML=[0,1].map(i=>'<div class="boxnote">'+(i?'B':'A')+'　'+(pair[i]?note(pair[i].f)+' · '+pair[i].db+' dBFS · '+pair[i].span+' 音分跨度 <button class="chip" data-ab="'+i+'">试听</button>':'未选择')+'</div>').join('')+(ready?'<p>B 相对 A 中位音高 '+rel(delta,'音分')+'，电平相差 '+rnd(pair[1].db-pair[0].db,1)+' dB。'+(Math.abs(delta)>60?'两遍音高相差较大，请用同调同字复测。':'按同一练法比较两遍的变化。')+'</p>':'');
-$$('[data-ab]').forEach(z=>z.onclick=()=>{let ac=context();ac.resume();audio.pause();if(abPlayer){try{abPlayer.stop()}catch{}}let data=pair[+z.dataset.ab].x,n=abPlayer=ac.createBufferSource(),buf=ac.createBuffer(1,data.length,16000);buf.copyToChannel(data,0);n.buffer=buf;n.connect(ac.destination);n.start()})}
+$$('[data-ab]').forEach(z=>z.onclick=()=>{stopLabPlayback();let ac=context();ac.resume();let data=pair[+z.dataset.ab].x,n=labSource(ac.createBufferSource()),buf=ac.createBuffer(1,data.length,16000);buf.copyToChannel(data,0);n.buffer=buf;n.connect(ac.destination);n.start()})}
 function set(i,x,fr){let u=fr.filter(valid);if(u.length<18||x.length>16000*30)return notify('请选取 0.2–30 秒清晰有声片段');let f=u.map(z=>z.f);pair[i]={x,f:q(f),db:rnd(q(u.map(z=>z.db)),1),span:Math.round(1200*Math.log2(q(f,.9)/q(f,.1)))};ab();return true}
 const copyPassage=()=>samples.slice(Math.round(a*16000),Math.round(b*16000));
 ab();on('setA',()=>set(0,copyPassage(),frames));on('setB',()=>set(1,copyPassage(),frames));
 const slot=$('abbox');
-on('abrec',()=>record(async f=>{
+on('abrec',()=>{stopLabPlayback();return record(async f=>{
  const x=await decode(await f.arrayBuffer());
  try{
    const d=await job({x,mode:'dry'},'分析对照片段');
    if($('abbox')===slot)set(!pair[0]?0:1,x,d.frames);
  }finally{busy('')}
-},'录制对照 · '+(!pair[0]?'A':'B'),29));
+},'录制对照 · '+(!pair[0]?'A':'B'),29)});
 if(practice){
  $('setA').hidden=$('setB').hidden=true;
  if(!pair[0]){
