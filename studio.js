@@ -29,7 +29,7 @@ function reviewPanel(){
  updateReviewCount(issues.length);
  const card=(z,i)=>'<article class="panel finding"><div class="flex spread"><small class="number">'+(i?'复听':'优先复听')+'　'+issueTime(z)+'</small><button class="plain small" id="loose'+i+'">听前后句</button></div><h2>'+esc(z.title)+'</h2>'+pointLine(z)+
    factsList(z)+'<div class="wrapflex">'+button('focus'+i,'听问题处','primary small')+(i?'':reviewActions('review'))+'</div></article>';
- $('review').innerHTML='<div class="pagehead"><div><h1>演唱点评</h1><p class="muted">'+esc(file)+(isDemo?' · 合成练声':'')+'</p></div><div class="wrapflex">'+button('reviewDesk','返回分析台')+button('reviewExport','导出'+(local?'选区':'全曲')+'报告','primary')+'</div></div>'+
+ $('review').innerHTML='<div class="pagehead"><div><h1>演唱点评</h1><p class="muted">'+esc(file)+(isDemo?' · 合成练声':'')+'</p><p class="note" id="reviewTracks">'+esc(trackLabels())+'</p></div><div class="wrapflex">'+button('reviewDesk','返回分析台')+button('reviewExport','导出'+(local?'选区':'全曲')+'报告','primary')+'</div></div>'+
   (selection?'<div class="wrapflex scopePick">'+button('scopeLocal',chosen?'选区　'+issueTime(chosen):segError?'选区复算失败':'选区重算中…',local?'primary':'')+button('scopeGlobal','全曲',local?'':'primary')+'</div>':'')+
   (pending?'<p class="scopeNote">'+(segError?'选区复算失败，请返回分析台重试。':'正在准备选区结果。')+'</p>':
    '<div class="reviewSummary"><h3>'+esc(reviewHeading(view.summary))+'</h3><p>'+esc(view.summary.reason)+'</p>'+checkMarkup(view.checks)+(active?'<p class="note">'+esc(active.limitations.join(' '))+'</p>':'')+'</div>'+
@@ -73,7 +73,7 @@ function startBlind(){
  const interval=r=>seconds(r.start)+' – '+seconds(r.end)+' 秒';
  const limits={start:0,end:samples.length};
  let target,player,step=0;
- audio.pause();stopRaw();
+ audio.pause();
  function stop(){
    if(player){player.stop();player=null}
  }
@@ -221,7 +221,7 @@ function startBlind(){
    const r=range(limits);if(!r)return;
    const split=$('blindSplit').value;
    if(!['dev','holdout'].includes(split))return put('blindError','请先确定训练或测试用途。');
-   target={...r,split,mode:comparedAudio?'separated':mode==='mix'?'mix':'dry'};
+   target={...r,split,mode:separatedTake()?'separated':mode==='mix'?'mix':'dry'};
    if(!checkedSegment()||start!==r.start||end!==r.end)select({start:seconds(r.start),end:seconds(r.end)},false);
    ballot(0);
  });
@@ -307,16 +307,19 @@ async function restoreSession(f){
   const list=(arr,check)=>Array.isArray(arr)&&arr.length<=6000&&arr.every(z=>z&&range(z.start,0,10000)&&range(z.end,z.start,10000)&&z.end>z.start&&check(z));
   const label=z=>typeof z.text==='string'&&z.text.length<1024;
   if(!list(data.words,z=>label(z)&&z.end<=seconds+.1)||!list(data.score,z=>Number.isFinite(z.midi)&&z.midi>=0&&z.midi<=127&&(!z.text||label(z)))||!list(data.marks,z=>Object.hasOwn(titles,z.id)&&z.end<=seconds+.1))throw Error('参考谱、标注或字界损坏。');
-  if(data.beat?.bpm!=null&&(!range(data.beat.bpm,20,350)||!range(data.beat.offset,-601,601)))throw Error('节奏设置错误。');
+  // estimateBeat uses exactly these three zeroes when no tempo was found.
+  const noTempo=data.beat?.bpm===0&&data.beat.offset===0&&data.beat.confidence===0&&Object.keys(data.beat).length===3;
+  if(data.beat?.bpm!=null&&!noTempo&&(!range(data.beat.bpm,20,350)||!range(data.beat.offset,-601,601)))throw Error('节奏设置错误。');
   let x=new Float32Array(len);for(let i=0;i<len;i++)x[i]=v.getInt16(a+44+2*i,true)/32768;
   const {beat,words,score,marks,offset,selection:s,refFormat}=data;
-  await loadTake(x,String(data.name).slice(0,200),data.mode,{entryNote:data.entryNote,words,score,marks,offset,refFormat,beat:beat?.manual?beat:null,demo:!!data.demo,after:()=>{
+  await loadTake(x,String(data.name).slice(0,200),data.mode,{project:true,entryNote:data.entryNote,words,score,marks,offset,refFormat,beat:beat?.manual?beat:null,demo:!!data.demo,after:()=>{
    if(Array.isArray(s)&&range(s[0],0,seconds)&&range(s[1],s[0]+.01,seconds))select({start:s[0],end:s[1]},false);
    notify('已打开工程，使用当前模型重新分析。');
   }});
  }catch(err){notify('无法打开此工程。'+err.message)}
 }
 function newSlots(){
+ installTracks();
  on('engineState',statusModal);on('deskTrain',showTrainer);on('openProject',()=>$('projectPick').click());on('saveProject',saveSession);
  $('projectPick').onchange=e=>{let f=e.target.files[0];e.target.value='';if(f)restoreSession(f)};
  pollStatus();

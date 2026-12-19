@@ -3,31 +3,63 @@ const paths={play:'M6 4L20 12L6 20Z',pause:'M8 5v14M16 5v14',loop:'M4 11V7h15l-3
 icon=k=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'" '+(k==='play'?'style="fill:currentColor"':'')+'/></svg>';
 $$('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i));
 $('art').innerHTML=Array.from({length:19},(_,i)=>'<path fill="none" stroke="'+(i%2?'#fff':'#8efbff')+'" stroke-opacity=".76" stroke-width=".7" d="M-4 '+(51-i)+' C 22 '+(59-i*3)+' 27 '+(-10+i*4)+' 44 '+(25+i)+' S 65 '+(10+i)+' 71 '+(12+i)+'"/>').join('');
-let audio=$('audio'),F=[],evs=[],words=[],score=[],against=[],marks=[],mode='dry',beat={},dur=0,source='',samples=null,original='',enhanced='',file='',lyricText='',offset=0,selection=null,view='pitch',tab='events',left=0,right=0,repeat=false,stopAt=null,backend=null,worker=null,version=0,model=null,selectedEvent=null,displayed=[],spec=null,recorder=null,trackUrl='',actx,rawFile,baseStats={},isDemo=true,autoRange,refFormat='',lastTranscript=[],pendingRec=false;
+let audio=$('audio'),F=[],evs=[],words=[],score=[],against=[],marks=[],mode='dry',beat={},dur=0,source='',samples=null,original='',enhanced='',file='',lyricText='',offset=0,selection=null,view='pitch',tab='events',left=0,right=0,repeat=false,stopAt=null,backend=null,worker=null,version=0,model=null,selectedEvent=null,displayed=[],spec=null,recorder=null,actx,rawFile,baseStats={},isDemo=true,autoRange,refFormat='',lastTranscript=[],pendingRec=false;
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem('vt1.'+key))??fallback}catch{return fallback}},save=(key,v)=>{try{localStorage.setItem('vt1.'+key,JSON.stringify(v));return true}catch{notify('本机存储不可用，请导出数据');return false}};
 let templates=read('templates'),historyList=read('history');
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b)),rnd=(x,n=2)=>Number(x.toFixed(n)),q=(a,p=.5)=>a.length?a.slice().sort((u,v)=>u-v)[Math.floor((a.length-1)*p)]:0,valid=z=>z.f>0&&z.conf>=.53,mid=f=>69+12*Math.log2(f/440),freq=m=>440*2**((m-69)/12),nn=m=>{let n=Math.round(m);return ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][(n%12+12)%12]+(Math.floor(n/12)-1)},note=f=>f?nn(mid(f)):'—',p2=x=>String(x).padStart(2,'0'),time=(t,d=1)=>{let i=Math.max(0,Math.round((t||0)*10**d));return p2(Math.floor(i/(60*10**d)))+':'+(i/10**d%60).toFixed(d).padStart(d?3+d:2,'0')},rel=(x,u)=>x==null?'—':(x>0?'+':'')+Math.round(x)+' '+u;
 const titles=Object.fromEntries(lex.labels.map(z=>[z.id,z.zh]));Object.assign(titles,{'review.breath':'气息不稳待核','review.pressed':'挤卡感待核','reg.head_mix':'偏头色彩（混声）','reg.chest_mix':'偏胸色彩（混声）','tone.pharyngeal':'咽音色彩待核','style.cry':'哭腔待核','style.belt':'Belting','tone.twang':'Twang','review.shout_like':'喊感复听','review.tone_change':'音色突变','review.accent_change':'重音突变','review.drift':'长音漂移','dynamics.strong_mix':'强混倾向','dynamics.light_mix':'弱混倾向'});
 const nameOf=id=>titles[id]||id,section=(s,e)=>F.slice(Math.max(0,Math.round(s*100)),Math.ceil(e*100)),intersects=(v,a,b)=>v.start<b&&v.end>a,wind=()=>selection||[0,dur],part=()=>checkedSegment()?.frames||section(...wind()),getCtx=()=>({words,mode,segments:words,source,templates,excludeSelf:true,bpm:beat.bpm});
-let comparedAudio=null,comparedFrames=null,rawPlayer=null;
-function stopRaw(){
- if(!rawPlayer)return;
- try{rawPlayer.stop()}catch{}
- rawPlayer=null;
- if($('hearRaw'))$('hearRaw').textContent='听原音轨';
+let comparedAudio=null,comparedFrames=null,rawUrl='',takeOrigin='input';
+const separatedTake=()=>!!comparedAudio||takeOrigin==='separated';
+const canCompareTracks=()=>!!comparedAudio&&comparedAudio.length>=samples.length;
+const hearingRaw=()=>!!rawUrl&&audio.src===rawUrl;
+function measurementTrack(kind=mode){
+ const label=kind==='mix'?'带伴奏':'清唱';
+ return separatedTake()?'分离人声':takeOrigin==='project'?'工程内音轨（'+label+'模式）':label;
 }
-function playRaw(row){
- if(!comparedAudio)return;
- if(rawPlayer){stopRaw();return}
- audio.pause();
- const ac=context();ac.resume();
- const part=comparedAudio.subarray(Math.floor(row.start*16000),Math.ceil(row.end*16000));
- if(!part.length)return;
- const buf=ac.createBuffer(1,part.length,16000);buf.copyToChannel(part,0);
- const player=rawPlayer=ac.createBufferSource();
- player.buffer=buf;player.connect(ac.destination);player.playbackRate.value=+$('speed').value;
- player.onended=()=>{if(rawPlayer===player)stopRaw()};
- player.start();$('hearRaw').textContent='停止原音';
+function trackLabels(){
+ const measured=measurementTrack();
+ const monitor=hearingRaw()?'分离前原音轨':enhanced&&audio.src===enhanced?'人声增强':measured;
+ return '测量轨　'+measured+'　·　监听轨　'+monitor;
+}
+function updateMonitor(){
+ put('trackStatus',trackLabels());
+ if($('reviewTracks'))put('reviewTracks',trackLabels());
+ if($('switchTrack'))put('switchTrack',hearingRaw()?'切回分离人声':'切至原音轨');
+}
+function installTracks(){
+ const panel=document.createElement('div');
+ panel.className='wrapflex note';panel.style.paddingBottom='12px';
+ panel.innerHTML='<span id="trackStatus" role="status"></span><span id="trackChoice"></span>';
+ document.querySelector('.transport').after?.(panel);
+}
+function showTracks(){
+ updateMonitor();
+ const reason=comparedAudio?'原音轨未覆盖整段。':takeOrigin==='project'?'工程只保存测量轨。':
+   takeOrigin==='separated'?'缺少分离前原音轨。':takeOrigin==='fallback'?'分离未完成，使用导入的音轨。':'';
+ const help=reason?'请在本机增强版中重新导入原媒体并启用人声分离。':'如需对听，请在本机增强版导入带伴奏的原媒体并启用人声分离。';
+ $('trackChoice').innerHTML=canCompareTracks()?button('switchTrack',hearingRaw()?'切回分离人声':'切至原音轨','small'):
+   reason?reason+help:'<details><summary>如何对听两轨？</summary>'+help+'</details>';
+ if(canCompareTracks())on('switchTrack',()=>switchMonitor(!hearingRaw()));
+}
+// "original" is the measured WAV. Both monitors use one media clock and
+// keep the selection, loop, preview boundaries and analysis untouched.
+function switchMonitor(raw,keepPlaying=true){
+ if(raw&&!canCompareTracks())return;
+ if(raw&&!rawUrl)rawUrl=URL.createObjectURL(wav(comparedAudio.subarray(0,samples.length)));
+ const url=raw?rawUrl:original;
+ if(audio.src===url)return;
+ const play=keepPlaying&&!audio.paused,t=audio.currentTime;
+ $('isolate').classList.remove('active');
+ setAudio(url,t);
+ if(play)resumePlay();
+}
+function trackEvidence(z){
+ const peer=z.original;
+ if(!peer)return z.crossCheck||'';
+ const differs=['result','strength','color'].some(k=>peer[k]&&z.mix[k]&&peer[k]!==z.mix[k]);
+ const verdict=differs?'待对听。伴奏或分离伪影都可能造成差异，不能据此认定演唱有误。':'两轨候选一致。';
+ return '原音轨 '+peer.hz+' Hz · '+peer.result+' · '+peer.strength+' · '+peer.color+'。'+verdict;
 }
 let originalHighs=[],analysisBaseline=0,originalBaseline=0,currentHigh=null;
 function compareOriginal(){
@@ -62,19 +94,19 @@ function highPanel(z,local){
  const m=z.mix;
  const parts=local.map((part,i)=>({part,i})).sort((a,b)=>a.part.start-b.part.start);
  const line=v=>esc((v.text?'「'+v.text+'」 ':'')+note(v.hz)+' · '+v.hz+' Hz');
-  const play=button('hearHigh',comparedAudio?'听分离人声':'听这个高音','small');
+  const play=button('hearHigh',separatedTake()?'听分离人声':'听这个高音','small');
   return '<section class="mixpanel'+(m.reg||m.dyn?'':' neutral')+'" aria-label="高音混声分析"><div class="mixsummary">'+
     '<div class="mixlead"><div><b class="mixresult">'+esc(m.result)+'</b><div class="mixline">'+(local.length>1?'仅指当前段　':'')+issueTime(z)+'</div></div>'+play+'</div>'+
     '<div class="mixaxes"><div><small>混声强弱</small><div class="mixchoice">'+esc(m.strength)+'</div></div><div><small>音色线索</small><b>'+esc(m.color)+'</b></div></div></div>'+
     '<div class="mixcap"><b>高音 · 混声分析</b><span>'+line(z)+'</span></div>'+
     (m.reg==='reg.head_mix'?'<div class="mixhint">偏头描述音色，不能据此认定弱混。</div>':'')+
+    (z.crossCheck||z.original?'<p class="crosscheck"><b>分离前对照</b>　'+esc(trackEvidence(z))+'</p>':'')+
     '<details><summary>查看判断依据</summary><small>'+(z.partial?'按选区重算 · ':'')+esc(m.trigger)+'</small><p>'+esc(z.cause)+'</p>'+
     (m.metrics.octaveDown?'<p class="mixhint">已复核倍频。'+m.metrics.octaveDown+' 帧的高峰更符合第二谐波，已下调一个八度。</p>':'')+
-    (z.crossCheck?'<p class="crosscheck"><b>分离前对照</b>　'+esc(z.crossCheck)+'</p>':'')+
     '<p>'+esc(m.evidence)+'</p>'+(z.original?'<p>原音轨　'+esc(z.original.evidence)+'</p>':'')+
  (m.metrics.pitchRepairs?'<p>有 '+m.metrics.pitchRepairs+' 帧经相邻音高和谐波复核后修正。原估计值保留在 JSON 中。</p>':'')+
  '<small>帧占比表示符合规则的时间比例，不代表识别准确率。原始谐波也受元音和录音处理影响。</small></details>'+
-    (comparedAudio||local.length>1?'<div class="wrapflex">'+(comparedAudio?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>':'')+
+    (canCompareTracks()||local.length>1?'<div class="wrapflex">'+(canCompareTracks()?button('hearRaw','听原音轨','small'):'')+(local.length>1?button('listHighs','查看高音列表','plain small'):'')+'</div>':'')+
  (parts.length>1?'<div class="altmix">按时间回听 · '+parts.length+' 段'+parts.map(({part:v,i})=>
    '<button class="plain small" id="hearPart'+i+'" data-hi="'+i+'"><span>'+icon('play')+issueTime(v)+(v===z?' · 当前段':'')+'</span>'+
    '<b>'+line(v)+'</b>'+esc(v.mix.result)+' · '+esc(v.mix.color)+'</button>').join('')+'</div>':'')+'</section>';
@@ -118,16 +150,21 @@ let y=0;for(let j=1;j<=14;j++) y+=Math.sin(j*phase)*(.57+1.15*Math.exp(-(((j*hz-
 x[Math.floor(a*16000)+k]=amp*y}
 cursor+=lengths[i]*.5});
 return {x,w,s}}
-function setAudio(u,t=0){audio.pause();audio.src=u;audio.playbackRate=+$('speed').value;audio.currentTime=t}
+function setAudio(u,t=0){
+ audio.pause();audio.src=u;audio.defaultPlaybackRate=audio.playbackRate=+$('speed').value;
+ audio.currentTime=t;updateMonitor();
+}
 async function loadTake(data,name,kind,config={}){
-cancelEdits();resetSegment();preferSection=true;let id=++version;stopRaw();audio.pause();busy('准备录音');warn('');let startWords=config.words||[],demo=config.demo||false,warnings=[];
+cancelEdits();resetSegment();preferSection=true;let id=++version;audio.pause();busy('准备录音');warn('');let startWords=config.words||[],demo=config.demo||false,warnings=[];
 try{
-let x,raw=null,comparison=null;
-if(data instanceof Float32Array){x=data;if(data===samples){raw=comparedAudio;comparison=comparedFrames}}
+let x,raw=null,comparison=null,origin=config.project?'project':'input';
+if(data instanceof Float32Array){x=data;if(data===samples){raw=comparedAudio;comparison=comparedFrames;origin=takeOrigin}}
 else if(config.server){
 controller=new AbortController();prepStatus();
 let r=await fetch('/api/prepare?separate='+Number(config.sep)+'&lyrics='+Number(config.asr),{method:'POST',body:data,signal:controller.signal});
-let res=await r.json();resetPrep();if(!r.ok)throw Error(res.error||'本机增强失败');x=await decode(unbase(res.audio));startWords=res.words||[];warnings=res.warnings||[];if(res.separated){
+let res=await r.json();resetPrep();if(!r.ok)throw Error(res.error||'本机增强失败');x=await decode(unbase(res.audio));startWords=res.words||[];warnings=res.warnings||[];
+ origin=res.separated?'separated':config.sep?'fallback':'input';
+ if(res.separated){
  kind='dry';name+=' · 分离人声';
  if(res.originalAudio&&id===version){
   try{
@@ -140,13 +177,15 @@ let res=await r.json();resetPrep();if(!r.ok)throw Error(res.error||'本机增强
 if(id!==version)return;
 let out=await job({x,mode:kind},kind==='dry'?'分析清唱的基频与音色':'从伴奏中寻找主旋律');if(id!==version)return;
 if(original)URL.revokeObjectURL(original);if(enhanced)URL.revokeObjectURL(enhanced);
+if(rawUrl)URL.revokeObjectURL(rawUrl);
+rawUrl='';takeOrigin=origin;
 let peak=0,clipped=0,hash=11;for(let i=0;i<x.length;i++){let a=Math.abs(x[i]);if(a>peak)peak=a;if(a>.998)clipped++;if(i%253===0)hash=(hash*31+Math.round(x[i]*32767))|0}
 if(clipped/x.length>.001)warnings.push('录音可能削波。');
 if(peak<.005)warnings.push('音量过小，建议靠近麦克风重录。');
 enhanced='';$('isolate').classList.remove('active');clearPlayback();samples=x;comparedAudio=raw;comparedFrames=comparison;
 original=URL.createObjectURL(wav(x));setAudio(original);dur=x.length/16000;source=x.length+'-'+hash;
 if(entryOptions.includes(config.entryNote))entryNote=config.entryNote;mode=kind;isDemo=demo;file=name;F=out.frames;beat=config.beat||out.beat;offset=config.offset||0;words=startWords.map(z=>({...z,source:z.source||'自动转写·估时'}));lyricText=config.lyricText||'';score=config.score||[];marks=config.marks||[];refFormat=config.refFormat||'';left=0;right=Math.min(dur,config.view||16);spec=null;selection=null;selectedEvent=null;tab=config.sel?'highs':'events';view='pitch';$('filter').value='';$('mode').value=kind;
-put('filename',file);put('meta',[demo?(personal&&config.sel?'副歌已标字 · 01:09–02:00':'示范音频'):'本机录音分析',time(dur,0),kind==='dry'?'清唱模式':'伴奏模式','16 kHz'].join('　·　'));transportLabel();
+put('filename',file);put('meta',[demo?(personal&&config.sel?'副歌已标字 · 01:09–02:00':'示范音频'):'本机录音分析',time(dur,0),kind==='dry'?'清唱模式':'伴奏模式','16 kHz'].join('　·　'));transportLabel();showTracks();
 processTake();if(!F.some(valid))warnings.push('没有找到可靠的音高，检查是否为空录音。');
 const highlight=!demo&&!config.sel&&pickHigh(songHighs().filter(z=>z.end-z.start>=.22&&z.mix.reg));
 if(highlight)tab='highs';
@@ -184,7 +223,7 @@ if($('asr')&&backend?.lyrics)$('asr').checked=true;
 if($('sep')&&backend?.separate)$('sep').checked=true;
 on('startAnalyze',()=>{let sep=!!$('sep')?.checked,asr=!!$('asr')?.checked,server=$('useServer')?.checked||sep||asr;close();loadTake(f,f.name,$('kind').value,{sep,asr,server})})}
 $('choose').onchange=e=>{chooseFile(e.target.files[0]);e.target.value=''};on('import',()=>$('choose').click());document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();if(!recorder&&!$('dialog').open&&$('busy').hidden)chooseFile(e.dataTransfer.files[0])};
-async function resumePlay(){stopRaw();try{await audio.play()}catch(e){notify('请再次点击播放，或使用支持 WAV 的浏览器')}}
+async function resumePlay(){try{await audio.play()}catch(e){if(e.name!=='AbortError')notify('请再次点击播放，或使用支持 WAV 的浏览器')}}
 // The media clock remains in source seconds at every playback rate.
 let playStart=0,preview=null,endTimer=null,queuedFrame=false;
 function transportLabel(){
@@ -280,7 +319,7 @@ on('repeat',()=>{
 $('speed').onchange=()=>audio.playbackRate=+$('speed').value;
 on('isolate',async()=>{if(!samples)return;let t=audio.currentTime,r=!audio.paused;audio.pause();
 try{if(!enhanced){let b=await job({enhance:true,x:samples,frames:F},'按主旋律增强人声');enhanced=URL.createObjectURL(wav(b))}
-let enabled=$('isolate').classList.toggle('active');setAudio(enabled?enhanced:original,t);notify(enabled?'增强仅用于回听，分析仍使用原轨。':'已恢复原轨');if(r)resumePlay()
+let enabled=$('isolate').classList.toggle('active');setAudio(enabled?enhanced:original,t);notify(enabled?'增强只改变监听，测量轨保持不变。':'已恢复测量轨监听');if(r)resumePlay()
 }catch(e){notify(e.message)}finally{busy('')}});
 document.onkeydown=e=>{if($('dialog').open||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();$('play').click()}};
 const W=()=>$('plot').clientWidth,L=()=>W()<480?40:52,xp=t=>L()+(W()-L()-6)*(t-left)/(right-left||1),tp=x=>clamp(left+(x-L())/(W()-L()-6)*(right-left),left,right);
@@ -440,7 +479,6 @@ $('rows').onclick=e=>{
 $('filter').innerHTML=opt('','全部类别')+lex.categories.map(z=>opt(z.id,z.name)).join('');
 $('filter').onchange=rows;$('tabs').onclick=e=>{let k=e.target.closest('button')?.dataset.tab;if(k){tab=k;syncTabs();rows();$('rows').scrollTop=0}};
 function detail(){
-stopRaw();
 if(editDirty){showDraft();return}
 beginSegment();
 const scope=checkedSegment();
@@ -491,13 +529,15 @@ let tags=Array.from(new Set([best?.id,high?.mix.dyn,high?.mix.reg,...active.filt
   }
 const change=()=>!editDirty||commitScope();
 if(high){
- const hearPart=part=>{
-   if(editDirty||scope!==checkedSegment())return;
-   if($('isolate').classList.contains?.('active')){$('isolate').classList.remove('active');setAudio(original)}
-   playWindow(Math.max(a,part.start),Math.min(b,part.end));
+ const hearPart=(part,raw=false)=>{
+   if(editDirty||scope!==checkedSegment()||raw&&!canCompareTracks())return;
+   const start=Math.max(a,part.start),end=Math.min(b,part.end);
+   const switching=preview&&playStart===start&&stopAt===end&&!audio.paused&&raw!==hearingRaw();
+   if(switching)switchMonitor(raw);
+   else playWindow(start,end,raw);
  };
  on('hearHigh',()=>hearPart(high));
- if(comparedAudio)on('hearRaw',()=>playRaw(high));
+ if(canCompareTracks())on('hearRaw',()=>hearPart(high,true));
  if(local.length>1)on('listHighs',()=>{tab='highs';syncTabs();rows();$('rows').scrollTop=0;$('rows').scrollIntoView({block:'nearest'})});
  if(local.length>1)local.forEach((part,i)=>on('hearPart'+i,()=>hearPart(part)));
 }
@@ -545,7 +585,7 @@ $('mf').onchange=async e=>{try{let m=JSON.parse(await e.target.files[0].text());
 $('tf').onchange=async e=>{try{let t=JSON.parse(await e.target.files[0].text());if(!Array.isArray(t)||t.length>500||t.some(z=>!z||!Object.hasOwn(titles,z.id)||z.version!==1||!Number.isFinite(z.start)))throw Error('不支持的范例文件');templates.push(...t);save('templates',templates);refresh();$('model').click()}catch(e){modalError(e.message)}};
 on('detach',()=>{model=null;modelReport='';refresh();close()});on('exportTpl',()=>download('声迹_范例.json',JSON.stringify(templates)));
 $$('[data-del]').forEach(b=>b.onclick=()=>{templates.splice(+b.dataset.del,1);save('templates',templates);refresh();$('model').click()})});
-function go(page,practice){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}stopRaw();if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
+function go(page,practice){if(editDirty&&page==='review'){notify('请先确认时间或恢复上次范围。');return}if(page!=='desk')audio.pause();if(abPlayer&&page!=='lab'){try{abPlayer.stop()}catch{}}$$('.page').forEach(z=>z.hidden=z.id!==page);$$('nav [data-page]').forEach(z=>z.classList.toggle('on',z.dataset.page===page));if(page==='desk')draw();else if(page==='review')reviewPanel();else if(page==='dict')lib();else if(page==='lab')lab(practice);else records()}
 $('nav').onclick=e=>{let k=e.target.closest('button')?.dataset.page;if(k)go(k)};
 function lib(){$('dict').innerHTML='<div class="pagehead"><div><h1>技巧库</h1><p class="muted">62 个教学词条和 6 项复听提示 · 点已检出的片段回听</p></div><div class="wrapflex"><input id="search" placeholder="查找混声、Belting…"><select id="cats">'+$('filter').innerHTML+opt('review','问题复听')+'</select></div></div><div id="cards" class="lib"></div>';
 function search(){let kw=$('search').value.trim().toLowerCase(),cat=$('cats').value;$('cards').innerHTML=lex.labels.concat(lex.review_flags.map(v=>({...v,category:'review',observation:v.check,approach:'复听',en:''}))).filter(z=>(!cat||cat===z.category)&&[z.en,z.zh,z.observation,z.caution].join(' ').toLowerCase().includes(kw)).map(z=>{
@@ -666,14 +706,14 @@ const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^([=+@-
 on('export',()=>{
 const focused=checkedSegment();
 if(editDirty||selection&&!focused){notify(editDirty?'请先确认时间或恢复上次范围。':'请等选区分析成功后再导出。');return}
-modal('导出分析','<p>分析数据不含音频。片段导出为 16 kHz 单声道 WAV。规则分数用于排序，不代表概率。</p><div class="wrapflex">'+(focused?button('exportSection','仅选区 · HTML','primary')+button('exportLocalCSV','选区点评 · CSV'):'')+button('report','全曲报告 · HTML',focused?'':'primary')+button('json','完整数据 · JSON')+button('ecsv','技巧片段 · CSV')+button('hcsv','全曲高音 · CSV')+button('scsv','对谱偏差 · CSV')+button('downloadAudio','选区音频 · WAV')+'</div><h3>训练用人工标注</h3><p>仅导出手工确认的正反例及声学帧。请用固定代号区分不同歌手。</p><div class="wrapflex"><input id="singer" placeholder="歌手代号">'+button('train','导出样本')+'</div>');
+modal('导出分析','<p>报告和片段使用测量轨（'+esc(measurementTrack())+'）。切换监听不会改变导出。分析数据不含音频，片段为 16 kHz 单声道 WAV。规则分数用于排序，不代表概率。</p><div class="wrapflex">'+(focused?button('exportSection','仅选区 · HTML','primary')+button('exportLocalCSV','选区点评 · CSV'):'')+button('report','全曲报告 · HTML',focused?'':'primary')+button('json','完整数据 · JSON')+button('ecsv','技巧片段 · CSV')+button('hcsv','全曲高音 · CSV')+button('scsv','对谱偏差 · CSV')+button('downloadAudio','选区音频 · WAV')+'</div><h3>训练用人工标注</h3><p>仅导出手工确认的正反例及声学帧。请用固定代号区分不同歌手。</p><div class="wrapflex"><input id="singer" placeholder="歌手代号">'+button('train','导出样本')+'</div>');
 let title=file.replace(/[^a-zA-Z0-9_一-龥.-]/g,'_').slice(0,60);
 if(focused){
  on('exportSection',()=>exportSection(focused));
  on('exportLocalCSV',()=>download(title+'_选区点评.csv',csv(reviewCSV(reviewData(focused))),'text/csv'));
 }
 let rowData=[['起始秒','结束秒','类型','歌词','判断依据','练习建议'],...evs.map(z=>[z.start,z.end,nameOf(z.id),words.filter(w=>intersects(w,z.start,z.end)).map(w=>w.text).join(''),z.evidence,z.advice])],nt=[['起始秒','结束秒','参考音','歌词','偏差（音分）','偏差（毫秒）'],...against.map(n=>[n.start,n.end,nn(n.midi),n.text,n.cents,n.ms])];
-const highData=[['起始秒','结束秒','歌词','局部高音','混声强弱','音色线索','复核倍频帧数','筛查依据','测量','分离前对照','判断与限制','怎么练','混声判断','范围'],...songHighs().map(z=>[z.start,z.end,z.text,note(z.hz)+' · '+z.hz+' Hz',z.mix.strength,z.mix.color,z.mix.metrics.octaveDown,(z.partial?'按选区重算 · ':'')+z.mix.trigger,z.mix.evidence,z.crossCheck||'—',z.cause,z.tip,z.mix.result,'全曲'])];
+const highData=[['起始秒','结束秒','歌词','局部高音','混声强弱','音色线索','复核倍频帧数','筛查依据','测量','分离前对照','判断与限制','怎么练','混声判断','范围'],...songHighs().map(z=>[z.start,z.end,z.text,note(z.hz)+' · '+z.hz+' Hz',z.mix.strength,z.mix.color,z.mix.metrics.octaveDown,(z.partial?'按选区重算 · ':'')+z.mix.trigger,z.mix.evidence,trackEvidence(z)||'—',z.cause,z.tip,z.mix.result,'全曲'])];
 on('hcsv',()=>highData.length>1?download(title+'_全曲高音与混声.csv',csv(highData),'text/csv'):modalError('本次还没有可用的高音片段。'));
 on('ecsv',()=>download(title+'_技巧.csv',csv(rowData),'text/csv'));on('scsv',()=>against.length?download(title+'_对谱.csv',csv(nt),'text/csv'):modalError('请先导入参考谱。'));
 on('downloadAudio',()=>{let [a,b]=wind();download(title+'_选区.wav',wav(samples.slice(a*16000,b*16000)))});

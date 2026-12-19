@@ -66,7 +66,7 @@ function restoreScope(){
 function showDraft(){
  editDirty=true;
  if(segTask)resetSegment();
- audio.pause();stopRaw();scopeActions(true);
+ audio.pause();scopeActions(true);
  const valid=!!draftRange();
  put('scopeStatus',valid?'时间尚未提交，按回车确认或按 Esc 撤销。':'时间无效。请在录音范围内输入起止时间，终点须晚于起点。');
  const prior=lastScope?.analysis===wholeCheck?lastScope.result:null;
@@ -102,10 +102,11 @@ function installSection(){
  on('rescan',()=>commitScope(true));on('playSel',()=>preview?finishPreview():commitScope(false,true));
  on('contextPlay',()=>{if(!commitScope())return;const [a,b]=wind();playWindow(a-1,b+1)});
 }
-function playWindow(a,b){
+function playWindow(a,b,raw=null){
  const start=Math.max(0,a),end=Math.min(dur,b);
  if(!(end>start))return;
  if(!preview)preview={start:playStart,end:stopAt,t:audio.currentTime,playing:!audio.paused,loop:repeat};
+ if(raw!==null)switchMonitor(raw,false);
  repeat=false;playStart=start;stopAt=end;
  audio.currentTime=start;transportLabel();resumePlay();armEnd();
 }
@@ -226,7 +227,7 @@ function reviewData(s){
  const status=skipped?'仅回听':issues.length?'需要复听':unknown?'证据不足':'未检出明确问题';
  const reason=skipped?(eligibility?.reason||'独立片段不足一秒，仅供回听。'):
    issues.length?'优先复听'+issues[0].title+'。':unknown?(eligibility?.reason||'没有足够的稳定发声证据。'):'当前范围没有需要纠正的具体问题。';
- const track=comparedAudio?'分离人声':kind==='mix'?'带伴奏':'清唱';
+ const track=measurementTrack(kind);
  const summary={scope:s?'选区':'全曲',start,end,track,status,reason,listenOnly:!!skipped,issueCount:issues.length,reference:score.length?'已导入参考谱':'无参考谱'};
  return {summary,issues,checks};
 }
@@ -251,8 +252,7 @@ function bindPractice(prefix,s){
 function listenIssue(z,context=false){
  const f=z.focus||z;
  if(editDirty)return;
- if($('isolate').classList.contains?.('active')){$('isolate').classList.remove('active');setAudio(original)}
- playWindow(context?f.start-1:f.start,context?f.end+1:f.end);
+ playWindow(context?f.start-1:f.start,context?f.end+1:f.end,false);
 }
 function replayPanel(range,label){
  const s=checkedSegment();
@@ -353,7 +353,7 @@ function scopeReport(s){
  heading+'<p>'+esc(summary.reason)+'</p>'+
  checks.map(c=>'<p><b>'+esc(c.label)+'　'+checkLabel(c)+'</b>　'+esc(c.reason)+'</p>').join('')+
  issues.map(v=>'<article><h3>'+issueTime(v)+'　'+esc(v.title)+'</h3>'+pointLine(v)+factsList(v)+'</article>').join('')+
- (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.result)+'　'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck?'<p>'+esc(z.crossCheck)+'</p>':'')+'</article>').join(''):'')+
+ (s.highs.length?'<h2>选区高音与混声</h2>'+s.highs.map(z=>'<article><h3>'+issueTime(z)+'　'+esc(z.text)+'　'+note(z.hz)+' · '+z.hz+' Hz</h3><p><b>'+esc(z.mix.result)+'　'+esc(z.mix.strength)+'　'+esc(z.mix.color)+'</b></p><p>'+esc(z.cause)+'</p><p>'+esc(z.mix.evidence)+'</p>'+(z.crossCheck||z.original?'<p>'+esc(trackEvidence(z))+'</p>':'')+'</article>').join(''):'')+
  '<p>'+esc(s.limitations.join(' '))+' 使用本段的实际音频重算，全曲只提供音区和电平参照。录音不能直接确认气流或喉部肌肉状态。</p>';
 }
 function exportSection(s){
