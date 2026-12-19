@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>声迹 · 声乐分析室</title>
-<style>/*CSS*/</style></head>
+<style id="classic-style">/*CSS*/</style></head>
 <body>
 <header><div class="wrap bar">
 <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="#345bea"/><path stroke="white" stroke-width="3.1" stroke-linecap="round" d="M8 19v4m6-10v15m6-21v24m6-20v15m6-10v4"/></svg><b>声迹</b><span>VOICETRACE</span></div>
@@ -45,9 +45,37 @@
 <div id="toast" hidden role="status"></div>
 <input id="choose" type="file" accept=".vtrace,audio/*,video/*,.m4a,.flac,.mp4,.wav,.webm,.ogg,.mp3,.mov" hidden>
 <audio id="audio" preload="auto"></audio>
+<template id="archive-view">
+<style>/*ARCHIVE_CSS*/</style>
+<main>
+  <header class="spread"></header>
+  <div id="content"></div>
+</main>
+<footer></footer>
+<dialog id="popup"></dialog>
+<div role="status" hidden class="toast"></div>
+<input id="choose" type="file" accept="audio/*,.wav,.m4a,.flac,.mp3,.ogg" hidden>
+</template>
 <script id="worker" type="text/plain">/*WORKER*/</script>
+<template id="classic-entry">
 <script>"use strict";
 const lex=/*LEX*/,personal=/*PERSONAL*/;
 /*ENGINE*/
 /*APP*/
+</script>
+</template>
+<script>"use strict";
+// Activate only one UI. Keep the classic script's original global scope.
+if (location.hash === "#classic" || /*PERSONAL_BUILD*/) {
+  document.getElementById("archive-view").remove();
+  document.body.append(document.getElementById("classic-entry").content.cloneNode(true));
+} else {
+  document.title = "VoiceTrace · 声迹分析";
+  document.getElementById("classic-style").remove();
+  document.body.replaceChildren(
+    document.getElementById("worker"),
+    document.getElementById("archive-view").content
+  );
+  /*ARCHIVE_JS*/
+}
 </script></body></html>
