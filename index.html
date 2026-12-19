@@ -440,6 +440,23 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #review .voicechecks summary b{margin:0}#review .scopePick{margin-bottom:12px}
 @media(max-width:370px){.voicechecks{grid-template-columns:1fr}.voicechecks summary b,.voicechecks summary span{display:inline;margin-right:5px}}
 
+.selectionLayer{position:absolute;inset-block:0;pointer-events:none;background:#3264ee1a;border-inline:1px solid #5b83ec}
+#plotbox .selectionLayer{bottom:29px}
+#wavebox .selectionLayer{background:#2652db32;border:0}
+#plotEvidence{margin:3px 0;color:#586b86;font-size:12px;line-height:1.5}
+.plotTrack{position:relative;padding-right:6px;margin-top:4px}
+.plotTrack span{position:absolute;left:2px}
+.plotTrack>div{position:relative;height:18px;background:#f3f6fb;border-radius:4px;overflow:hidden}
+#plotEvidence .plotTrack button{position:absolute;top:1px;height:16px;min-height:0;min-width:1px;border-radius:3px;padding:0;border:0;box-shadow:inset -1px 0 #ffffff80}
+#plotEvidence .plotTrack button:hover{filter:brightness(.85)}
+#plotEvidence .pass{background:#49bb95;color:#0d493b}
+#plotEvidence .review{background:#f5c751;color:#5a3a05}
+#plotEvidence .unknown,.plotReadout span{background:#dce3ef}
+.plotReadout{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:6px}
+.plotReadout span{padding:1px 6px;border-radius:5px;font-size:11px;font-weight:600}
+#plotChoice{flex:1 1 125px;min-height:30px;min-width:0;padding:2px 6px;font-size:12px;text-overflow:ellipsis}
+#plotReason:not(:empty){padding:7px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#plotReason button{min-height:32px}
 </style></head>
 <body>
 <header><div class="wrap bar">
@@ -9589,12 +9606,39 @@ let enabled=$('isolate').classList.toggle('active');setAudio(enabled?enhanced:or
 document.onkeydown=e=>{if($('dialog').open||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();$('play').click()}};
 const W=()=>$('plot').clientWidth,L=()=>W()<480?40:52,xp=t=>L()+(W()-L()-6)*(t-left)/(right-left||1),tp=x=>clamp(left+(x-L())/(W()-L()-6)*(right-left),left,right);
 function canvas(id){let c=$(id),w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio||1);c.width=w*d;c.height=h*d;let g=c.getContext('2d');g.scale(d,d);return [g,w,h]}
-function wave(){let [g,w,h]=canvas('wave');if(!samples||!w)return;
-let a=left/dur*w,b=right/dur*w;g.fillStyle='#dfe8fd';g.fillRect(a,0,b-a,h);
-for(let i=0;i<w;i+=2){let z=0,step=Math.max(1,Math.floor(samples.length/w/48));for(let j=Math.floor(i/w*samples.length);j<Math.min(samples.length,(i+2)/w*samples.length);j+=step)z=Math.max(z,Math.abs(samples[j]));
-let y=Math.max(.6,Math.sqrt(z)*h*.51);g.fillStyle=i<a||i>b?'#a9b8d9':'#5379ea';g.fillRect(i,h/2-y,1.5,2*y)}
-if(selection){g.fillStyle='#2652db32';g.fillRect(selection[0]/dur*w,0,(selection[1]-selection[0])/dur*w,h)}
-g.strokeStyle='#8daaff';g.strokeRect(a+.5,.5,b-a-1,h-1)}
+// Keep the canvases as static layers. The transport cursor and selection use
+// independent overlays so that a drag never has to copy or resample the track.
+let peakCache,plotKey,waveKey;
+const unchanged=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+function selectionLayer(id){
+ const box=document.createElement('div');
+ box.className='selectionLayer';box.hidden=true;$(id).append(box);
+ return box;
+}
+const plotBox=selectionLayer('plotbox'),waveBox=selectionLayer('wavebox');
+function positionBox(box,range,start,end,x){
+ box.hidden=!range||range[1]<=start||range[0]>=end;
+ if(box.hidden)return;
+ const a=x(Math.max(start,range[0])),b=x(Math.min(end,range[1]));
+ box.style.left=a+'px';box.style.width=(b-a)+'px';
+}
+function wave(){
+ const [g,w,h]=canvas('wave');if(!samples||!w)return;
+ const a=left/dur*w,b=right/dur*w;g.fillStyle='#dfe8fd';g.fillRect(a,0,b-a,h);
+ if(peakCache?.samples!==samples||peakCache.width!==w){
+   const peaks=new Float32Array(Math.ceil(w/2)),step=Math.max(1,Math.floor(samples.length/w/48));
+   for(let i=0;i<w;i+=2){
+     const end=Math.min(samples.length,(i+2)/w*samples.length);
+     for(let j=Math.floor(i/w*samples.length);j<end;j+=step)peaks[i/2]=Math.max(peaks[i/2],Math.abs(samples[j]));
+   }
+   peakCache={samples,width:w,peaks};
+ }
+ for(let i=0;i<w;i+=2){
+   const y=Math.max(.6,Math.sqrt(peakCache.peaks[i/2])*h*.51);
+   g.fillStyle=i<a||i>b?'#a9b8d9':'#5379ea';g.fillRect(i,h/2-y,1.5,2*y);
+ }
+ g.strokeStyle='#8daaff';g.strokeRect(a+.5,.5,b-a-1,h-1);
+}
 function spectrum(g,x0,w,h){
 let key=[left,right,w,h].join();if(spec?.key===key){g.drawImage(spec.img,x0,0);return}
 let img=document.createElement('canvas');img.width=w;img.height=h;let c=img.getContext('2d'),data=c.createImageData(w,h),d=data.data;
@@ -9607,9 +9651,94 @@ for(let l=1;l<N;l*=2)for(let i=0;i<N;i+=2*l)for(let a=0;a<l;a++){
 let k=a*N/(2*l),p=i+a,r=p+l,b=C[k]*x[r]-S[k]*y[r],e=S[k]*x[r]+C[k]*y[r];x[r]=x[p]-b;y[r]=y[p]-e;x[p]+=b;y[p]+=e}
 for(let i=0;i<h;i++){let k=Math.round((h-1-i)/h*384),z=clamp((10*Math.log10(x[k]**2+y[k]**2+1e-14)+78)/68,0,1),u=(i*w+j)*4;d[u]=14+z*32+235*z**3;d[u+1]=30+z*211;d[u+2]=62+Math.sin(z*2.8)*176;d[u+3]=255}}
 c.putImageData(data,0,0);spec={key,img};g.drawImage(img,x0,0)}
+// Only a completed analysis can own evidence. Never substitute song-wide
+// measurements while a selection is pending or an edit is uncommitted.
+const statusBand=document.createElement('div');
+statusBand.id='plotEvidence';statusBand.hidden=true;
+$('plotbox').after?.(statusBand);
+let evidenceCache,bandKey;
+function statusRows(scope){
+ if(evidenceCache?.samples!==samples||evidenceCache.analysis!==wholeCheck){
+   evidenceCache={samples,analysis:wholeCheck,rows:new WeakMap()};
+ }
+ const cache=evidenceCache.rows,key=scope||wholeCheck;
+ if(!cache.has(key)){
+   const data=scope?{...scope,against:scope.comparisons,clipped:scope.metrics.clipped}:
+     {frames:F,events:evs,against,mode,start:0,end:dur,clipped:typeof evidenceClipped==='function'?evidenceClipped(samples):null};
+   cache.set(key,evidenceStatus(data));
+ }
+ return cache.get(key);
+}
+function drawEvidence(){
+ if(typeof evidenceStatus!=='function'||!samples||!W())return;
+ const scope=checkedSegment(),pcm=samples,analysis=wholeCheck;
+ const current=()=>!editDirty&&!drag&&$('busy').hidden&&samples===pcm&&wholeCheck===analysis&&
+   (scope?checkedSegment()===scope:!selection);
+ // Preserve the chart layout while dragging, including on narrow screens.
+ statusBand.style.visibility=drag?'hidden':'';
+ if(drag)return;
+ if(!current()||scope?.eligibility?.listenOnly){statusBand.hidden=true;return}
+ const rows=statusRows(scope),key=[rows,left,right,W()];
+ statusBand.hidden=false;
+ if(unchanged(bandKey,key))return;
+ bandKey=key;
+ const visible=rows.filter(r=>intersects(r,left,right));
+ const state=r=>r.applicable&&Number.isFinite(r.value)&&r.source&&['pass','review'].includes(r.state)?r.state:'unknown';
+ const name=r=>({pass:'达标',review:'需复听',unknown:'不可评价'})[state(r)];
+ const title=r=>r.label+' · '+name(r)+' · '+time(r.start,2)+' – '+time(r.end,2);
+ const explain=r=>r.reason+(state(r)==='unknown'?'':' 练习标准为'+r.criterion+'。')+
+   (state(r)==='review'?' 请结合演唱意图复听。':'');
+ const pct=t=>100*(clamp(t,left,right)-left)/(right-left);
+ const track=(kind,label)=>'<div class="plotTrack" style="padding-left:'+L()+'px"><span>'+label+'</span><div>'+
+   visible.map((r,i)=>{
+     if(r.kind!==kind)return '';
+     const x=pct(r.start),text=esc(title(r)+'　'+explain(r));
+     return '<button type="button" tabindex="-1" data-evidence="'+i+'" class="'+state(r)+'" style="left:'+x+
+       '%;width:'+(pct(r.end)-x)+'%" title="'+text+'" aria-label="'+text+'"></button>';
+   }).join('')+'</div></div>';
+ statusBand.innerHTML=track('pitch','音准')+track('stability','长音')+
+   '<div class="plotReadout"><span class="pass">达标</span><span class="review">需复听</span><span>不可评价</span>'+
+   '<select id="plotChoice" aria-label="选择时段查看依据"><option value="">查看依据与回听</option>'+
+   visible.map((r,i)=>'<option value="'+i+'">'+esc(title(r))+'</option>').join('')+
+   '</select></div><div id="plotReason" aria-live="polite"></div>';
+ const choice=$('plotChoice'),reason=$('plotReason');
+ choice.onchange=()=>{
+   const r=visible[choice.value];
+   if(!r||!current()){reason.textContent='';return}
+   reason.innerHTML=esc(title(r)+'　'+explain(r))+' '+button('listenEvidence','回听此段','plain small');
+   on('listenEvidence',()=>{
+     if(bandKey!==key||!current())return;
+     playWindow(r.start,r.end);
+   });
+ };
+ statusBand.onclick=e=>{
+   const item=e.target.closest('[data-evidence]');
+   if(item&&current()){choice.value=item.dataset.evidence;choice.onchange()}
+ };
+}
+// The range editor can restore an unchanged interval without calling draw().
+if(typeof MutationObserver==='function'){
+ const observer=new MutationObserver(drawEvidence);
+ observer.observe($('scopeStatus'),{childList:true});
+ observer.observe($('busy'),{attributes:true,attributeFilter:['hidden']});
+}
 function draw(){
-if(!F.length||!W())return;
-wave();let [g,w,h]=canvas('plot'),span=right-left,pitch=view==='pitch',sp=view==='spec',l=L(),bottom=h-29,ff=sectionTrace(left,right),ms=ff.filter(valid).map(z=>mid(z.f)),a=ms.length?Math.floor(q(ms,.012))-2:50,b=ms.length?Math.ceil(q(ms,.988))+2:70;
+ const w=W();if(!F.length||!w)return;
+ if(drag&&drag.version!==version){drag=dragPreview=pendingMove=null;show('hover',0)}
+ const ww=$('wave').clientWidth,d=devicePixelRatio||1;
+ const wk=[samples,ww,$('wave').clientHeight,d,dur,left,right];
+ if(!unchanged(waveKey,wk)){wave();waveKey=wk}
+ const key=[samples,F,wholeCheck,checkedSegment(),evs,words,words.length?selection:null,against,score,beat,
+   view,left,right,w,$('plot').clientHeight,d];
+ if(!unchanged(plotKey,key)){drawBackground();plotKey=key}
+ const box=dragPreview||selection;
+ positionBox(plotBox,box,left,right,xp);
+ positionBox(waveBox,box,0,dur,t=>t/dur*ww);
+ drawEvidence();cursor();
+}
+function drawBackground(){
+let [g,w,h]=canvas('plot'),span=right-left,pitch=view==='pitch',sp=view==='spec',l=L(),bottom=h-29,ff=sectionTrace(left,right),ms=ff.filter(valid).map(z=>mid(z.f)),a=ms.length?Math.floor(q(ms,.012))-2:50,b=ms.length?Math.ceil(q(ms,.988))+2:70;
+const xp=t=>l+(w-l-6)*(t-left)/(span||1);
 if(pitch)for(let n of against)if(intersects(n,left,right)){a=Math.min(a,n.midi-1);b=Math.max(b,n.midi+1)}
 if(b-a<10){a-=Math.floor((10-b+a)/2);b=a+10}
 if(sp){a=0;b=6000;spectrum(g,l,w-l-6,bottom)}
@@ -9623,8 +9752,6 @@ let dt=[.1,.2,.5,1,2,3,5,10,15,30,60,120,180,300].find(v=>span/v<=(w-l)/52)||300
 g.textAlign='center';for(let t=Math.ceil(left/dt)*dt;t<right-dt*.18;t+=dt){let x=xp(t);line(x,0,x,bottom,sp?'#ffffff18':'#eef2f8');g.fillStyle='#74839a';g.fillText(time(t,dt<1?1:0),Math.min(w-22,x),h-11)}
 g.save();g.beginPath();g.rect(l,0,w-l-6,bottom+2);g.clip();
 if(beat.bpm&&span*beat.bpm/60<55){let d=60/beat.bpm;for(let i=Math.ceil((left-beat.offset)/d);i<(right-beat.offset)/d;i++){let x=xp(beat.offset+i*d);g.setLineDash([2,4]);line(x,0,x,bottom,sp?'#fff4':'#d8dfef');g.setLineDash([])}}
-const box=dragPreview||selection;
-if(box){let x=xp(box[0]),e=xp(box[1]);g.fillStyle=sp?'#fff2':'#e7edffba';g.fillRect(x,0,e-x,bottom);for(let p of [x,e])line(p,0,p,bottom,'#92afff')}
 if(pitch)for(let n of against)if(intersects(n,left,right))line(xp(n.start),yt(n.midi),xp(n.end),yt(n.midi),'#f3ad6a',5);
 if(!sp){
 let prev=null;g.lineCap='round';g.lineJoin='round';
@@ -9640,18 +9767,32 @@ for(let z of evs)if(z.id.startsWith('review.')&&intersects(z,left,right)){
 }
 markers(g,xp,bottom,left,right);
 let last=-1;g.font='600 13px sans-serif';for(let z of words)if(intersects(z,left,right)){let x=xp((z.start+z.end)/2),str=z.text.slice(0,8),tw=g.measureText(str).width;if(x-tw/2<last+4)continue;last=x+tw/2;g.fillStyle=sp?'#fff':selection&&intersects(z,...selection)?'#3158d0':'#506286';g.fillText(str,x,12)}
-g.restore();$('legend').innerHTML=pitch?'<b></b>主旋律 '+(score.length?'<b class="ref"></b>参考音':'')+'<b class="aux"></b>弱证据':sp?'频率 Hz · 亮色表示能量较强':'<b></b>相对电平 dBFS';if(focused?.guidance.issues.length||evs.some(z=>z.id.startsWith('review.')&&intersects(z,left,right)))$('legend').innerHTML+='<b style="background:#e57548"></b>重点复听';cursor()}
+g.restore();$('legend').innerHTML=pitch?'<b></b>主旋律 '+(score.length?'<b class="ref"></b>参考音':'')+'<b class="aux"></b>弱证据':sp?'频率 Hz · 亮色表示能量较强':'<b></b>相对电平 dBFS';if(focused?.guidance.issues.length||evs.some(z=>z.id.startsWith('review.')&&intersects(z,left,right)))$('legend').innerHTML+='<b style="background:#e57548"></b>重点复听'}
 function zoom(k,t=(left+right)/2){let span=Math.min(dur,Math.max(.65,(right-left)*k));left=clamp(t-span/2,0,dur-span);right=left+span;draw()}
 on('plus',()=>zoom(.55,selection?(selection[0]+selection[1])/2:undefined));on('minus',()=>zoom(1.8));on('fit',()=>zoom(1000));
 $('views').onclick=e=>{let v=e.target.closest('button')?.dataset.view;if(v){view=v;draw();syncTabs()}};
 $('wave').onpointerdown=e=>{let t=e.offsetX/$('wave').clientWidth*dur;seek(t);zoom(1,t)};
-let drag=null,dragPreview=null;
+let drag=null,dragPreview=null,pendingMove=null,moveQueued=false;
 $('plot').onpointerdown=e=>{
  if(drag||e.isPrimary===false||e.button>0)return;
+ pendingMove=null;
  drag={x:e.offsetX,t:tp(e.offsetX),pointer:e.pointerId,version};
  $('plot').setPointerCapture(e.pointerId);audio.pause();
+ statusBand.style.visibility='hidden';
 };
-$('plot').onpointermove=e=>{let t=tp(e.offsetX),local=checkedSegment(),z=local&&!local.eligibility?.listenOnly&&t>=local.start&&t<local.end?local.frames[clamp(Math.round((t-local.start)*100),0,local.frames.length-1)]:F[clamp(Math.round(t*100),0,F.length-1)];if(!z)return;
+$('plot').onpointermove=e=>{
+ if(drag&&drag.pointer!==e.pointerId)return;
+ pendingMove={offsetX:e.offsetX,offsetY:e.offsetY,pointerId:e.pointerId,version};
+ if(moveQueued)return;
+ moveQueued=true;
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(flushPointer);
+ else flushPointer();
+};
+function flushPointer(){
+ moveQueued=false;
+ const e=pendingMove;pendingMove=null;
+ if(!e||e.version!==version||drag&&drag.version!==version)return;
+ let t=tp(e.offsetX),local=checkedSegment(),z=local&&!local.eligibility?.listenOnly&&t>=local.start&&t<local.end?local.frames[clamp(Math.round((t-local.start)*100),0,local.frames.length-1)]:F[clamp(Math.round(t*100),0,F.length-1)];if(!z)return;
 if(drag&&drag.pointer===e.pointerId){
  const moved=Math.abs(drag.x-e.offsetX)>4;
  if(moved||dragPreview){
@@ -9659,16 +9800,16 @@ if(drag&&drag.pointer===e.pointerId){
    draw();
  }
 }
-let h=$('hover');h.hidden=false;h.style.left=clamp(e.offsetX+12,0,Math.max(0,W()-182))+'px';h.style.top=(e.offsetY<90?105:16)+'px';h.textContent=time(t,2)+'  '+note(z.f)+'  '+Math.round(z.f)+' Hz\n'+rnd(z.db,1)+' dBFS  ·  '+(valid(z)?'可用':'需复听')};
-$('plot').onpointerleave=()=>show('hover',0);
+let h=$('hover');h.hidden=false;h.style.left=clamp(e.offsetX+12,0,Math.max(0,W()-182))+'px';h.style.top=(e.offsetY<90?105:16)+'px';h.textContent=time(t,2)+'  '+note(z.f)+'  '+Math.round(z.f)+' Hz\n'+rnd(z.db,1)+' dBFS  ·  '+(valid(z)?'可用':'需复听')}
+$('plot').onpointerleave=()=>{if(!drag)pendingMove=null;show('hover',0)};
 function finishPointer(e,cancel){
  if(!drag||e.pointerId!==drag.pointer)return;
  const from=drag,redraw=!!dragPreview;
- drag=dragPreview=null;show('hover',0);
- if(cancel||from.version!==version){if(redraw)draw();return}
+ drag=dragPreview=pendingMove=null;show('hover',0);
+ if(cancel||from.version!==version){if(redraw)draw();else drawEvidence();return}
  const t=tp(e.offsetX);
  if(Math.abs(e.offsetX-from.x)<=4||t===from.t){
-   if(redraw)draw();
+   if(redraw)draw();else drawEvidence();
    seek(t);return;
  }
  select({start:Math.min(from.t,t),end:Math.max(from.t,t)},false);
@@ -9676,6 +9817,16 @@ function finishPointer(e,cancel){
 $('plot').onpointerup=e=>finishPointer(e,false);
 $('plot').onpointercancel=$('plot').onlostpointercapture=e=>finishPointer(e,true);
 window.onresize=()=>draw();
+if(typeof ResizeObserver==='function'){
+ const observer=new ResizeObserver(()=>draw());
+ observer.observe($('plot'));observer.observe($('wave'));
+}
+function watchDensity(){
+ window.matchMedia?.('(resolution: '+devicePixelRatio+'dppx)').addEventListener('change',()=>{
+   draw();watchDensity();
+ },{once:true});
+}
+watchDensity();
 function stats(){
 let held=[],i=0;
 while(i<F.length){if(!valid(F[i])){i++;continue}let a=i;while(i<F.length&&valid(F[i]))i++;if(i-a>=10)for(let j=a;j<i;j++)held.push(F[j])}
