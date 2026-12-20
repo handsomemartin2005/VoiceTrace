@@ -1382,10 +1382,44 @@ function startImport() {
   // A dialog's close event is queued. Invalidate before that event so a
   // completed Worker cannot commit between the user's click and cleanup.
   modal().querySelector('[data-act="close"]').onclick = retireImport;
+  const upload = $("#upload");
+  upload.setAttribute("role", "status");
+  upload.insertAdjacentHTML("beforebegin", '<p class="dropHint">或将一个音频文件拖到这里</p>');
 }
-$("#choose").onchange = async (e) => {
+// Prevent the browser from opening a dropped file over the current session.
+// Only the open import dialog accepts files. Leave text drags to the browser.
+function handleFileDrag(e) {
+  const zone = $("#popup[open] .drop");
+  if (e.type === "dragleave") {
+    if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove("dragging");
+    return;
+  }
+  const transfer = e.dataTransfer;
+  if (!transfer?.types.includes("Files")) return;
+  e.preventDefault();
+  const inside = zone?.contains(e.target);
+  zone?.classList.toggle("dragging", inside && e.type !== "drop");
+  if (e.type !== "drop") {
+    transfer.dropEffect = inside ? "copy" : "none";
+    return;
+  }
+  if (!inside) return;
+  if (transfer.files.length !== 1 || transfer.items[0]?.webkitGetAsEntry?.()?.isDirectory) {
+    retireImport();
+    $("#upload").textContent = "请一次拖入一个音频文件，不支持文件夹。";
+    return;
+  }
+  return importAudio(transfer.files[0]);
+}
+for (const event of ["dragenter", "dragover", "dragleave", "drop"])
+  document.addEventListener(event, handleFileDrag);
+
+$("#choose").onchange = (e) => {
   const file = e.target.files[0];
   e.target.value = "";
+  return importAudio(file);
+};
+async function importAudio(file) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -1444,7 +1478,7 @@ $("#choose").onchange = async (e) => {
   } catch (e) {
     fail(e.message?.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
   }
-};
+}
 modal().oncancel = retireImport;
 modal().onclose = () => {
   // An earlier close may arrive after the next import dialog has opened.

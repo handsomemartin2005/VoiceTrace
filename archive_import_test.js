@@ -14,10 +14,19 @@ const popup = {
   querySelector() { return closeButton },
   close() { this.open = false; queued.push(() => this.onclose()) }
 };
+const listeners = {};
+const zone = {
+  contains: target => target === picker || target === zone,
+  classList: {
+    toggle(name, active) { zone.highlighted = active },
+    remove() { zone.highlighted = false }
+  }
+};
 const box = {
+  document: {addEventListener(type, fn) { listeners[type] = fn }},
   modal: () => popup,
-  pop() { popup.open = true; closeButton = {}; upload = {} },
-  $: s => ({ '#choose': picker, '#upload': upload, '#kind': {value: 'dry'} })[s],
+  pop() { popup.open = true; closeButton = {}; upload = {setAttribute() {}, insertAdjacentHTML() {}} },
+  $: s => ({ '#popup[open] .drop': popup.open ? zone : null, '#choose': picker, '#upload': upload, '#kind': {value: 'dry'} })[s],
   ic() {}, pause() {}, oldArt: null, sleeve() {}, makeWave() {}, tracks,
   openTrack(i) { selected = tracks[i] },
   engine: () => ({ decodeAudioData: data => data.decode() }),
@@ -43,8 +52,40 @@ const close = esc => {
 };
 
 (async () => {
+  const drag = (type, target, transfer, relatedTarget = null) => {
+    let blocked = false;
+    const result = listeners[type]({type, target, relatedTarget, dataTransfer: transfer,
+      preventDefault() { blocked = true }});
+    assert.equal(blocked, type !== 'dragleave' && transfer.types.includes('Files'));
+    return result;
+  };
+  const file = {name: 'drop.wav', size: 42, arrayBuffer: async () => ({decode: () => ({duration: 2})})};
+  const transfer = {types: ['Files'], files: [file], items: [{}]};
+  await drag('drop', zone, transfer);
   box.startImport();
+  drag('dragenter', zone, transfer);
+  assert(zone.highlighted);
+  drag('dragleave', zone, transfer, picker);
+  assert(zone.highlighted);
+  drag('dragleave', picker, transfer);
+  assert(!zone.highlighted);
+  drag('dragover', {}, transfer);
+  assert.equal(transfer.dropEffect, 'none');
+  await drag('drop', {}, transfer);
+  await drag('drop', zone, {types: ['text/plain']});
+  await drag('drop', zone, {...transfer, files: [file, file]});
+  assert.match(upload.textContent, /一次拖入一个/);
+  await drag('drop', zone, {...transfer, items: [{webkitGetAsEntry: () => ({isDirectory: true})}]});
+  assert.equal(workers.length, 0);
+  drag('dragover', picker, transfer);
+  assert.equal(transfer.dropEffect, 'copy');
+  await drag('drop', picker, transfer);
+  assert(!zone.highlighted);
+  const dropped = workers.at(-1);
+  assert(dropped && !dropped.stopped);
   await choose('A.wav', async () => ({duration: 6.5}));
+  assert(dropped.stopped);
+  done(dropped);
   done(workers.at(-1));
   queued.shift()();
   const a = selected;
