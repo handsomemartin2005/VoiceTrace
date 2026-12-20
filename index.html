@@ -4125,6 +4125,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
 }
 .compactTracks { display: none }
 @media (min-width: 1121px) {
+  /* Keep both rows of transport labels clear of the seek target and scope caption. */
+  :root { --foot: clamp(82px, 9.3vh, 100px) }
   .transport button:is(.trackNav, .phraseNav) { width: 44px; height: 46px }
   .transport { gap: clamp(6px, 1vw, 22px) }
 }
