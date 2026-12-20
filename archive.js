@@ -2024,6 +2024,11 @@ function preferences() {
     <label>播放速度<select id="prefRate">${$("#rate").innerHTML}</select></label>
     <label>音量 <output id="volumeValue"></output><input type="range" id="prefVol" min="0" max="1" step=".01"></label>
     <label>练唱文字<select id="prefSize"><option value="normal">标准</option><option value="large">大字</option></select></label>
+    <div class="lyricSample" aria-label="练唱文字预览">
+      <span>${isDemo() ? esc(track.lines[0]) : "00:00 – 00:05"}</span>
+      <strong>${isDemo() ? esc(track.lines[1]) : "00:05 – 00:10"}</strong>
+      <span>${isDemo() ? esc(track.lines[2]) : "00:10 – 00:15"}</span>
+    </div>
     <label>减少动态效果<input type="checkbox" id="prefMotion"></label>
     <p>整曲播完后按所选模式切歌。练习时用“重听选区”，按 L 单独切换选区循环。</p>
     <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
