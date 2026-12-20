@@ -1361,7 +1361,8 @@ function exportFile() {
       { type: "text/plain;charset=utf-8" },
     ),
   );
-  h.download = "声迹选区-" + Math.round(a * 100) + ".txt";
+  const timePart = seconds => tm(seconds, 1).replace(":", "-");
+  h.download = `声迹选区-VT${serial()}-${timePart(a)}_${timePart(b)}.txt`;
   h.click();
   setTimeout(() => URL.revokeObjectURL(h.href), 3000);
 }
