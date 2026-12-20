@@ -42,8 +42,8 @@ const box = {
   }
 };
 vm.runInNewContext(source.slice(start, end), box);
-const choose = (name, decode = async () => ({duration: 1.2})) =>
-  picker.onchange({target: {files: [{name, size: 4096, arrayBuffer: async () => ({decode})}]}});
+const choose = (name, decode = async () => ({duration: 1.2}), size = 4096) =>
+  picker.onchange({target: {files: [{name, size, arrayBuffer: async () => ({decode})}]}});
 const done = w => w.onmessage({data: {out: {frames: []}}});
 const close = esc => {
   if (esc) popup.oncancel?.();
@@ -144,5 +144,28 @@ const close = esc => {
   assert.deepEqual(tracks.map(t => t.name), ['A.wav', 'retry.wav']);
   assert(selected === tracks[1]);
   assert(retry.stopped && !popup.open);
+  queued.shift()();
+  const maxBytes = 64 * 1024 * 1024;
+  box.startImport();
+  const before = workers.length;
+  for (const duration of [0.099, 360 + 1 / 16000, NaN, Infinity]) {
+    await choose('invalid.wav', async () => ({duration}));
+    assert.match(upload.textContent, /0\.1 秒至 6 分钟/);
+  }
+  await choose('oversize.wav', undefined, maxBytes + 1);
+  assert.match(upload.textContent, /64 MiB/);
+  assert.equal(workers.length, before);
+  assert.equal(selected, tracks[1]);
+  for (const duration of [0.1, 180, 359, 360]) {
+    await choose('boundary.wav', async () => ({duration}), maxBytes);
+    const job = workers.at(-1);
+    assert(!job.stopped);
+    done(job);
+    assert.equal(selected.len, duration);
+    assert.equal(selected.x.length, duration * 16000);
+    queued.shift()();
+    if (duration < 360) box.startImport();
+  }
+  console.log('PASS archive duration and size boundaries, full six-minute PCM.');
   console.log('PASS archive import cancellation, late completion, reopen, replacement, decode failure and retry.');
 })().catch(e => { console.error(e); process.exitCode = 1 });
