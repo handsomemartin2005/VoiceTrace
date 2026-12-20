@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
       await menu.tap();
       await page.selectOption('#practiceOrder', '1');
       await act('queue');
-      assert.match(await el('#popup p').textContent(), /单曲循环/);
+      assert.match(await el('#popup p').filter({ hasText: '共 3 首' }).textContent(), /单曲循环/);
       await act('close');
       assert.equal(await title(), first);
       assert.equal(await pos(), previous);
