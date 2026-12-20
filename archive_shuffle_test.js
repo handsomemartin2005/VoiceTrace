@@ -55,6 +55,13 @@ manual.setOrder(2);
 assert.notEqual(manual.advance(), 4);
 const single = queue(1, () => 0);
 assert.equal(single.nextInQueue(), 0);
+let message;
+single.say = text => { message = text };
+for (const step of [-1, 1]) {
+  single.changeTrack(step);
+  assert.match(message, /只有一首/);
+  message = '';
+}
 single.setOrder(0);
 assert.equal(single.nextInQueue(), null);
 console.log('PASS V3 shuffle cycles, manual choices, import, mode changes and single-track queue.');
