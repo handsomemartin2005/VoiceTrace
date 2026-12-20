@@ -532,7 +532,9 @@ function studio() {
   redraw();
 }
 const modal = () => $("#popup");
+let dismissPhrases;
 function pop(title, body) {
+  dismissPhrases?.();
   let d = modal();
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
@@ -997,6 +999,10 @@ function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
 function openTrack(i, fromBeginning = false) {
+  if (dismissPhrases) {
+    dismissPhrases();
+    modal().close();
+  }
   stop();
   track = tracks[i];
   index = i;
@@ -1541,7 +1547,45 @@ function collectionAudition(panel, statusSelector) {
     player = node;
     status.textContent = `正在播放 ${label}`;
   }
-  return { play, stop, options };
+  return { play, stop, options, closeAudition };
+}
+
+function showPhrases() {
+  pause();
+  const current = Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
+  const rows = Array.from({ length: Math.ceil(track.len / 5) }, (_, i) => {
+    const start = i * 5, range = tm(start) + " – " + tm(Math.min(track.len, start + 5));
+    return `<div class="phraseRow" aria-current="${i === current}">
+      <div><b>${i === current ? "当前 · " : ""}${isDemo() ? esc(track.lines[i]) : "片段 " + (i + 1)}</b>
+        <small>${range}</small></div>
+      <button data-audition="${i}" aria-label="试听第 ${i + 1} 句">试听</button>
+      <button data-line="${i}" aria-label="定位第 ${i + 1} 句">定位</button>
+    </div>`;
+  });
+  pop("乐句列表", `<div class="phrasePanel">
+    <div class="spread"><small role="status">试听保留选区，定位更换选区</small><button data-stop>停止</button></div>
+    <div class="phraseList">${rows.join("")}</div>
+  </div>`);
+  const panel = $(".phrasePanel"), list = $(".phraseList");
+  const { play, stop, options, closeAudition } = collectionAudition(panel, "[role=status]");
+  dismissPhrases = closeAudition;
+  options.signal.addEventListener("abort", () => { dismissPhrases = null; }, { once: true });
+  const row = list.children[current];
+  list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  panel.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    event.stopPropagation();
+    const { line, audition } = button.dataset;
+    if (line != null) {
+      closeAudition();
+      modal().close();
+      choose(+line * 5, +line * 5 + 5);
+    } else if (audition != null) {
+      const first = +audition * 5 * 16000;
+      play(track.x, first, Math.min(5 * 16000, track.x.length - first), "第 " + (+audition + 1) + " 句");
+    } else stop();
+  }, options);
 }
 function similarCues() {
   const number = (m) => "VT-" + serial(tracks.indexOf(m.track));
@@ -2083,14 +2127,7 @@ function act(key) {
       break;
 
     case "phrases":
-      pop(
-        "乐句列表",
-        Array.from(
-          { length: Math.ceil(track.len / 5) },
-          (_, i) =>
-            `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
-        ).join(""),
-      );
+      showPhrases();
       break;
     case "only":
       start(a, b, "range", a);
