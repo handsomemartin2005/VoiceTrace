@@ -525,8 +525,14 @@ function studio() {
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div>
+ <div class="replaySelection" hidden>
+   <span>播放头 <time class="num"></time></span>
+   <span><b></b> · 收藏与导出按选区</span>
+   <button data-act="returnToSelection">回到选区</button>
+ </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
@@ -815,6 +821,10 @@ function update() {
     return;
   }
   if (!geo || !$(".chart .needle")) return;
+  if (queueSelection) {
+    const clock = $(".replaySelection time");
+    if (clock.textContent !== tm(pos)) clock.textContent = tm(pos);
+  }
   let h = $(".chart .needle"),
     m = $(".over .needle");
   h.style.left = geo.x(pos) + "px";
@@ -950,6 +960,7 @@ function span() {
   return Math.min(track.len, 10 / zoom);
 }
 function choose(l, r, audio = false, center = true) {
+  showQueueSelection("");
   stop();
   a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
   b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
@@ -997,6 +1008,7 @@ function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
 function openTrack(i, fromBeginning = false) {
+  showQueueSelection("");
   stop();
   track = tracks[i];
   index = i;
@@ -1864,8 +1876,20 @@ function nextInQueue() {
   if (order === 2) return (index + 1 + Math.floor(Math.random() * (tracks.length - 1))) % tracks.length;
   return index + 1 < tracks.length ? index + 1 : null;
 }
+let queueSelection = "";
+function showQueueSelection(message) {
+  queueSelection = message;
+  const row = $(".replaySelection");
+  if (!row) return;
+  row.hidden = !message;
+  row.querySelector("b").textContent = message;
+}
 function playTrack(i) {
-  if (i !== index) openTrack(i, true);
+  const replay = i === index;
+  if (!replay) openTrack(i, true);
+  showQueueSelection(replay ? "保留选区" : "新曲选区");
+  offset = 0;
+  redraw();
   start(0, track.len, "all", 0);
   if (modal().open && $(".queueList")) showQueue();
 }
@@ -2091,6 +2115,15 @@ function act(key) {
             `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
         ).join(""),
       );
+      break;
+    case "returnToSelection":
+      stop();
+      showQueueSelection("");
+      pos = a;
+      offset = (a + b - span()) / 2;
+      redraw();
+      sync();
+      $(".ruler [data-act=only]").focus({ preventScroll: true });
       break;
     case "only":
       start(a, b, "range", a);
