@@ -2804,13 +2804,12 @@ nav .ic {
   font-weight: 700;
   line-height: 1.4;
   color: #2629236b;
-  filter: blur(1.7px);
+  filter: none;
   transition: 0.2s;
   letter-spacing: 0.02em;
   transform: none;
 }
-.lyrics button.lead,
-.lyrics button:hover {
+.lyrics button.lead {
   color: #161a14;
   filter: none;
   background: transparent;
@@ -3865,6 +3864,252 @@ header nav a {
   .focus .lyrics button.lead {
     font-size: clamp(22px, 4.6vw, 34px);
   }
+}
+
+/* Record jacket and playback desk */
+:root {
+  --type: Bahnschrift, "Avenir Next", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --num: var(--type);
+}
+body, .tabs span, .micro, .scale, #interval, .catalog strong, .current .text:before,
+.mast small, .mast strong, .skip, .catalog small {
+  font-family: var(--type);
+}
+.mast strong {
+  font-weight: 650;
+  letter-spacing: -.025em;
+  -webkit-text-stroke: 0;
+}
+.mast small { font-size: clamp(10px, .85vw, 14px); font-weight: 450; letter-spacing: .1em }
+.mast strong span { color: var(--brand); font-weight: 300 }
+.sheet h1, .lyTop b, .albumtop h1 { font-weight: 630; letter-spacing: .025em }
+body:has(#cover[open]) { overflow: hidden }
+#cover {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  color: #fff2d7;
+  background:
+    radial-gradient(ellipse at 74% 52%, #a84a29 0%, #582d28 21%, transparent 48%),
+    linear-gradient(138deg, #161d25, #28222a 60%, #171820);
+}
+#cover::backdrop { background: #191921 }
+.jacket {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  place-items: center;
+  height: 100%;
+  isolation: isolate;
+  background: repeating-linear-gradient(109deg, #ffefcc03 0 1px, transparent 1px 4px);
+}
+.sleeveTitle {
+  justify-self: start;
+  margin-left: 14%;
+  z-index: 1;
+  font-size: clamp(16px, 1.4vw, 30px);
+  letter-spacing: .22em;
+  pointer-events: none;
+}
+.sleeveTitle strong {
+  display: block;
+  font: 600 8.6vw/1.26 var(--type);
+  letter-spacing: -.055em;
+}
+.coverTrack {
+  font-size: clamp(14px, 1.12vw, 24px);
+  letter-spacing: .08em;
+  display: flex;
+  align-items: center;
+  margin-top: 2vh;
+  gap: 1em;
+  max-width: 38vw;
+  overflow-wrap: anywhere;
+}
+.coverTrack b { font-weight: 500; color: #ffc385; white-space: nowrap }
+.coverTrack:before {
+  content: "";
+  width: 3.7em;
+  height: 1.6em;
+  flex: none;
+  background: repeating-linear-gradient(90deg, #ffa569 0 4%, transparent 4% 8%);
+  clip-path: polygon(0 46%,10% 36%,14% 60%,26% 10%,36% 38%,44% 0,59% 42%,70% 22%,80% 42%,100% 34%,100% 65%,80% 55%,70% 82%,55% 60%,42% 100%,33% 73%,23% 88%,10% 58%,0 63%);
+}
+#enterArchive {
+  position: relative;
+  width: min(45vw, 71dvh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+}
+#enterArchive:focus-visible { outline: 2px solid #ffce92; outline-offset: 8px }
+.dust { position: absolute; width: 181%; height: 181%; fill: #ffdc9d; animation: revolve 65s linear infinite; pointer-events: none }
+.vinyl, .stamp, .stamp i {
+  position: absolute;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.vinyl {
+  inset: 0;
+  background:
+    repeating-radial-gradient(circle closest-side, #0000 0 1.1%, #ecdec818 1.22%, #06060a80 1.41%),
+    radial-gradient(circle closest-side, transparent 62%, #0009 62.2% 63%, transparent 63.2% 78%, #0008 78.3% 79%, transparent 79.4% 95%, #151418 95.4% 99%, #6f6051),
+    conic-gradient(from -20deg,#0a0b0d,#2d2e36 8%,#49484d 12%,#171518 21%,#121114 32%,#5a453e 39%,#161519 45%,#0b0c0e 51%,#55555d 63%,#171619 72%,#0c0d12 80%,#544540 90%,#0a0b0d);
+  box-shadow: 0 3vw 5vw #0009, inset 0 0 4px #ffdfab99;
+  border: 1px solid #bca884;
+  transition: scale .45s;
+}
+.stamp {
+  inset: 27%;
+  box-shadow: 0 0 0 4px #090a0c, 0 0 0 5px #e0c8ae77;
+  animation: revolve 20s linear infinite;
+}
+.centerArt { width: 100%; border-radius: 50% }
+.stamp i { inset: 46%; background: #17181d; box-shadow: 0 0 0 2px #f4dbaf, 0 0 0 .5vw #f1d0b48c }
+.enterText { position: absolute; top: 108%; display: flex; align-items: center; gap: .8em; font-size: clamp(15px,1.25vw,22px); letter-spacing: .12em; transition: color .2s }
+#enterArchive:hover .vinyl { scale: 1.04 }
+#enterArchive:hover .enterText { color: #ffb173 }
+@keyframes revolve { to { rotate: 1turn } }
+@media (max-aspect-ratio: 1/1) {
+  .jacket { grid-template-columns: 1fr; grid-template-rows: 30% 70%; align-items: end }
+  .sleeveTitle { justify-self: center; margin: 0; text-align: center }
+  .sleeveTitle strong { font-size: min(15vw, 11dvh) }
+  .coverTrack { max-width: 85vw; justify-content: center; margin-top: 0 }
+  #enterArchive { align-self: center; width: min(76vw, 49dvh); margin-bottom: 5dvh }
+}
+@media (max-height: 440px) {
+  #enterArchive { width: min(40vw, 60dvh) }
+  .enterText { top: 104%; font-size: 13px }
+}
+
+/* Keep the pointer target stationary while the selected sleeve slides out. */
+.unit { width: min(82%, 69vh, 840px); transform: translate(0,-11%) }
+.spine {
+  overflow: visible;
+  font-size: clamp(12px, 2.3cqw, 19px);
+  padding-left: 26%;
+  transition: background .2s;
+}
+.spine > span:first-of-type { overflow: hidden; text-overflow: ellipsis; max-width: 36% }
+.spine b { font-size: .86em; flex: none }
+.spine:is(:hover,:focus-visible) { z-index: 2; background: #ffefd2 }
+.peek {
+  position: absolute;
+  bottom: 105%;
+  left: 5%;
+  width: 62%;
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  padding: 2cqw;
+  background: linear-gradient(115deg,#fffffff0,#ffffffa8), var(--tray);
+  border: 1px solid #fff;
+  color: var(--ink);
+  box-shadow: 0 1cqw 4cqw #24171042;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-22%, 22%);
+  transition: transform .35s cubic-bezier(.18,.8,.22,1), opacity .2s;
+}
+.s2 .peek { left: auto; right: 5%; transform: translate(22%, 22%) }
+.peek img.album { width: 20cqw; height: 20cqw; border-radius: 50% }
+.peek > span { min-width: 0; text-align: left; letter-spacing: .06em }
+.peek strong { display: block; font-size: 1.38em; overflow: hidden; text-overflow: ellipsis }
+.spine:is(:hover,:focus-visible) .peek { transform: none; opacity: 1 }
+.unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
+.case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
+.catalog { z-index: 3; bottom: 3% }
+@media (max-width: 900px) {
+  .unit { width: min(68%, 450px); transform: translateY(-13%) }
+  .spine { width: 106%; font-size: clamp(10px, 2.5cqw, 16px); padding-left: 22% }
+  .catalog { bottom: 1% }
+}
+@media (max-width: 600px) {
+  .unit { width: 77% }
+  .spine { padding-left: 25%; height: 9%; top: 105% }
+  .s2 { top: 115% }
+  .spine b { display: none }
+  .peek strong { font-size: 1.1em }
+}
+
+.paper { touch-action: pan-y pinch-zoom; user-select: none }
+.dragHint { color: var(--sub); font-size: 13px }
+@media (max-width: 900px) {
+  .dragHint { display: none }
+}
+.lyrics { cursor: grab; touch-action: pinch-zoom }
+.lyrics button { touch-action: pinch-zoom; filter: none; font-weight: 480 }
+.lyrics:active, .lyrics:active button { cursor: grabbing }
+.focus .lyrics button:not(.lead):not(:disabled):hover { color: #777469; background: transparent }
+.focus .lyrics button:not(.lead):not(:hover) { color: #86847b }
+.focus .lyrics button.lead { font-weight: 640; letter-spacing: .045em }
+body[data-lyric-size="large"] .lyrics button.lead { font-size: clamp(29px, 3.25vw, 58px) }
+@media (max-width: 900px) {
+  body[data-lyric-size="large"] .lyrics button.lead { font-size: min(9.3vw, 43px) }
+}
+@media (hover: hover) {
+  header nav :is(button,a):hover, .tabs button:not(.picked):hover, .skip button:hover,
+  .transport button:hover, .volume button:hover, .labelBtn:hover, .queueList button:hover {
+    color: #854007;
+    background-color: #b6651118;
+    box-shadow: inset 0 -2px #c07520;
+  }
+  header .mast:hover strong span { color: #e48813 }
+  .btn:not(:disabled):hover, .labelBtn:hover { translate: 0 -2px; box-shadow: 0 4px 8px #55331224 }
+}
+button:enabled:active:not(.spine), header a:active { scale: .95 }
+button:not(.spine), header a { transition: translate .18s, scale .13s, background-color .18s, color .18s, box-shadow .18s }
+button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offset: -2px }
+.volume [data-act=loop] { position: relative }
+@media (min-width: 901px) {
+  .volume [data-act=loop]::after { content: "A–B"; position: absolute; top: 82%; font-size: 10px; font-weight: 620 }
+}
+@media (max-width: 900px) {
+  .focus .lyTop button { flex: 0 0 48px }
+  .focus button:enabled:active:not(.spine) { scale: 1; box-shadow: inset 0 0 0 2px var(--gold) }
+}
+.coverTrack span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sleeveTitle { min-width: 0; max-width: 100% }
+@media (max-width: 900px) {
+  .focus .volume [data-act=loop]::after { position: static }
+}
+
+.prefs label, .queueList button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 54px;
+  gap: 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.prefs select { min-width: 110px }
+.prefs input[type=checkbox] { accent-color: var(--brand); height: 20px; width: 20px }
+#prefVol { --bar: var(--brand); width: 40% }
+.queueList button { text-align: left; padding: 10px; white-space: normal }
+.queueList button[aria-current=true] { color: #854007; background: #f6ead3 }
+.queueList span { flex: 1; overflow-wrap: anywhere }
+.queueList small { display: block }
+.queueList img.album { width: 44px; height: 44px }
+@media (max-width: 640px) {
+  .volume { gap: 1px }
+  body:not(.focus) .volume button[data-act=queue] { display: inline-flex }
+  .current { min-width: 0 }
+  .current .text { min-width: 0 }
+}
+@media (max-width: 425px) {
+  body:not(.focus) .current .album { display: none }
+  body:not(.focus) .volume [data-act=loop] { display: none }
+}
+.quiet *, .quiet *::before, .quiet *::after { animation: none !important; transition: none !important }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
 }
 </style>
 <main>
@@ -13808,6 +14053,9 @@ const paths = {
   prev: "M5 5v14h1V5zM19 5v14L9 12z",
   play: "M6 4v16l13-8z",
   pause: "M6 5h3v14H6zM15 5h3v14h-3z",
+  sequence: "M3 6h16m-3-3 3 3-3 3M3 12h10M3 18h16m-3-3 3 3-3 3",
+  single: "M17 2l4 4-4 4M21 6H8a5 5 0 0 0-5 5M7 22l-4-4 4-4M3 18h13a5 5 0 0 0 5-5M10 11l2-2v6",
+  shuffle: "M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18h2q3 0 5-4m4-5q2-3 5-3h2m-4-4 4 4-4 4",
   repeat: "M17 2l4 4-4 4M21 6H8a5 5 0 0 0-5 5M7 22l-4-4 4-4M3 18h13a5 5 0 0 0 5-5",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
@@ -14132,7 +14380,7 @@ function updateMarkCount() {
 }
 function head() {
   $("header").innerHTML =
-    `<button data-act="home" class="mast" title="返回音轨档案"><strong>VoiceTrace<span>/</span>声迹分析</strong><small>VOCAL LAB　/　MUSIC ARCHIVE</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -14141,7 +14389,7 @@ function cabinet() {
   return `<section class="cabinet">
  <div class="unit">
  <div class="shadow"></div>
- ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b>${esc(next(n).name)}<em>VOICE TRACE　 //　 AUDIO SERIES</em></button>`).join("")}
+ ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b><span>${esc(next(n).name)}</span><span class="peek" aria-hidden="true">${image(next(n))}<span>VT–${serial((index+n)%tracks.length)}<strong>${esc(next(n).name)}</strong></span></span></button>`).join("")}
  <div class="case" title="拖动查看唱片，滚轮切换音轨">
  <div class="plate"></div><div class="tray"></div>
  <div class="disc"><div class="print">${image(track, "labelArt")}
@@ -14209,7 +14457,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
@@ -14226,6 +14474,7 @@ function deck() {
   lastSleeve = index;
   bindCase();
   if (page === "sing") words(true);
+  bindNavigation();
   if (page === "home") {
     brief();
     let startX;
@@ -14291,7 +14540,8 @@ function drawWave(l = a, r = b) {
 }
 function bottom() {
   $("footer").innerHTML =
-    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放或暂停", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区", "repeat")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("library", "音轨库", "list")}</div>`;
+    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲或暂停，暂停后继续", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+  showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
     volume = +e.target.value;
@@ -14348,6 +14598,8 @@ function words(force = false) {
 }
 function paint() {
   drag = null;
+  const previous = document.body.dataset.screen;
+  document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
   document.body.classList.toggle("focus", page === "sing");
   document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
@@ -14355,7 +14607,15 @@ function paint() {
   bottom();
   page === "studio" ? studio() : deck();
   sync();
+  if (page === "studio") bindDesk();
   window.scrollTo(0, 0);
+  if (previous && previous !== page) {
+    const studioChange = [previous, page].includes("studio");
+    const dir = screens.indexOf(page) > screens.indexOf(previous) ? 1 : -1;
+    // Keep touch targets stationary during narrow-screen page transitions.
+    const slide = studioChange ? "translateY(22px)" : "translateX(" + dir * 30 + "px)";
+    reveal(studioChange ? $("#content") : $(".paper"), innerWidth > 900 ? slide : "none");
+  }
 }
 // Each selection owns one Worker. Ignore replies from retired jobs.
 function check(onResult) {
@@ -14663,6 +14923,13 @@ function start(t, end, what = "range", reset = t) {
   playing = true;
   source.onended = () => {
     if (!playing) return;
+    if (action === "all") {
+      const next = nextInQueue();
+      if (next != null) {
+        playTrack(next);
+        return;
+      }
+    }
     if (action === "range" && loop) {
       start(a, b, "range", a);
       return;
@@ -14693,14 +14960,13 @@ function play() {
   if (playing) return pause();
   if (paused && pos < until - 0.001) return start(pos, until, action, listenFrom);
   if (pos >= track.len - 0.01) pos = 0;
-  if (pos >= a && pos < b - 0.001) start(pos, b, "range", a);
-  else start(pos, track.len, "all", 0);
+  start(pos, track.len, "all", 0);
 }
 function seek(t) {
   const was = playing;
   stop();
   pos = clamp(t, 0, track.len);
-  if ((pos < a || pos >= b) && loop) {
+  if (action === "range" && (pos < a || pos >= b) && loop) {
     loop = false;
     say("已移出选区，循环关闭");
   }
@@ -14709,7 +14975,8 @@ function seek(t) {
     redraw();
   }
   sync();
-  if (was) play();
+  if (was && action === "range" && pos >= a && pos < b) start(pos, b, "range", a);
+  else if (was) play();
 }
 function span() {
   return Math.min(track.len, 10 / zoom);
@@ -14761,17 +15028,17 @@ function checkSelection() {
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
-function openTrack(i) {
+function openTrack(i, fromBeginning = false) {
   stop();
   track = tracks[i];
   index = i;
   if (isDemo()) buildDemo(track);
   zoom = 1;
   offset = 0;
-  pos = a = isDemo() ? 15 : 0;
+  pos = a = isDemo() && !fromBeginning ? 15 : 0;
   b = Math.min(track.len, a + 5);
   offset = (a + b - span()) / 2;
-  if (isDemo()) pos = a + 1.36;
+  if (isDemo() && !fromBeginning) pos = a + 1.36;
   checkSelection();
   paint();
 }
@@ -15571,8 +15838,235 @@ const keyHelp = () =>
       .map(([s, k]) => `<div class="line">${s}<kbd>${k}</kbd></div>`)
       .join(""),
   );
+const screens = ["home", "sing", "library"];
+const orders = [
+  { name: "顺序播放", icon: "sequence" },
+  { name: "单曲循环", icon: "single" },
+  { name: "随机播放", icon: "shuffle" },
+];
+let order = 0;
+function showOrder() {
+  const control = $("[data-act=order]");
+  const { name, icon } = orders[order];
+  control.innerHTML = ic(icon);
+  control.title = "整曲 · " + name + "，点击切换";
+  control.setAttribute("aria-label", control.title);
+}
+function setOrder(value) {
+  order = value;
+  showOrder();
+}
+function nextInQueue() {
+  if (order === 1) return index;
+  if (tracks.length === 1) return order === 2 ? index : null;
+  if (order === 2) return (index + 1 + Math.floor(Math.random() * (tracks.length - 1))) % tracks.length;
+  return index + 1 < tracks.length ? index + 1 : null;
+}
+function playTrack(i) {
+  if (i !== index) openTrack(i, true);
+  start(0, track.len, "all", 0);
+  if (modal().open && $(".queueList")) showQueue();
+}
+function showQueue() {
+  pop("播放队列", `<p>共 ${tracks.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
+    <div class="queueList">${tracks.map((t,i) =>
+      `<button data-queue="${i}" aria-current="${i === index}">${image(t)}
+      <span>${esc(t.name)}${i === index ? "<small>当前曲目</small>" : ""}</span>
+      <time>${tm(t.len)}</time>${ic("play")}</button>`).join("")}</div>`);
+}
+
+const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
+  document.body.classList.contains("quiet");
+function reveal(node, transform) {
+  if (!lessMotion()) node.animate([{ opacity: 0, transform }, { opacity: 1, transform: "none" }],
+    { duration: 420, easing: "cubic-bezier(.19,.72,.23,1)" });
+}
+function showCover() {
+  pause();
+  const cover = document.createElement("dialog");
+  cover.id = "cover";
+  cover.setAttribute("aria-label", "VoiceTrace 唱片扉页");
+  // Scatter dust along two arcs cut by the record edge.
+  const dust = Array.from({length: 280}, (_, i) => {
+    const angle = i * 2.4, r = 292 + 168 * Math.pow(Math.sin(i * 18.2), 6);
+    return `<circle cx="${(500 + r * Math.cos(angle)).toFixed(1)}" cy="${(500 + r * sin(angle)).toFixed(1)}"
+      r="${i % 11 === 0 ? 2.8 : 1.3}" opacity="${(i % 9 + 1) / 10}"/>`;
+  }).join("");
+  cover.innerHTML = `<div class="jacket">
+    <div class="sleeveTitle"><span>声迹　/　唱片档案</span><strong>VoiceTrace</strong>
+    <div class="coverTrack"><b>VT–${serial()}</b><span>${esc(track.name)}</span></div></div>
+    <button id="enterArchive" aria-label="点击唱片进入音轨档案">
+      <svg class="dust" aria-hidden="true" viewBox="0 0 1000 1000">${dust}</svg>
+      <span class="vinyl"><span class="stamp">${image(track,"centerArt")}<i></i></span></span>
+      <span class="enterText">${ic("play")} 点击唱片进入</span>
+    </button></div>`;
+  document.body.append(cover);
+  cover.oncancel = e => e.preventDefault();
+  cover.showModal();
+  reveal(cover, "scale(1.035)");
+  $("#enterArchive").onclick = e => {
+    cover.close();
+    cover.remove();
+    act("home");
+    if (!e.detail) $(".mast").focus({preventScroll: true});
+    reveal($("main"), "translateY(14px)");
+    reveal($("footer"), "translateY(100%)");
+  };
+}
+
+function bindNavigation() {
+  const paper = $(".paper"), lyrics = $(".lyrics");
+  let pointer;
+  function turn(step) {
+    const next = screens[screens.indexOf(page) + step];
+    if (next) act(next);
+  }
+  function lineAtPlayhead() {
+    return Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
+  }
+  function moveLine(from, step) {
+    const to = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
+    if (to === from) return;
+    const continuous = playing && action === "all";
+    choose(to * 5, (to + 1) * 5, playing && !continuous);
+    if (continuous) start(a, track.len, "all", 0);
+    reveal(lyrics, "translateY(" + Math.sign(step) * 16 + "px)");
+  }
+  bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
+  paper.onpointerdown = e => {
+    if (!e.isPrimary || e.button || e.target.closest(".waveBox,input,select,a,.tabs")) return;
+    const lyric = !!e.target.closest(".lyrics");
+    if (!lyric && e.target.closest("button") && e.pointerType === "mouse") return;
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: lineAtPlayhead() };
+  };
+  paper.onpointermove = e => {
+    if (pointer?.id !== e.pointerId) return;
+    const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
+    if (!pointer.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+      if (Math.abs(dx) > Math.abs(dy) * 1.3) pointer.axis = "x";
+      else if (pointer.lyric) pointer.axis = "y";
+      else if (page === "home" && e.pointerType === "mouse") pointer.axis = "up";
+      else { pointer = null; return; }
+      paper.setPointerCapture(e.pointerId);
+    }
+    if (pointer.axis === "y" && !lessMotion())
+      lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+  };
+  function reset() {
+    pointer = null;
+    if (lyrics) lyrics.style.translate = "";
+  }
+  // Touch starts with implicit capture on the lyric glyph. Its lost event
+  // bubbles when the paper takes over and must not cancel the new drag.
+  paper.onlostpointercapture = e => {
+    if (e.target === paper && e.pointerId === pointer?.id) reset();
+  };
+  paper.onpointercancel = reset;
+  paper.onpointerup = e => {
+    if (pointer?.id !== e.pointerId) return;
+    const { axis, x, y, from } = pointer;
+    reset();
+    if (axis === "y" && Math.abs(y - e.clientY) >= 22)
+      moveLine(from, Math.sign(y - e.clientY) * Math.max(1, Math.round(Math.abs(y - e.clientY) / 90)));
+    if (axis === "x" && Math.abs(x - e.clientX) >= 40) turn(Math.sign(x - e.clientX));
+    if (axis === "up" && y - e.clientY > 65) act("studio");
+  };
+}
+
+// Leave scrolling and chart gestures native until the desk itself reaches its edge.
+let lastWheel = -Infinity;
+function bindDesk(browse) {
+  const desk = $("#content"), paper = $(".paper");
+  const atEnd = () => paper && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2 &&
+    paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2;
+  const canTurn = delta => (page === "home" && delta > 0 && atEnd()) ||
+    (page === "studio" && delta < 0 && scrollY <= 1);
+  const blocked = "canvas,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
+  desk.onwheel = e => {
+    if (e.ctrlKey || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
+    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const lines = !sideways && e.target.closest(".lyrics");
+    const delta = sideways ? e.deltaX : e.deltaY;
+    if (!delta || (sideways && !paper)) return;
+    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) return;
+    e.preventDefault();
+    if (Math.abs(delta) < 4 || performance.now() - lastWheel < (lines ? 200 : 620)) return;
+    lastWheel = performance.now();
+    if (lines || sideways) browse(lines, Math.sign(delta));
+    else act(page === "home" ? "studio" : "home");
+  };
+  let start;
+  desk.ontouchcancel = () => { start = null; };
+  desk.ontouchstart = e => {
+    start = null;
+    if (e.touches.length !== 1 || e.target.closest(blocked + ",button,a")) return;
+    const { clientX, clientY } = e.touches[0];
+    start = { clientX, clientY, up: canTurn(1), down: canTurn(-1) };
+  };
+  desk.ontouchend = e => {
+    if (!start) return;
+    const t = e.changedTouches[0], dy = start.clientY - t.clientY;
+    if (Math.abs(dy) > Math.max(60, Math.abs(start.clientX - t.clientX) * 1.5)) {
+      if (dy > 0 && start.up) act("studio");
+      if (dy < 0 && start.down) act("home");
+    }
+    start = null;
+  };
+}
+
+function preferences() {
+  pop("偏好设置", `<div class="prefs">
+    <label>整曲播放<select id="prefOrder">${orders.map((o,i) =>
+      `<option value="${i}">${o.name}</option>`).join("")}</select></label>
+    <label>选区循环<input type="checkbox" id="prefLoop"></label>
+    <label>播放速度<select id="prefRate">${$("#rate").innerHTML}</select></label>
+    <label>音量 <output id="volumeValue"></output><input type="range" id="prefVol" min="0" max="1" step=".01"></label>
+    <label>练唱文字<select id="prefSize"><option value="normal">标准</option><option value="large">大字</option></select></label>
+    <label>减少动态效果<input type="checkbox" id="prefMotion"></label>
+    <p>整曲播完后按所选模式切歌。练习时用“重听选区”，按 L 单独切换选区循环。</p>
+    <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
+    <p>示范显示唱名，本地音频按五秒分段。音频仅在本机处理，设置和收藏仅在本页有效。</p>
+    <button class="btn" data-act="keys">${ic("key")} 键盘快捷键</button></div>`);
+  const bind = (selector, value, change) => {
+    const field = $(selector);
+    field.value = value;
+    field.onchange = () => change(field.value);
+  };
+  bind("#prefOrder", order, v => setOrder(+v));
+  bind("#prefRate", rate, v => speed(+v));
+  $("#prefLoop").checked = loop;
+  $("#prefLoop").onchange = () => act("loop");
+  bind("#prefSize", document.body.dataset.lyricSize || "normal", v => document.body.dataset.lyricSize = v);
+  const slider = $("#prefVol"), motion = $("#prefMotion");
+  function display() {
+    slider.value = muted ? 0 : volume;
+    slider.style.setProperty("--pct", slider.value * 100 + "%");
+    $("#volumeValue").value = Math.round(slider.value * 100) + "%";
+  }
+  display();
+  slider.oninput = () => {
+    volume = +slider.value;
+    muted = false;
+    level();
+    display();
+  };
+  motion.checked = lessMotion();
+  motion.disabled = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  motion.onchange = () => document.body.classList.toggle("quiet", motion.checked);
+}
+
 function act(key) {
   switch (key) {
+    case "cover":
+      showCover();
+      break;
+    case "order":
+      setOrder((order + 1) % orders.length);
+      say("整曲播放 · " + orders[order].name);
+      break;
+    case "queue":
+      showQueue();
+      break;
     case "lastDisc":
     case "nextDisc":
       openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
@@ -15685,7 +16179,7 @@ function act(key) {
         e.stopPropagation();
         blindTakes();
       };
-      modal().insertAdjacentHTML("beforeend", '<button id="lessonOpen" class="btn">课堂作业 · 同机交接</button>');
+      modal().insertAdjacentHTML("beforeend", '<button id="lessonOpen" class="btn">师生练习 · 布置与提交作业</button><p>共用一台设备时，老师选一段收藏作示范，学生提交自己的录音片段，老师回听并反馈。自练时可以跳过。刷新后作业会清空。</p>');
       $("#lessonOpen").onclick = (e) => {
         e.stopPropagation();
         openLesson();
@@ -15734,17 +16228,7 @@ function act(key) {
       });
       break;
     case "settings":
-      pop(
-        "偏好设置",
-        `<div class="line">播放速度<select id="prefRate">${$("#rate").innerHTML}</select></div><div class="line">播放音量<input type="range" id="prefVol" min="0" max="1" value="${volume}" step=".01"></div><div class="line"><button data-act="keys">${ic("key")}键盘快捷键</button></div><p>内置练声为合成音，唱名随音符同步。导入音频只在本机处理，沉浸练唱使用五秒分段，不生成歌词。收藏与设置仅本次有效。</p>`,
-      );
-      $("#prefRate").value = rate;
-      $("#prefRate").onchange = (e) => speed(+e.target.value);
-      $("#prefVol").oninput = (e) => {
-        volume = +e.target.value;
-        muted = false;
-        level();
-      };
+      preferences();
       break;
   }
 }
@@ -15763,6 +16247,7 @@ document.addEventListener("click", (e) => {
     if (row) start(row.start, row.end, "spot", a);
     return;
   }
+  if (data.queue != null) return playTrack(+data.queue);
   if (data.act) act(data.act);
   if (data.view) {
     view = data.view;
@@ -15790,7 +16275,7 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
-  if (modal().open || e.target.matches("input,select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (modal().open || $("#cover")?.open || e.target.matches("input,select") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (
     e.target.closest("a") ||
     (e.key === " " && e.target.matches("button") && e.target.matches(":focus-visible"))
@@ -15819,7 +16304,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (
     e.key.toLowerCase() === "f" &&
-    !modal().open &&
+    !modal().open && !$("#cover")?.open &&
     !e.ctrlKey &&
     !e.metaKey &&
     !e.target.matches("input,select")
@@ -15833,6 +16318,7 @@ window.addEventListener("resize", () =>
   }),
 );
 openTrack(0);
+if (location.hash !== "#sing" && location.hash !== "#archive") showCover();
 
 }
 </script></body></html>
