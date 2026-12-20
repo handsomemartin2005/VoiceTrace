@@ -10,7 +10,8 @@ function block(from, to) {
   assert(start >= 0 && end > start);
   return text.slice(start, end);
 }
-const code = block('function sync()', 'function span()') +
+const code = block('function bottom()', 'function studio()') +
+  block('function update()', 'function span()') +
   block('function act(key)', 'document.addEventListener("click"');
 
 function player(loop = false, pos = 2) {
@@ -25,9 +26,12 @@ function player(loop = false, pos = 2) {
     }
   };
   const p = {
-    $: id => ui[id] ??= { classList: { toggle() {} }, setAttribute(k, v) { this[k] = v } },
+    $: id => ui[id] ??= { classList: { toggle() {} }, setAttribute(k, v) { this[k] = v },
+      style: { setProperty() {} }, setPointerCapture() {} },
     all: () => [], document: { body: { classList: { toggle() {} } } },
-    ic() {}, level() {}, say() {}, update() {}, engine() {}, stageTitle: () => '选段',
+    image() {}, bt() {}, esc() {}, showOrder() {}, muted: false, volume: 1,
+    clamp: (x, min, max) => Math.min(max, Math.max(min, x)), tm: x => String(x),
+    ic() {}, level() {}, say() {}, engine() {}, stageTitle: () => '选段',
     requestAnimationFrame(fn) { frame = fn }, cancelAnimationFrame() { frame = null },
     track: { len: 9, buffer: {} }, report: { spot: [3, 4] }, ctx, gain: {},
     a: 2, b: 6, pos, loop, playing: false, paused: false, rate: 1, action: null,
@@ -87,3 +91,59 @@ for (const [mode, elapsed] of [['play', 3], ['context', .2]]) {
   assert.deepEqual(p.calls.at(-1), [2, 4]);
 }
 console.log('PASS archive one-off previews, active and paused loop switching, range and full track.');
+
+function dragProgress(p, end, cancel = false) {
+  const progress = p.ui['#progress'];
+  const pointer = { pointerId: 2, button: 0, isPrimary: true };
+  const count = p.calls.length;
+  const old = p.pos;
+  progress.onpointerdown?.(pointer);
+  for (let i = 1; i <= 10; i++) {
+    progress.value = old + (end - old) * i / 10;
+    progress.oninput({ target: progress });
+    if (p.playing) p.advance(.02);
+    assert.equal(p.calls.length, count, 'drag must not start audio');
+  }
+  assert.equal(progress.value, end);
+  assert.equal(Number(p.ui['#now'].textContent), end);
+  if (cancel) progress.onpointercancel(pointer);
+  else progress.onpointerup(pointer);
+  progress.onlostpointercapture?.(pointer);
+  progress.onpointerup(pointer);
+}
+
+const live = player();
+live.bottom();
+live.act('play');
+const first = live.source;
+dragProgress(live, 5);
+assert.deepEqual(live.calls, [[2, 7], [5, 4]]);
+assert(first.stopped && first.onended === null);
+const active = live.source;
+dragProgress(live, 7, true);
+assert.equal(live.source, active);
+assert.equal(live.ui['#progress'].value, live.pos);
+assert.equal(live.calls.length, 2);
+live.act('play');
+dragProgress(live, 4);
+assert(!live.playing && live.calls.length === 2);
+const slider = live.ui['#progress'];
+slider.value = 4.01;
+slider.oninput({ target: slider });
+assert.equal(live.pos, 4.01);
+live.act('play');
+dragProgress(live, 9);
+assert(!live.playing && live.pos === 9);
+const fractional = player();
+fractional.track.len = 9.006;
+fractional.bottom();
+fractional.act('play');
+dragProgress(fractional, 9);
+assert(!fractional.playing && fractional.pos === fractional.track.len);
+const selection = player(true);
+selection.bottom();
+selection.act('only');
+dragProgress(selection, 7);
+assert(!selection.loop && selection.playing && selection.action === 'all');
+assert.deepEqual(selection.calls.at(-1), [7, 2]);
+console.log('PASS V3 pointer seek preview, cancel, paused and keyboard seek, loop exit and end.');

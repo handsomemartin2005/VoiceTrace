@@ -2314,7 +2314,19 @@ footer {
 .volume .active {
   color: var(--brand);
 }
+#seekTime {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
+  pointer-events: none;
+}
 #progress {
+  touch-action: none;
   position: absolute;
   top: -9px;
   left: 0;
