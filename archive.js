@@ -2115,6 +2115,34 @@ function preferences() {
   motion.onchange = () => document.body.classList.toggle("quiet", motion.checked);
 }
 
+// paint() replaces the header and the current view. Keep only a route and
+// a selector for its trigger, never a detached button or any track data.
+const focusTrail = [];
+function keyboardAction(key, trigger) {
+  if (key === page) return;
+  const from = page;
+  const scope = ["header", ".tabs", ".albumtop", ".actions", ".lyTop", "footer"]
+    .find(s => trigger.closest(s));
+  const action = trigger.dataset.act;
+  const selector = action && (scope || "") + ' [data-act="' + action + '"]';
+  act(key);
+  if (page === from || modal().open || $("#cover")?.open) return;
+
+  const returning = focusTrail.findIndex(entry => entry.from === page);
+  let target;
+  if (returning < 0) focusTrail.push({ from, selector });
+  else {
+    const saved = focusTrail.splice(returning)[0].selector;
+    if (saved) target = $(saved);
+  }
+  if (!target?.getClientRects().length || target.disabled)
+    target = $(".tabs .picked, .albumtop h1, .feedback-page h1");
+  if (!target?.getClientRects().length) target = $(".lyTop b, #content h1");
+  if (!target) return;
+  if (!target.matches("button")) target.tabIndex = -1;
+  target.focus();
+}
+
 function act(key) {
   switch (key) {
     case "cover":
@@ -2316,7 +2344,13 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (data.queue != null) return playTrack(+data.queue);
-  if (data.act) act(data.act);
+  if (data.act) {
+    if (e.detail === 0) keyboardAction(data.act, btt);
+    else {
+      focusTrail.length = 0;
+      act(data.act);
+    }
+  }
   if (data.view) {
     view = data.view;
     redraw();
@@ -2377,7 +2411,7 @@ document.addEventListener("keydown", (e) => {
     !e.metaKey &&
     !e.target.matches("input,select")
   )
-    act("singToggle");
+    keyboardAction("singToggle", e.target);
 });
 window.addEventListener("resize", () =>
   requestAnimationFrame(() => {
