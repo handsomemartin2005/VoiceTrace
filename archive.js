@@ -2398,8 +2398,10 @@ window.addEventListener("resize", () =>
   }),
 );
 window.addEventListener("popstate", () => {
-  if (modal().open) modal().close();
   const next = readView();
+  // Unrelated anchors in the same document do not navigate the player.
+  if (!next && location.hash && location.hash !== "#cover") return;
+  if (modal().open) modal().close();
   const cover = $("#cover");
   if (!next) {
     if (!cover) showCover();
