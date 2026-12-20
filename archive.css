@@ -3530,6 +3530,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
 .queueList span { flex: 1; overflow-wrap: anywhere }
 .queueList small { display: block }
 .queueList img.album { width: 44px; height: 44px }
+.queueRow { display: flex; align-items: center; border-bottom: 1px solid var(--hair) }
+.queueRow button { border: 0 }
+.queueRow [data-queue] { flex: 1; min-width: 0 }
+.queueTools { display: flex; gap: 4px; justify-content: flex-end }
+.queueTools button {
+  width: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 8px;
+  white-space: nowrap;
+  border: 1px solid var(--hair);
+  justify-content: center;
+  font-size: 13px;
+}
+.queueTools button:disabled { opacity: .45; cursor: default }
+@media (max-width: 620px) {
+  .queueRow { display: block }
+  .queueTools { padding-bottom: 8px }
+}
 @media (max-width: 640px) {
   .volume { gap: 1px }
   body:not(.focus) .volume button[data-act=queue] { display: inline-flex }

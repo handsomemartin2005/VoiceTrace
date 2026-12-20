@@ -4117,6 +4117,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
 .queueList span { flex: 1; overflow-wrap: anywhere }
 .queueList small { display: block }
 .queueList img.album { width: 44px; height: 44px }
+.queueRow { display: flex; align-items: center; border-bottom: 1px solid var(--hair) }
+.queueRow button { border: 0 }
+.queueRow [data-queue] { flex: 1; min-width: 0 }
+.queueTools { display: flex; gap: 4px; justify-content: flex-end }
+.queueTools button {
+  width: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 8px;
+  white-space: nowrap;
+  border: 1px solid var(--hair);
+  justify-content: center;
+  font-size: 13px;
+}
+.queueTools button:disabled { opacity: .45; cursor: default }
+@media (max-width: 620px) {
+  .queueRow { display: block }
+  .queueTools { padding-bottom: 8px }
+}
 @media (max-width: 640px) {
   .volume { gap: 1px }
   body:not(.focus) .volume button[data-act=queue] { display: inline-flex }
@@ -15901,6 +15920,12 @@ const orders = [
 ];
 let order = 0;
 const playedInRound = new Set();
+// Library indices are stable. Imports only append, even after a reorder.
+const queueOrder = [];
+function sequentialQueue() {
+  while (queueOrder.length < tracks.length) queueOrder.push(queueOrder.length);
+  return queueOrder;
+}
 function showOrder() {
   const control = $("[data-act=order]");
   const { name, icon } = orders[order];
@@ -15929,20 +15954,50 @@ function nextInQueue() {
     }
     return remaining[Math.floor(Math.random() * remaining.length)];
   }
-  return index + 1 < tracks.length ? index + 1 : null;
+  const list = sequentialQueue();
+  return list[list.indexOf(index) + 1] ?? null;
 }
 function playTrack(i) {
   if (i !== index) openTrack(i, true);
   start(0, track.len, "all", 0);
   if (modal().open && $(".queueList")) showQueue();
 }
+function moveQueued(i, move) {
+  const list = sequentialQueue(), here = list.indexOf(index), from = list.indexOf(i);
+  if (order !== 0 || from < 0 || from === here) return;
+  if (move === "next") {
+    list.splice(from, 1);
+    list.splice(list.indexOf(index) + 1, 0, i);
+  } else {
+    const to = from + (move === "up" ? -1 : 1);
+    if (from <= here || to <= here || to >= list.length) return;
+    [list[from], list[to]] = [list[to], list[from]];
+  }
+  showQueue();
+  const action = $('[data-item="' + i + '"][data-move="' + move + '"]:enabled');
+  (action || $('[data-queue="' + i + '"]')).focus();
+}
 function showQueue() {
-  pop("播放队列", `<p>共 ${tracks.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
-    ${order === 2 ? "<p>每轮随机听完所有曲目。手动选择和新导入的曲目计入本轮。</p>" : ""}
-    <div class="queueList">${tracks.map((t,i) =>
-      `<button data-queue="${i}" aria-current="${i === index}">${image(t)}
-      <span>${esc(t.name)}${i === index ? "<small>当前曲目</small>" : ""}</span>
-      <time>${tm(t.len)}</time>${ic("play")}</button>`).join("")}</div>`);
+  const list = sequentialQueue(), here = list.indexOf(index);
+  const note = [
+    "按此顺序整曲播放。调整待播曲目不会打断当前播放。",
+    "单曲循环当前曲目。切回顺序播放后可调整待播顺序。",
+    "每轮随机听完所有曲目。手动选择和新导入的曲目计入本轮，顺序调整暂不生效。",
+  ][order];
+  const rows = list.map((i, at) => {
+    const t = tracks[i], current = i === index;
+    const label = current ? "当前曲目" : order === 0 && at === here + 1 ? "下一首" : "";
+    const move = (key, text, disabled) =>
+      `<button data-move="${key}" data-item="${i}" aria-label="${text} · ${esc(t.name)}"${disabled ? " disabled" : ""}>${text}</button>`;
+    const controls = current || order !== 0 ? "" :
+      `<div class="queueTools">${move("next", "设为下一首", at === here + 1)}
+        ${at > here ? move("up", "上移", at === here + 1) + move("down", "下移", at === list.length - 1) : ""}</div>`;
+    return `<div class="queueRow"><button data-queue="${i}" aria-current="${current}">${image(t)}
+      <span>${esc(t.name)}${label ? "<small>" + label + "</small>" : ""}</span>
+      <time>${tm(t.len)}</time>${ic("play")}</button>${controls}</div>`;
+  });
+  pop("播放队列", `<p>共 ${list.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
+    <p>${note}</p><div class="queueList">${rows.join("")}</div>`);
 }
 
 const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -16306,6 +16361,7 @@ document.addEventListener("click", (e) => {
   let btt = e.target.closest("button");
   if (!btt) return;
   let data = btt.dataset;
+  if (data.move) return moveQueued(+data.item, data.move);
   if (modal().open && data.act !== "pick" && data.del == null) modal().close();
   if (data.review != null) {
     const row = report?.reviews?.[+data.review];
