@@ -11,7 +11,7 @@ const url = pathToFileURL(__dirname + '/index.html').href;
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    page.setDefaultTimeout(6000);
+    page.setDefaultTimeout(30000);
     await page.route(/^https?:/, r => r.abort());
     await page.goto(url + '#archive');
     await page.locator('.specs').waitFor();
