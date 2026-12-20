@@ -346,9 +346,31 @@ const serial = (n = index) => String(n + 1).padStart(3, "0"),
 function updateMarkCount() {
   if ($("#fav")) $("#fav").textContent = marks.length || "";
 }
+// Vertical steps share the first and last views with the horizontal deck.
+const verticalPages = ["home", "studio", "feedback", "sing"];
+function adjacentPage(step) {
+  const i = verticalPages.indexOf(page);
+  if (i !== -1) return verticalPages[i + step];
+}
+function verticalNav() {
+  const i = verticalPages.indexOf(page);
+  if (i === -1) return "";
+  const labels = { home: "音轨档案", studio: "分析工作台", feedback: "反馈与跟练", sing: isDemo() ? "同步练唱" : "分段练唱" };
+  const arrow = (step, action, name, end) => {
+    const next = adjacentPage(step);
+    const label = next ? name + "，" + labels[next] : end;
+    return `<button data-act="${action}" title="${label}" aria-label="${label}"${next ? "" : " disabled"}>${ic("right")}</button>`;
+  };
+  return `<div class="page-route" role="group" aria-label="纵向翻页，当前为${labels[page]}">
+    ${arrow(-1, "pageUp", "上一屏", "已是首屏")}
+    <span class="num">${i + 1} / ${verticalPages.length}</span>
+    <span>${page === "sing" ? "末屏" : labels[page]}</span>
+    ${arrow(1, "pageDown", "下一屏", "已是末屏")}
+  </div>`;
+}
 function head() {
   $("header").innerHTML =
-    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -425,7 +447,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${verticalNav()}${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
@@ -564,6 +586,36 @@ function words(force = false) {
       i.classList.toggle("live", pos >= n.start && pos < n.end);
     });
 }
+function feedbackPage() {
+  geo = null;
+  $("#content").innerHTML = `<section class="feedback-page">
+    <div class="feedback-take">
+      ${image(track)}
+      <div><small>VT–${serial()}　/　${isDemo() ? "合成示范" : "本地音频"}</small>
+      <h2>${esc(track.name)}</h2><span class="times num"></span></div>
+    </div>
+    <div class="feedback-plan">
+      <h1>反馈与跟练</h1>
+      <div class="feedback-copy" aria-live="polite"></div>
+      <div class="row">${bt("context", "带前后听", "head", "btn", true)}
+      ${bt("sing", isDemo() ? "同步练唱" : "分段练唱", "mic", "btn solid", true)}</div>
+    </div>
+  </section>`;
+  readout();
+}
+function feedbackSummary(d) {
+  $(".feedback-page .times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  $(".feedback-copy").innerHTML = !d ? "<p>正在本机分析选区…</p>" :
+    `<section><div class="spread"><b>01　${esc(d.issue)}</b>
+       ${bt("detail", "依据与反馈", "right", "labelBtn", true)}</div>
+       <p>${esc(d.why)}</p>
+       ${bt("spot", d.target || "回听选区", "play", "hear", true)}</section>
+     <section><b>02　${d.short ? "听完整句" : d.unavailable ? "重新选段" : "下一遍怎么唱"}</b>
+       <p>${esc(d.how)}</p>
+       ${d.short ? bt("sentence", "选整句", "cut", "hear", true) :
+         d.unavailable || !d.spot ? bt("studio", "返回工作台选段", "studio", "hear", true) :
+         bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
+}
 function paint() {
   drag = null;
   const previous = document.body.dataset.screen;
@@ -573,12 +625,14 @@ function paint() {
   document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
   head();
   bottom();
-  page === "studio" ? studio() : deck();
+  if (page === "studio") studio();
+  else if (page === "feedback") feedbackPage();
+  else deck();
   sync();
-  if (page === "studio") bindDesk();
+  if (page === "studio" || page === "feedback") bindDesk();
   window.scrollTo(0, 0);
   if (previous && previous !== page) {
-    const studioChange = [previous, page].includes("studio");
+    const studioChange = !screens.includes(previous) || !screens.includes(page);
     const dir = screens.indexOf(page) > screens.indexOf(previous) ? 1 : -1;
     // Keep touch targets stationary during narrow-screen page transitions.
     const slide = studioChange ? "translateY(22px)" : "translateX(" + dir * 30 + "px)";
@@ -756,7 +810,8 @@ function reviewText(rows) {
 }
 function readout() {
   if (!$(".digest")) {
-    brief();
+    if ($(".feedback-page")) feedbackSummary(report);
+    else brief();
     return;
   }
   $("#pname").textContent = stageTitle();
@@ -1979,13 +2034,15 @@ function bindNavigation() {
 let lastWheel = -Infinity;
 function bindDesk(browse) {
   const desk = $("#content"), paper = $(".paper");
-  const atEnd = () => paper && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2 &&
-    paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2;
-  const canTurn = delta => (page === "home" && delta > 0 && atEnd()) ||
-    (page === "studio" && delta < 0 && scrollY <= 1);
+  const canTurn = delta => {
+    if (!adjacentPage(Math.sign(delta))) return false;
+    if (delta < 0) return scrollY <= 1 && (!paper || paper.scrollTop <= 1);
+    return scrollY + innerHeight >= document.documentElement.scrollHeight - 2 &&
+      (!paper || paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2);
+  };
   const blocked = "canvas,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
   desk.onwheel = e => {
-    if (e.ctrlKey || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
+    if (e.ctrlKey || modal().open || $("#cover")?.open || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
     const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
     const lines = !sideways && e.target.closest(".lyrics");
     const delta = sideways ? e.deltaX : e.deltaY;
@@ -1995,22 +2052,21 @@ function bindDesk(browse) {
     if (Math.abs(delta) < 4 || performance.now() - lastWheel < (lines ? 200 : 620)) return;
     lastWheel = performance.now();
     if (lines || sideways) browse(lines, Math.sign(delta));
-    else act(page === "home" ? "studio" : "home");
+    else act(adjacentPage(Math.sign(delta)));
   };
   let start;
   desk.ontouchcancel = () => { start = null; };
   desk.ontouchstart = e => {
     start = null;
-    if (e.touches.length !== 1 || e.target.closest(blocked + ",button,a")) return;
+    if (modal().open || $("#cover")?.open || e.touches.length !== 1 || e.target.closest(blocked + ",button,a")) return;
     const { clientX, clientY } = e.touches[0];
     start = { clientX, clientY, up: canTurn(1), down: canTurn(-1) };
   };
   desk.ontouchend = e => {
-    if (!start) return;
+    if (!start || modal().open || $("#cover")?.open) return;
     const t = e.changedTouches[0], dy = start.clientY - t.clientY;
     if (Math.abs(dy) > Math.max(60, Math.abs(start.clientX - t.clientX) * 1.5)) {
-      if (dy > 0 && start.up) act("studio");
-      if (dy < 0 && start.down) act("home");
+      if ((dy > 0 && start.up) || (dy < 0 && start.down)) act(adjacentPage(Math.sign(dy)));
     }
     start = null;
   };
@@ -2073,7 +2129,14 @@ function act(key) {
     case "nextDisc":
       openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
       break;
+    case "pageUp":
+    case "pageDown": {
+      const next = adjacentPage(key === "pageUp" ? -1 : 1);
+      if (next) act(next);
+      break;
+    }
     case "home":
+    case "feedback":
     case "library":
     case "studio":
     case "sing":
