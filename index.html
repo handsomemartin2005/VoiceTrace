@@ -2755,6 +2755,21 @@ nav .ic {
 .library {
   padding-top: var(--gap);
 }
+.libraryHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  align-items: center;
+  margin-block: 8px;
+  font-size: 13px;
+}
+.libraryHint button {
+  color: var(--brand);
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .library > button {
   display: flex;
   gap: 16px;
@@ -14479,7 +14494,7 @@ function deck() {
    page === "sing"
      ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
-       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
+       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><div class="libraryHint"><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${libraryStatus(t)}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
  <div class="spread identity"><div><div class="micro">VT-${serial()}　 /　 ${isDemo() ? "SYNTH DEMO　合成练声" : "LOCAL AUDIO　本地音频"}</div><h1 title="${esc(track.name)}">${esc(track.name)}</h1></div>${bt("save", "收藏选区")}</div>
  <div class="actions">${bt("only", "试听选区", "play", "btn solid", true)}${bt("studio", "展开音轨分析", "expand", "btn", true)}</div>
@@ -15048,17 +15063,32 @@ function checkSelection() {
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
-function openTrack(i, fromBeginning = false) {
+// Session-only bookmarks contain timeline coordinates, never audio or worker results.
+const practicePositions = new WeakMap();
+function practicePosition() {
+  return { pos, a, b, zoom, offset, view, reference };
+}
+function libraryStatus(t) {
+  if (t === track) return "继续当前练习";
+  const saved = practicePositions.get(t);
+  return saved ? "继续练习 · " + tm(saved.pos) : t.lines ? "合成示范" : "本地音频";
+}
+function openTrack(i, fromBeginning = false, previous = null) {
+  if (track.frames) practicePositions.set(track, practicePosition());
   stop();
+  action = null;
   track = tracks[i];
   index = i;
   if (isDemo()) buildDemo(track);
-  zoom = 1;
-  offset = 0;
-  pos = a = isDemo() && !fromBeginning ? 15 : 0;
-  b = Math.min(track.len, a + 5);
-  offset = (a + b - span()) / 2;
-  if (isDemo() && !fromBeginning) pos = a + 1.36;
+  if (previous && !fromBeginning) {
+    ({ pos, a, b, zoom, offset, view, reference } = previous);
+  } else {
+    zoom = 1;
+    pos = a = isDemo() && !fromBeginning ? 15 : 0;
+    b = Math.min(track.len, a + 5);
+    offset = (a + b - span()) / 2;
+    if (isDemo() && !fromBeginning) pos = a + 1.36;
+  }
   checkSelection();
   paint();
 }
@@ -16308,6 +16338,12 @@ document.addEventListener("click", (e) => {
     redraw();
   }
   if (data.track != null) {
+    if (btt.closest(".library")) {
+      const i = +data.track;
+      const previous = i === index ? practicePosition() : practicePositions.get(tracks[i]);
+      page = "home";
+      return openTrack(i, false, previous);
+    }
     if (page === "library") page = "home";
     openTrack(+data.track);
   }
