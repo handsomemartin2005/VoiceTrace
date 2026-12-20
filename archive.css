@@ -2004,6 +2004,16 @@ nav .ic {
   color: #52554d;
   border-bottom: 3px solid transparent;
 }
+.tabs button:has(+ .picked)::before {
+  content: "←";
+}
+.tabs .picked + button::after {
+  content: "→";
+}
+.tabs button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
+}
 .tabs .picked {
   border-color: var(--gold);
   font-weight: 700;
@@ -3270,8 +3280,8 @@ header nav a {
   }
 }
 @media (max-width: 1024px) and (max-height: 455px) {
-  .focus .tabs {
-    display: none;
+  .focus .tabs button {
+    height: 36px;
   }
   .focus .lyTop {
     padding-block: 0;
@@ -3284,8 +3294,9 @@ header nav a {
   .focus .paper {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 150px;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
   }
+  .focus .tabs,
   .focus .lyTop {
     grid-column: 1 / -1;
   }
