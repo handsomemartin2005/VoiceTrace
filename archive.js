@@ -1000,6 +1000,7 @@ function openTrack(i, fromBeginning = false) {
   stop();
   track = tracks[i];
   index = i;
+  if (order === 2) playedInRound.add(i);
   if (isDemo()) buildDemo(track);
   zoom = 1;
   offset = 0;
@@ -1847,6 +1848,7 @@ const orders = [
   { name: "随机播放", icon: "shuffle" },
 ];
 let order = 0;
+const playedInRound = new Set();
 function showOrder() {
   const control = $("[data-act=order]");
   const { name, icon } = orders[order];
@@ -1855,13 +1857,26 @@ function showOrder() {
   control.setAttribute("aria-label", control.title);
 }
 function setOrder(value) {
+  if (order !== value) {
+    playedInRound.clear();
+    if (value === 2) playedInRound.add(index);
+  }
   order = value;
   showOrder();
 }
 function nextInQueue() {
   if (order === 1) return index;
   if (tracks.length === 1) return order === 2 ? index : null;
-  if (order === 2) return (index + 1 + Math.floor(Math.random() * (tracks.length - 1))) % tracks.length;
+  if (order === 2) {
+    // Sample without replacement from the current library. openTrack also
+    // records manual choices, including the track opened after an import.
+    let remaining = tracks.map((_, i) => i).filter(i => !playedInRound.has(i));
+    if (!remaining.length) {
+      playedInRound.clear();
+      remaining = tracks.map((_, i) => i).filter(i => i !== index);
+    }
+    return remaining[Math.floor(Math.random() * remaining.length)];
+  }
   return index + 1 < tracks.length ? index + 1 : null;
 }
 function playTrack(i) {
@@ -1871,6 +1886,7 @@ function playTrack(i) {
 }
 function showQueue() {
   pop("播放队列", `<p>共 ${tracks.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
+    ${order === 2 ? "<p>每轮随机听完所有曲目。手动选择和新导入的曲目计入本轮。</p>" : ""}
     <div class="queueList">${tracks.map((t,i) =>
       `<button data-queue="${i}" aria-current="${i === index}">${image(t)}
       <span>${esc(t.name)}${i === index ? "<small>当前曲目</small>" : ""}</span>
