@@ -14589,6 +14589,13 @@ function pop(title, body) {
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
 }
+function phraseRange(i) {
+  const start = i * 5, end = Math.min(track.len, start + 5);
+  const precise = !Number.isInteger(end);
+  const from = tm(start, precise), to = tm(end, precise);
+  // A few samples after a five-second boundary can round back to its start.
+  return from === to ? from + " 起 · 不足 0.01 秒" : from + " – " + to;
+}
 let wordPage = -1;
 function words(force = false) {
   if (page !== "sing" || !$(".lyrics")) return;
@@ -14605,7 +14612,10 @@ function words(force = false) {
         ? Array.from(track.lines[z])
             .map((c, i) => `<i data-syl="${i}">${c}</i>`)
             .join("")
-        : tm(z * 5) + " – " + tm(Math.min(z * 5 + 5, track.len));
+        : phraseRange(z);
+      // Extended timestamps need room for six extra characters in large type.
+      if (!isDemo() && z === Math.floor(track.len / 5) && !Number.isInteger(track.len))
+        lyric = `<span style="font-size:min(1em,8.6vw,10dvh);letter-spacing:normal;white-space:normal">${lyric}</span>`;
       out += `<button class="${z === pageN ? "lead" : ""}" data-line="${z}">${lyric}</button>`;
     }
     $(".lyrics").innerHTML = out;
@@ -16140,7 +16150,7 @@ function act(key) {
         Array.from(
           { length: Math.ceil(track.len / 5) },
           (_, i) =>
-            `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
+            `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${phraseRange(i)}</small></div>`,
         ).join(""),
       );
       break;
