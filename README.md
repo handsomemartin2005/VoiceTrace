@@ -1,73 +1,122 @@
-# VoiceTrace · 声迹
+<p align="center">
+  <img src="docs/ui/voicetrace.svg" width="100%" alt="VoiceTrace 声迹 · 本机声乐分析与练习">
+</p>
 
-声迹是一款在本机运行的声乐练习工具。录一段清唱，或导入带伴奏的音视频，在音高曲线上选中想复听的乐句，查看演唱点评，再把练习结果保存下来。导入参考谱后，还可以查看演唱音高与谱面的偏差。
+<p align="center">
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+</p>
 
-## 快速开始
+<h3 align="center">反复听一句，看清音高的变化。</h3>
 
-- **Windows 用户**可以[下载项目 ZIP](https://github.com/handsomemartin2005/VoiceTrace/archive/refs/heads/main.zip)，解压到可写目录，运行 `VoiceTrace.exe`，按提示选择本机组件。首次安装依赖和下载模型需要联网。
-- **只体验网页功能**可以直接打开 `index.html`，导入浏览器支持的音频。需要 FFmpeg 解码、人声分离或自动识别歌词时，请从启动器或下方的本机服务打开页面。
+**VoiceTrace 声迹** 在本机分析你的演唱。沿着音高曲线找到想练的一句，慢放、循环，再听它和前后乐句的衔接。导入参考谱后，还能对照每个音的音高和起拍。
 
-### 唱片档案与经典版
+<p align="center">
+  <a href="https://github.com/handsomemartin2005/VoiceTrace/archive/refs/heads/main.zip"><strong>下载项目 ZIP</strong></a>　·　
+  <a href="#start">第一次练习</a>　·　
+  <a href="#setup">本机服务</a>　·　
+  <a href="#develop">开发指南</a>　·　
+  <a href="https://github.com/handsomemartin2005/VoiceTrace/issues/new/choose">反馈问题</a>
+</p>
 
-打开本分支构建的 `index.html` 即可体验唱片档案。拖动唱片盒查看封面，用左右箭头换碟。在波形上单击选句或拖选区间，点击「展开音轨分析」看音高与响度。三个示范由浏览器合成，唱名跟随音符。示范音高曲线来自合成参数，选区结论由本机引擎计算，不能据此评价真人演唱。
+![唱片档案中的合成示范《暮色航线》，右侧显示波形、选区和分析结果](docs/ui/archive-after.png)
 
-「导入音频」支持浏览器能解码的 0.1 至 180 秒音频，最大 64 MiB。导入后按五秒分段练唱，不自动生成歌词。音轨和收藏仅留在本次页面，关闭前请导出所需报告。
+<a id="start"></a>
 
-录音、工程、训练、长音频及增强功能请点右上角「经典版」在新标签页打开。两个页面的会话互相独立，需要重新导入。仓库现有 `VoiceTrace.exe` 仍内嵌原版页面，需在发版时另行构建和验收。
+## 第一次练习 · 听一听最后一个音
 
-### 第一次练习（经典版）
+**解压项目 ZIP，双击 `index.html`。** 浏览器会打开「唱片档案」，自带三段合成练声。跟着下面的步骤试一遍，无需安装 Python、下载模型或打开麦克风。
 
-1. 在「分析台」选择「清唱」或「带伴奏」，点击「录音」或「导入音视频」。建议先试一段 20 秒左右的清唱。
-2. 选中一个乐句反复听，结合音高曲线和「演唱点评」找出想改进的部分。伴奏和背景噪声可能影响音高估计。
-3. 在「练习室」针对性练习，或在「技巧库」查看说明。用同一首歌、同一调性和相近的录音条件再录一次，方便比较。
-4. 保存练习记录和笔记。要保留声音供下次复听，请另行导出 `.vtrace` 工程，之后可用「导入音视频」重新打开。
+1. **先听。** 在《暮色航线》里找到已选中的「副歌 01」`00:15–00:20`。点「试听选区」，听最后一个长音在收尾时有没有往下走。
+2. **再看。** 点「展开音轨分析」。橙线是示范音高，灰条是参考音符。看右侧最后一个「哆」，约在 `00:19.3`，橙线开始滑向灰条下方。
+3. **对照着听。** 拖选最后一个「哆」，点「听选区」，再点「带前后听」。试着把这个音唱平，再故意往下滑一次，比较两种收尾。
 
-## 从源码运行
+![《暮色航线》15 至 20 秒的音高工作台，最后一个哆的音高在收尾时下降](docs/ui/pitch-trace.png)
 
-以下命令适用于 Windows PowerShell，使用 64 位 Python 3.12。网页无需前端构建步骤。
+示范曲线按合成参数绘制，选区点评由本机引擎重算。换成自己的录音时，点击「导入音频」，按录音类型选择「清唱」或「带伴奏」，再选一段约 20 秒的音频。伴奏、和声和噪声都可能影响跟踪结果，建议结合原声复听。
+
+**常用快捷键**　<kbd>Space</kbd> 播放或暂停　·　<kbd>Enter</kbd> 听完整选区　·　<kbd>L</kbd> 循环　·　<kbd>←</kbd> <kbd>→</kbd> 换句　·　<kbd>S</kbd> 收藏
+
+**想直接录一段清唱？** 点右上角「经典版」，在新标签页的「分析台」点「录音」，允许麦克风访问。唱完点「结束并分析」。如果浏览器提示无法录音，请从[本机服务](#setup)打开页面，检查麦克风权限。
+
+## 选择练习方式
+
+| 想做什么 | 从哪里开始 | 使用提示 |
+| --- | --- | --- |
+| 听一句、看音高和响度、循环跟唱 | **唱片档案** · 打开 `index.html` | 导出选区文本报告。音轨、收藏和课堂作业只在当前页面有效 |
+| 录音、逐字复听、对照参考谱、写练习笔记 | 点右上角「**经典版**」 · [预览界面](docs/ui/archive-before.png) | 练习记录、`.vtrace` 工程、HTML 点评和 LRC 歌词 |
+| 从视频提取音频、分离人声、识别中文歌词 | **Windows 启动器** 或 [本机服务](#setup) · 在经典版中选择处理方式 | 可选模型首次加载需联网，此后在本机处理 |
+
+- **唱片档案** 接受浏览器能解码的音频，最短 0.1 秒，最大 64 MiB。当前版本的时长上限见「导入音频」窗口。内置示范按唱名同步，导入音频按五秒分段，不自动生成歌词。独立选区不足一秒时只提供回听。
+- **经典版** 在新标签页中打开，需重新导入音频。经本机服务处理的媒体每个文件最多 200 MiB、10 分钟。
+- **Windows 用户** 解压后运行 `VoiceTrace.exe`，先选安装目录，再按需选择组件。仓库中现有的 EXE 内嵌经典版。要使用上图的唱片档案，请打开 ZIP 中的 `index.html`。
+
+### 离开前，保存你需要的内容
+
+经典版的「练习记录」保留指标和笔记，不保存录音。记录按浏览器和站点来源分开，切换端口后可能看不到原来的记录。清理浏览器数据前可以导出记录 JSON。
+
+> **要保留声音，请用「保存工程」。** 下次从「打开工程」载入 `.vtrace`。工程包含音频，请勿附在公开 Issue 中。反馈问题时可用合成示范复现，并遮住截图中的文件名和私人信息。
+
+<a id="setup"></a>
+
+## 启动本机服务
+
+需要 FFmpeg 解码或可选模型时，可以从源码运行服务。下例使用 Windows PowerShell、Git 和 64 位 Python 3.12。已有源码时，直接进入仓库根目录，从第三行开始。
 
 ```powershell
 git clone https://github.com/handsomemartin2005/VoiceTrace.git
-cd VoiceTrace
+Set-Location VoiceTrace
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install imageio-ffmpeg==0.6.0
 .\.venv\Scripts\python.exe backend/server.py --open
 ```
 
-服务仅监听本机，默认地址为 http://127.0.0.1:8765/ 。端口被占用时会在 8765–8795 之间寻找可用端口，以终端输出为准。按 Ctrl+C 停止服务。
+服务仅监听 `127.0.0.1`，从端口 `8765` 开始，依次尝试到 `8795`。使用自动打开的页面，或访问终端打印的地址，再点「经典版」。按 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止服务。
 
-### 可选模型
+<details>
+<summary><strong>可选模型 · 中文歌词识别与人声分离</strong></summary>
 
-先停止服务，按需安装下面的依赖。版本取自 [Windows 安装脚本](windows/setup.py)。
+先按 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止服务。按需安装一组或两组依赖，版本与 [Windows 安装脚本](windows/setup.py) 一致。
+
+**Whisper** · 中文歌词识别
 
 ```powershell
-# 中文歌词识别
 .\.venv\Scripts\python.exe -m pip install faster-whisper==1.2.1 numpy==1.26.4 ctranslate2==4.6.2 av==15.1.0 onnxruntime==1.23.2 tokenizers==0.22.1 huggingface-hub==0.36.0 tqdm==4.67.1
+```
 
-# Hybrid Demucs 人声分离（CPU）
+**Hybrid Demucs** · 人声分离（CPU）
+
+```powershell
 .\.venv\Scripts\python.exe -m pip install numpy==1.26.4
 .\.venv\Scripts\python.exe -m pip install torch==2.8.0+cpu torchaudio==2.8.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
+```
 
-# 同时启用两个模型
+下例同时启用两项。只需要一项时，去掉另一项的启动参数。
+
+```powershell
 .\.venv\Scripts\python.exe backend/server.py --open --demucs --whisper small
 ```
 
-只需要其中一项时，保留对应的启动参数即可。歌词识别可选 `tiny`、`base`、`small`、`medium` 或 `large-v3`。首次加载会从 Hugging Face 或 PyTorch 下载权重。点击页面上的「本机分析」查看组件状态。
+首次加载需要联网下载权重。Whisper 可选 `tiny`, `base`, `small`, `medium` 或 `large-v3`。在经典版顶部查看本机组件状态。
 
-## 数据与文件
+</details>
 
-- 本机服务接收的单个媒体文件上限为 200 MiB、10 分钟。较长的演唱请分段导入。
-- 练习记录在当前浏览器内保存指标和笔记，不保存录音。切换浏览器或端口后，记录会分开显示。清除浏览器数据前可导出记录 JSON。
-- **`.vtrace` 工程包含音频**，分享前请确认录音内容。选区点评可单独导出为 HTML，逐字歌词可导出为 LRC。
+<a id="develop"></a>
 
-## 仓库内容
+## 从源码开发
 
-| 文件 | 用途 |
+仓库已包含可直接打开的网页。改动前端源码后，在仓库根目录运行以下命令，使用无参数构建生成 `index.html`。
+
+```sh
+python -B build.py
+python -B scripts/check_project.py
+```
+
+| 模块 | 源码入口 |
 | --- | --- |
-| [index.html](index.html) | 界面、音频分析 Worker、练习记录和导出功能 |
-| [backend/server.py](backend/server.py) | 本机 HTTP 服务、媒体解码和处理接口 |
-| [backend/models.py](backend/models.py) | 模型下载、加载、人声分离与歌词识别 |
-| [windows/setup.py](windows/setup.py) | Windows 启动器调用的依赖安装与自检脚本 |
-| `VoiceTrace.exe` | 预编译的 Windows 启动器，当前仓库未包含其构建源码 |
+| 唱片档案与经典版 | [页面模板](app.html) · [唱片档案](archive.js) · [样式](archive.css) · [经典版](app.js) · [网页构建](build.py) |
+| 音高与选区分析 | [分析线程](worker.js) · [信号处理](dsp.js) · [高音与混声](high.js) · [选区重算](section.js) |
+| 本机处理与 Windows | [服务](backend/server.py) · [模型](backend/models.py) · [原生启动器](windows/launcher.c) · [EXE 构建](windows/build_exe.py) |
 
-仓库不包含本机 Python 环境、模型权重、缓存和安装日志。
+完整回归在 Linux x86-64 或对应 WSL 环境运行 `python -B scripts/check_source.py`。工具链和测试依赖见[测试指南](docs/TESTING.md)。网页构建不会自动更新仓库中的 EXE。
+
+[开发地图](docs/ARCHITECTURE.md) · [接口约定](docs/API.md) · [参与开发](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
