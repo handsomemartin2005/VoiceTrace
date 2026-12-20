@@ -422,7 +422,7 @@ function bindCase() {
     box.removeAttribute("style");
   };
   box.onwheel = (e) => {
-    if (innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
+    if (e.ctrlKey || innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
     e.preventDefault();
     if (performance.now() - wheelTime > 450) {
       wheelTime = performance.now();
@@ -2031,7 +2031,7 @@ function bindNavigation() {
 }
 
 // Leave scrolling and chart gestures native until the desk itself reaches its edge.
-let lastWheel = -Infinity;
+let wheel;
 function bindDesk(browse) {
   const desk = $("#content"), paper = $(".paper");
   const canTurn = delta => {
@@ -2043,16 +2043,39 @@ function bindDesk(browse) {
   const blocked = "canvas,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
   desk.onwheel = e => {
     if (e.ctrlKey || modal().open || $("#cover")?.open || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
-    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    // Wheel events are pixels, lines or pages. Lock a gesture to one axis,
+    // including inertia that arrives after paint() has replaced the content.
+    if (!wheel || e.timeStamp - wheel.time > 180) wheel = { x: 0, y: 0, direction: 0 };
+    wheel.time = e.timeStamp;
+    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    wheel.x += e.deltaX * scale;
+    wheel.y += e.deltaY * scale;
+    if (!wheel.axis) {
+      const x = Math.abs(wheel.x), y = Math.abs(wheel.y);
+      if (Math.max(x, y) < 8 || Math.max(x, y) < Math.min(x, y) * 1.2) return;
+      wheel.axis = x > y ? "x" : "y";
+    }
+    const sideways = wheel.axis === "x";
     const lines = !sideways && e.target.closest(".lyrics");
-    const delta = sideways ? e.deltaX : e.deltaY;
-    if (!delta || (sideways && !paper)) return;
-    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) return;
+    const delta = wheel[wheel.axis], step = Math.sign(delta);
+    if (!step || (sideways && !paper)) return;
+    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) {
+      // Let the browser scroll long content. Its tail must not flip a page.
+      wheel.direction = step;
+      wheel[wheel.axis] = 0;
+      return;
+    }
     e.preventDefault();
-    if (Math.abs(delta) < 4 || performance.now() - lastWheel < (lines ? 200 : 620)) return;
-    lastWheel = performance.now();
-    if (lines || sideways) browse(lines, Math.sign(delta));
-    else act(adjacentPage(Math.sign(delta)));
+    // Drop the tail but accumulate actual reversals without a timeout.
+    if (step === wheel.direction) {
+      wheel[wheel.axis] = 0;
+      return;
+    }
+    if (Math.abs(delta) < 16) return;
+    wheel.direction = step;
+    wheel[wheel.axis] = 0;
+    if (lines || sideways) browse(lines, step);
+    else act(adjacentPage(step));
   };
   let start;
   desk.ontouchcancel = () => { start = null; };
