@@ -37,6 +37,7 @@ async function run(browser) {
     };
   });
   await p.goto(url);
+  await p.click("#enterArchive");
   await p.waitForSelector('.specs');
   const el = s => p.locator(s);
   const press = k => el('[data-act="' + k + '"]:visible').first().click();
@@ -123,7 +124,7 @@ async function run(browser) {
   assert.match(await text(), /已结束/); assert.equal(await el('#lessonSend').count(), 0);
   await close(); assert.deepEqual(await before(), current);
   assert.equal((await status()).max, 1);
-  await p.reload(); await p.waitForSelector('.specs'); await open();
+  await p.reload(); await p.click('#enterArchive'); await p.waitForSelector('.specs'); await open();
   assert.doesNotMatch(await text(), /另一份合成要求/);
   assert.deepEqual(errors, []);
   console.log('PASS same-page lesson, two takes, repeat guard, missing marks, feedback, narrow keyboard, cleanup.');

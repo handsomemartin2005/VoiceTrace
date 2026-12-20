@@ -2217,13 +2217,12 @@ nav .ic {
   font-weight: 700;
   line-height: 1.4;
   color: #2629236b;
-  filter: blur(1.7px);
+  filter: none;
   transition: 0.2s;
   letter-spacing: 0.02em;
   transform: none;
 }
-.lyrics button.lead,
-.lyrics button:hover {
+.lyrics button.lead {
   color: #161a14;
   filter: none;
   background: transparent;
@@ -3298,4 +3297,250 @@ header nav a {
   .focus .lyrics button.lead {
     font-size: clamp(22px, 4.6vw, 34px);
   }
+}
+
+/* Record jacket and playback desk */
+:root {
+  --type: Bahnschrift, "Avenir Next", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --num: var(--type);
+}
+body, .tabs span, .micro, .scale, #interval, .catalog strong, .current .text:before,
+.mast small, .mast strong, .skip, .catalog small {
+  font-family: var(--type);
+}
+.mast strong {
+  font-weight: 650;
+  letter-spacing: -.025em;
+  -webkit-text-stroke: 0;
+}
+.mast small { font-size: clamp(10px, .85vw, 14px); font-weight: 450; letter-spacing: .1em }
+.mast strong span { color: var(--brand); font-weight: 300 }
+.sheet h1, .lyTop b, .albumtop h1 { font-weight: 630; letter-spacing: .025em }
+body:has(#cover[open]) { overflow: hidden }
+#cover {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  color: #fff2d7;
+  background:
+    radial-gradient(ellipse at 74% 52%, #a84a29 0%, #582d28 21%, transparent 48%),
+    linear-gradient(138deg, #161d25, #28222a 60%, #171820);
+}
+#cover::backdrop { background: #191921 }
+.jacket {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  place-items: center;
+  height: 100%;
+  isolation: isolate;
+  background: repeating-linear-gradient(109deg, #ffefcc03 0 1px, transparent 1px 4px);
+}
+.sleeveTitle {
+  justify-self: start;
+  margin-left: 14%;
+  z-index: 1;
+  font-size: clamp(16px, 1.4vw, 30px);
+  letter-spacing: .22em;
+  pointer-events: none;
+}
+.sleeveTitle strong {
+  display: block;
+  font: 600 8.6vw/1.26 var(--type);
+  letter-spacing: -.055em;
+}
+.coverTrack {
+  font-size: clamp(14px, 1.12vw, 24px);
+  letter-spacing: .08em;
+  display: flex;
+  align-items: center;
+  margin-top: 2vh;
+  gap: 1em;
+  max-width: 38vw;
+  overflow-wrap: anywhere;
+}
+.coverTrack b { font-weight: 500; color: #ffc385; white-space: nowrap }
+.coverTrack:before {
+  content: "";
+  width: 3.7em;
+  height: 1.6em;
+  flex: none;
+  background: repeating-linear-gradient(90deg, #ffa569 0 4%, transparent 4% 8%);
+  clip-path: polygon(0 46%,10% 36%,14% 60%,26% 10%,36% 38%,44% 0,59% 42%,70% 22%,80% 42%,100% 34%,100% 65%,80% 55%,70% 82%,55% 60%,42% 100%,33% 73%,23% 88%,10% 58%,0 63%);
+}
+#enterArchive {
+  position: relative;
+  width: min(45vw, 71dvh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+}
+#enterArchive:focus-visible { outline: 2px solid #ffce92; outline-offset: 8px }
+.dust { position: absolute; width: 181%; height: 181%; fill: #ffdc9d; animation: revolve 65s linear infinite; pointer-events: none }
+.vinyl, .stamp, .stamp i {
+  position: absolute;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.vinyl {
+  inset: 0;
+  background:
+    repeating-radial-gradient(circle closest-side, #0000 0 1.1%, #ecdec818 1.22%, #06060a80 1.41%),
+    radial-gradient(circle closest-side, transparent 62%, #0009 62.2% 63%, transparent 63.2% 78%, #0008 78.3% 79%, transparent 79.4% 95%, #151418 95.4% 99%, #6f6051),
+    conic-gradient(from -20deg,#0a0b0d,#2d2e36 8%,#49484d 12%,#171518 21%,#121114 32%,#5a453e 39%,#161519 45%,#0b0c0e 51%,#55555d 63%,#171619 72%,#0c0d12 80%,#544540 90%,#0a0b0d);
+  box-shadow: 0 3vw 5vw #0009, inset 0 0 4px #ffdfab99;
+  border: 1px solid #bca884;
+  transition: scale .45s;
+}
+.stamp {
+  inset: 27%;
+  box-shadow: 0 0 0 4px #090a0c, 0 0 0 5px #e0c8ae77;
+  animation: revolve 20s linear infinite;
+}
+.centerArt { width: 100%; border-radius: 50% }
+.stamp i { inset: 46%; background: #17181d; box-shadow: 0 0 0 2px #f4dbaf, 0 0 0 .5vw #f1d0b48c }
+.enterText { position: absolute; top: 108%; display: flex; align-items: center; gap: .8em; font-size: clamp(15px,1.25vw,22px); letter-spacing: .12em; transition: color .2s }
+#enterArchive:hover .vinyl { scale: 1.04 }
+#enterArchive:hover .enterText { color: #ffb173 }
+@keyframes revolve { to { rotate: 1turn } }
+@media (max-aspect-ratio: 1/1) {
+  .jacket { grid-template-columns: 1fr; grid-template-rows: 30% 70%; align-items: end }
+  .sleeveTitle { justify-self: center; margin: 0; text-align: center }
+  .sleeveTitle strong { font-size: min(15vw, 11dvh) }
+  .coverTrack { max-width: 85vw; justify-content: center; margin-top: 0 }
+  #enterArchive { align-self: center; width: min(76vw, 49dvh); margin-bottom: 5dvh }
+}
+@media (max-height: 440px) {
+  #enterArchive { width: min(40vw, 60dvh) }
+  .enterText { top: 104%; font-size: 13px }
+}
+
+/* Keep the pointer target stationary while the selected sleeve slides out. */
+.unit { width: min(82%, 69vh, 840px); transform: translate(0,-11%) }
+.spine {
+  overflow: visible;
+  font-size: clamp(12px, 2.3cqw, 19px);
+  padding-left: 26%;
+  transition: background .2s;
+}
+.spine > span:first-of-type { overflow: hidden; text-overflow: ellipsis; max-width: 36% }
+.spine b { font-size: .86em; flex: none }
+.spine:is(:hover,:focus-visible) { z-index: 2; background: #ffefd2 }
+.peek {
+  position: absolute;
+  bottom: 105%;
+  left: 5%;
+  width: 62%;
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  padding: 2cqw;
+  background: linear-gradient(115deg,#fffffff0,#ffffffa8), var(--tray);
+  border: 1px solid #fff;
+  color: var(--ink);
+  box-shadow: 0 1cqw 4cqw #24171042;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-22%, 22%);
+  transition: transform .35s cubic-bezier(.18,.8,.22,1), opacity .2s;
+}
+.s2 .peek { left: auto; right: 5%; transform: translate(22%, 22%) }
+.peek img.album { width: 20cqw; height: 20cqw; border-radius: 50% }
+.peek > span { min-width: 0; text-align: left; letter-spacing: .06em }
+.peek strong { display: block; font-size: 1.38em; overflow: hidden; text-overflow: ellipsis }
+.spine:is(:hover,:focus-visible) .peek { transform: none; opacity: 1 }
+.unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
+.case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
+.catalog { z-index: 3; bottom: 3% }
+@media (max-width: 900px) {
+  .unit { width: min(68%, 450px); transform: translateY(-13%) }
+  .spine { width: 106%; font-size: clamp(10px, 2.5cqw, 16px); padding-left: 22% }
+  .catalog { bottom: 1% }
+}
+@media (max-width: 600px) {
+  .unit { width: 77% }
+  .spine { padding-left: 25%; height: 9%; top: 105% }
+  .s2 { top: 115% }
+  .spine b { display: none }
+  .peek strong { font-size: 1.1em }
+}
+
+.paper { touch-action: pan-y pinch-zoom; user-select: none }
+.dragHint { color: var(--sub); font-size: 13px }
+@media (max-width: 900px) {
+  .dragHint { display: none }
+}
+.lyrics { cursor: grab; touch-action: pinch-zoom }
+.lyrics button { touch-action: pinch-zoom; filter: none; font-weight: 480 }
+.lyrics:active, .lyrics:active button { cursor: grabbing }
+.focus .lyrics button:not(.lead):not(:disabled):hover { color: #777469; background: transparent }
+.focus .lyrics button:not(.lead):not(:hover) { color: #86847b }
+.focus .lyrics button.lead { font-weight: 640; letter-spacing: .045em }
+body[data-lyric-size="large"] .lyrics button.lead { font-size: clamp(29px, 3.25vw, 58px) }
+@media (max-width: 900px) {
+  body[data-lyric-size="large"] .lyrics button.lead { font-size: min(9.3vw, 43px) }
+}
+@media (hover: hover) {
+  header nav :is(button,a):hover, .tabs button:not(.picked):hover, .skip button:hover,
+  .transport button:hover, .volume button:hover, .labelBtn:hover, .queueList button:hover {
+    color: #854007;
+    background-color: #b6651118;
+    box-shadow: inset 0 -2px #c07520;
+  }
+  header .mast:hover strong span { color: #e48813 }
+  .btn:not(:disabled):hover, .labelBtn:hover { translate: 0 -2px; box-shadow: 0 4px 8px #55331224 }
+}
+button:enabled:active:not(.spine), header a:active { scale: .95 }
+button:not(.spine), header a { transition: translate .18s, scale .13s, background-color .18s, color .18s, box-shadow .18s }
+button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offset: -2px }
+.volume [data-act=loop] { position: relative }
+@media (min-width: 901px) {
+  .volume [data-act=loop]::after { content: "A–B"; position: absolute; top: 82%; font-size: 10px; font-weight: 620 }
+}
+@media (max-width: 900px) {
+  .focus .lyTop button { flex: 0 0 48px }
+  .focus button:enabled:active:not(.spine) { scale: 1; box-shadow: inset 0 0 0 2px var(--gold) }
+}
+.coverTrack span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sleeveTitle { min-width: 0; max-width: 100% }
+@media (max-width: 900px) {
+  .focus .volume [data-act=loop]::after { position: static }
+}
+
+.prefs label, .queueList button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 54px;
+  gap: 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.prefs select { min-width: 110px }
+.prefs input[type=checkbox] { accent-color: var(--brand); height: 20px; width: 20px }
+#prefVol { --bar: var(--brand); width: 40% }
+.queueList button { text-align: left; padding: 10px; white-space: normal }
+.queueList button[aria-current=true] { color: #854007; background: #f6ead3 }
+.queueList span { flex: 1; overflow-wrap: anywhere }
+.queueList small { display: block }
+.queueList img.album { width: 44px; height: 44px }
+@media (max-width: 640px) {
+  .volume { gap: 1px }
+  body:not(.focus) .volume button[data-act=queue] { display: inline-flex }
+  .current { min-width: 0 }
+  .current .text { min-width: 0 }
+}
+@media (max-width: 425px) {
+  body:not(.focus) .current .album { display: none }
+  body:not(.focus) .volume [data-act=loop] { display: none }
+}
+.quiet *, .quiet *::before, .quiet *::after { animation: none !important; transition: none !important }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
 }

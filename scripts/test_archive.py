@@ -25,6 +25,7 @@ def exercise(browser):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto((Path(__file__).resolve().parents[1] / "index.html").as_uri())
+    page.locator("#enterArchive").click()
 
     def click(action):
         page.locator(f'[data-act="{action}"]:visible').first.click()
