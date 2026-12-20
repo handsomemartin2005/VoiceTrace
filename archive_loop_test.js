@@ -10,7 +10,8 @@ function block(from, to) {
   assert(start >= 0 && end > start);
   return text.slice(start, end);
 }
-const code = block('function sync()', 'function span()') +
+const code = block('function labelAction(', 'function level()') +
+  block('function sync()', 'function span()') +
   block('function act(key)', 'document.addEventListener("click"');
 
 function player(loop = false, pos = 2) {
@@ -25,7 +26,7 @@ function player(loop = false, pos = 2) {
     }
   };
   const p = {
-    $: id => ui[id] ??= { classList: { toggle() {} }, setAttribute(k, v) { this[k] = v } },
+    $: id => ui[id] ??= { classList: { toggle() {} }, getAttribute(k) { return this[k] }, setAttribute(k, v) { this[k] = v } },
     all: () => [], document: { body: { classList: { toggle() {} } } },
     ic() {}, level() {}, say() {}, update() {}, engine() {}, stageTitle: () => '选段',
     requestAnimationFrame(fn) { frame = fn }, cancelAnimationFrame() { frame = null },
@@ -41,6 +42,7 @@ for (const mode of ['context', 'spot']) {
   for (const pause of [false, true]) {
     const p = player();
     p.act(mode);
+    assert.equal(p.ui['[data-act=play]']['aria-label'], '暂停播放');
     p.advance(mode === 'context' ? 2.5 : .5);
     assert.equal(p.pos, 3.5);
     if (pause) p.act('play');
