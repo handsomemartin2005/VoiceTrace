@@ -542,6 +542,18 @@ function words(force = false) {
   if (page !== "sing" || !$(".lyrics")) return;
   let pageN = Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
   if (force || wordPage !== pageN) {
+    const lines = $(".lyrics");
+    const center = row => {
+      const rect = row.getBoundingClientRect();
+      return rect.height ? rect.top + rect.height / 2 : null;
+    };
+    // Read the last painted positions, even if another line change is in flight.
+    const previous = new Map();
+    if (!force && !lessMotion() && Math.abs(pageN - wordPage) <= 2) {
+      for (const row of lines.querySelectorAll("[data-line]")) {
+        previous.set(row.dataset.line, center(row));
+      }
+    }
     wordPage = pageN;
     let out = "";
     for (let z = pageN - 2; z <= pageN + 2; z++) {
@@ -556,7 +568,27 @@ function words(force = false) {
         : tm(z * 5) + " – " + tm(Math.min(z * 5 + 5, track.len));
       out += `<button class="${z === pageN ? "lead" : ""}" data-line="${z}">${lyric}</button>`;
     }
-    $(".lyrics").innerHTML = out;
+    // Carry the last drag offset into the measured starting positions.
+    lines.style.translate = "";
+    lines.innerHTML = out;
+    if (previous.size) {
+      const rows = [...lines.querySelectorAll("[data-line]")];
+      const centers = rows.map(center);
+      rows.forEach((row, i) => {
+        const from = previous.get(row.dataset.line);
+        if (centers[i] == null) return;
+        if (from == null) {
+          if (!row.classList.contains("lead")) {
+            row.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 120, duration: 160, fill: "backwards" });
+          }
+          return;
+        }
+        row.animate(
+          [{ transform: "translateY(" + (from - centers[i]) + "px)" }, { transform: "none" }],
+          { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" },
+        );
+      });
+    }
   }
   if (isDemo())
     all(".lead i").forEach((i) => {
@@ -959,7 +991,6 @@ function choose(l, r, audio = false, center = true) {
   readout();
   redraw();
   sync();
-  if (page === "sing") words(true);
   if (audio) start(a, b, "range", a);
 }
 function jump(step) {
@@ -1932,7 +1963,6 @@ function bindNavigation() {
     const continuous = playing && action === "all";
     choose(to * 5, (to + 1) * 5, playing && !continuous);
     if (continuous) start(a, track.len, "all", 0);
-    reveal(lyrics, "translateY(" + Math.sign(step) * 16 + "px)");
   }
   bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
   paper.onpointerdown = e => {
@@ -1967,9 +1997,9 @@ function bindNavigation() {
   paper.onpointerup = e => {
     if (pointer?.id !== e.pointerId) return;
     const { axis, x, y, from } = pointer;
-    reset();
     if (axis === "y" && Math.abs(y - e.clientY) >= 22)
       moveLine(from, Math.sign(y - e.clientY) * Math.max(1, Math.round(Math.abs(y - e.clientY) / 90)));
+    reset();
     if (axis === "x" && Math.abs(x - e.clientX) >= 40) turn(Math.sign(x - e.clientX));
     if (axis === "up" && y - e.clientY > 65) act("studio");
   };
