@@ -415,6 +415,25 @@ header .ic {
   touch-action: pan-y;
   user-select: none;
 }
+.chart .grip:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 28px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  transform: translateX(-50%);
+  touch-action: none;
+  cursor: ew-resize;
+  font: bold 12px/1 sans-serif;
+  color: #221713;
+  background: radial-gradient(circle, #ffb999 12px, #261d21 13px, transparent 14px);
+}
+.chart .grip[data-edge=b] {
+  top: auto;
+  bottom: 32px;
+}
 .chart canvas,
 .over canvas {
   position: absolute;
