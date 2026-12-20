@@ -60,6 +60,7 @@ async function observeSources(page) {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(pathToFileURL(__dirname + '/index.html').href);
+    await page.click("#enterArchive");
     await page.waitForSelector('.specs');
     const el = s => page.locator(s), button = key => el('[data-act="' + key + '"]:visible').first();
     const press = key => button(key).click();
