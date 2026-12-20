@@ -4064,7 +4064,16 @@ body:has(#cover[open]) { overflow: hidden }
   .dragHint { display: none }
 }
 .lyrics { cursor: grab; touch-action: pinch-zoom }
-.lyrics button { touch-action: pinch-zoom; filter: none; font-weight: 480 }
+.lyrics button { touch-action: pinch-zoom; font-weight: 480 }
+/* The five-line window keeps its outer slots even at track boundaries.
+   Only soften syllable rows, never the timestamps of imported clips. */
+.lyrics button:is(:first-child, :last-child) { --line-blur: min(.05em, 1.7px) }
+@media (hover: hover) {
+  .lyrics button:hover { --line-blur: min(.017em, .55px) }
+}
+.lyrics button:has([data-syl]):not(.lead):not(:focus-visible) {
+  filter: blur(var(--line-blur, min(.03em, 1px)));
+}
 .lyrics:active, .lyrics:active button { cursor: grabbing }
 .focus .lyrics button:not(.lead):not(:disabled):hover { color: #777469; background: transparent }
 .focus .lyrics button:not(.lead):not(:hover) { color: #86847b }
