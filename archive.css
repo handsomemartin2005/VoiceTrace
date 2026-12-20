@@ -2349,6 +2349,26 @@ dialog .drop {
   color: var(--ink);
   border: 1px solid var(--hair);
 }
+dialog .drop {
+  border: 2px dashed #9d9d8c;
+  padding: 24px 12px;
+}
+dialog .drop .dropHint {
+  margin: 12px 0 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+dialog .drop #upload {
+  margin-top: 2px;
+}
+dialog .drop.dragging {
+  background: #fcedd6;
+  border-color: var(--brand);
+  border-style: solid;
+}
+dialog .drop.dragging .dropHint {
+  color: var(--warn);
+}
 dialog::backdrop {
   background: #39332961;
   backdrop-filter: blur(6px);
