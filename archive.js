@@ -425,7 +425,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="rounds" data-act="rounds">跟练</button>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
@@ -565,6 +565,7 @@ function words(force = false) {
     });
 }
 function paint() {
+  if (rounds && page !== "sing") stop();
   drag = null;
   const previous = document.body.dataset.screen;
   document.body.dataset.screen = page;
@@ -793,10 +794,28 @@ function level() {
   $("#vol").value = muted ? 0 : volume;
   $("[data-act=mute]").innerHTML = ic(muted || !volume ? "silent" : "vol");
 }
+// During a planned gap the next source is scheduled, but its playhead stays at A.
+let rounds = null;
+function playbackPosition() {
+  return Math.min(until, started + Math.max(0, ctx.currentTime - when) * rate);
+}
+function roundStatus() {
+  const button = $(".rounds");
+  if (!button) return;
+  let text = "跟练";
+  if (rounds) {
+    const gap = when - ctx.currentTime;
+    const number = gap > 0 ? rounds.number - 1 : rounds.number;
+    const left = gap > 0 ? gap : (until - pos) / rate;
+    text = number + "/" + rounds.count + " 遍 · " + (gap > 0 ? "留白 " : "剩余 ") +
+      Math.ceil(left) + " 秒 · 停止";
+  }
+  if (button.textContent !== text) button.textContent = text;
+}
 function speed(r) {
   if (playing) {
-    pos = Math.min(until, started + (ctx.currentTime - when) * rate);
-    when = ctx.currentTime;
+    pos = playbackPosition();
+    when = Math.max(when, ctx.currentTime);
     started = pos;
     source.playbackRate.value = r;
   }
@@ -834,7 +853,7 @@ function sync() {
       ic("save", yes) +
       (e.classList.contains("mini") ? "<span>" + (yes ? "已收藏" : "收藏") + "</span>" : "");
   });
-  $("#tracksub").textContent = playing
+  $("#tracksub").textContent = rounds ? "逐句跟练" : playing
     ? action === "spot"
       ? "复听标记"
       : action === "all"
@@ -851,6 +870,10 @@ function sync() {
   update();
 }
 function stop() {
+  if (rounds) {
+    rounds = null;
+    roundStatus();
+  }
   playing = false;
   paused = false;
   cancelAnimationFrame(raf);
@@ -865,13 +888,14 @@ function stop() {
 }
 function pause() {
   if (!playing) return;
-  pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+  pos = playbackPosition();
   stop();
   paused = true;
   sync();
 }
-function start(t, end, what = "range", reset = t) {
+function start(t, end, what = "range", reset = t, plan = null) {
   stop();
+  rounds = plan;
   engine();
   let buf = track.buffer;
   if (!buf) {
@@ -887,10 +911,16 @@ function start(t, end, what = "range", reset = t) {
   action = what;
   until = end;
   listenFrom = reset;
-  when = ctx.currentTime;
+  // Keep a single owned source, including during silence. stop() cancels it
+  // just like audible playback. No timeout can revive an old practice plan.
+  when = ctx.currentTime + (rounds && rounds.number > 1 ? rounds.gap : 0);
   playing = true;
   source.onended = () => {
     if (!playing) return;
+    if (rounds && rounds.number < rounds.count) {
+      start(a, b, "round", a, { ...rounds, number: rounds.number + 1 });
+      return;
+    }
     if (action === "all") {
       const next = nextInQueue();
       if (next != null) {
@@ -914,7 +944,8 @@ function start(t, end, what = "range", reset = t) {
   sync();
   function tick() {
     if (!playing) return;
-    pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+    pos = playbackPosition();
+    if (rounds) roundStatus();
     if (page === "studio" && !drag && geo && (pos > geo.hi || pos < geo.lo)) {
       offset = pos - 0.18 * span();
       redraw();
@@ -931,7 +962,7 @@ function play() {
   start(pos, track.len, "all", 0);
 }
 function seek(t) {
-  const was = playing;
+  const was = playing && !rounds;
   stop();
   pos = clamp(t, 0, track.len);
   if (action === "range" && (pos < a || pos >= b) && loop) {
@@ -950,6 +981,7 @@ function span() {
   return Math.min(track.len, 10 / zoom);
 }
 function choose(l, r, audio = false, center = true) {
+  if (rounds) audio = false;
   stop();
   a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
   b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
@@ -2091,6 +2123,25 @@ function act(key) {
             `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
         ).join(""),
       );
+      break;
+    case "rounds":
+      if (rounds) {
+        stop();
+        pos = a;
+        sync();
+        break;
+      }
+      pop("逐句跟练", `<div class="prefs">
+        <p>跟练选区 ${tm(a, 1)} – ${tm(b, 1)}，每遍之间留出自己唱的时间。最后一遍结束后自动停止。</p>
+        <label>重听次数<select id="roundCount">${[1, 2, 3, 5, 8].map(n =>
+          `<option value="${n}" ${n === 3 ? "selected" : ""}>${n} 遍</option>`).join("")}</select></label>
+        <label>句间留白<select id="roundGap">${[0, 1, 2, 3, 5, 10].map(n =>
+          `<option value="${n}" ${n === 2 ? "selected" : ""}>${n} 秒</option>`).join("")}</select></label>
+        <p>不录音，不更改选区循环。暂停或离开练唱会取消余下轮次。</p>
+        <button class="btn solid" data-act="beginRounds">开始跟练</button></div>`);
+      break;
+    case "beginRounds":
+      start(a, b, "round", a, { number: 1, count: +$("#roundCount").value, gap: +$("#roundGap").value });
       break;
     case "only":
       start(a, b, "range", a);

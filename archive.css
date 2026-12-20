@@ -3473,6 +3473,15 @@ body:has(#cover[open]) { overflow: hidden }
 
 .paper { touch-action: pan-y pinch-zoom; user-select: none }
 .dragHint { color: var(--sub); font-size: 13px }
+.focus .lyTop .rounds {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--brand);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 @media (max-width: 900px) {
   .dragHint { display: none }
 }
