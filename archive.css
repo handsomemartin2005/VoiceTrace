@@ -399,6 +399,23 @@ header .ic {
 .tools .ic {
   width: 17px;
 }
+.markRail {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  pointer-events: none;
+}
+.markRail button {
+  position: absolute;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 24px;
+  border-radius: 0 0 9px 9px;
+  font: 12px var(--num);
+  background: #ffb493;
+  color: #231716;
+  pointer-events: auto;
+}
 .over {
   height: 58px;
   position: relative;
