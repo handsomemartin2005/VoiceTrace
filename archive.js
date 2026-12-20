@@ -509,6 +509,8 @@ function drawWave(l = a, r = b) {
 function bottom() {
   $("footer").innerHTML =
     `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲或暂停，暂停后继续", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+  if (page === "sing") $("footer").insertAdjacentHTML("beforeend",
+    '<button data-act="practiceMenu" aria-haspopup="dialog" aria-label="更多练唱操作">更多</button>');
   showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
@@ -2066,6 +2068,18 @@ function act(key) {
       setOrder((order + 1) % orders.length);
       say("整曲播放 · " + orders[order].name);
       break;
+    case "practiceMenu": {
+      pop("练唱操作", `<div class="practiceMenu">
+        ${bt("queue", "播放队列", "list", "btn", true)}
+        <label>整曲播放<select id="practiceOrder">${orders.map((item, i) =>
+          `<option value="${i}">${item.name}</option>`).join("")}</select></label>
+        ${bt("cover", "返回扉页", "note", "btn", true)}
+      </div>`);
+      const select = $("#practiceOrder");
+      select.value = order;
+      select.onchange = () => setOrder(+select.value);
+      break;
+    }
     case "queue":
       showQueue();
       break;
