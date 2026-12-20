@@ -3483,7 +3483,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
 @media (min-width: 901px) {
   .volume [data-act=loop]::after { content: "A–B"; position: absolute; top: 82%; font-size: 10px; font-weight: 620 }
 }
-.focus .lyTop button { flex-shrink: 0 }
+@media (max-width: 900px) {
+  .focus .lyTop button { flex: 0 0 48px }
+  .focus button:enabled:active:not(.spine) { scale: 1; box-shadow: inset 0 0 0 2px var(--gold) }
+}
 .coverTrack span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .sleeveTitle { min-width: 0; max-width: 100% }
 @media (max-width: 900px) {

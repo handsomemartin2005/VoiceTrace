@@ -580,8 +580,9 @@ function paint() {
   if (previous && previous !== page) {
     const studioChange = [previous, page].includes("studio");
     const dir = screens.indexOf(page) > screens.indexOf(previous) ? 1 : -1;
-    reveal(studioChange ? $("#content") : $(".paper"),
-      studioChange ? "translateY(22px)" : "translateX(" + dir * 30 + "px)");
+    // Keep touch targets stationary during narrow-screen page transitions.
+    const slide = studioChange ? "translateY(22px)" : "translateX(" + dir * 30 + "px)";
+    reveal(studioChange ? $("#content") : $(".paper"), innerWidth > 900 ? slide : "none");
   }
 }
 // Each selection owns one Worker. Ignore replies from retired jobs.
