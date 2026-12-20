@@ -14589,10 +14589,13 @@ function pop(title, body) {
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
 }
+function lineAtPlayhead() {
+  return Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
+}
 let wordPage = -1;
 function words(force = false) {
   if (page !== "sing" || !$(".lyrics")) return;
-  let pageN = Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
+  const pageN = lineAtPlayhead();
   if (force || wordPage !== pageN) {
     wordPage = pageN;
     let out = "";
@@ -15015,7 +15018,10 @@ function choose(l, r, audio = false, center = true) {
   if (audio) start(a, b, "range", a);
 }
 function jump(step) {
-  let num = clamp(Math.floor((a + 0.001) / 5) + step, 0, Math.ceil(track.len / 5) - 1);
+  // Seeking moves the highlighted line independently of the analysis selection.
+  const from = page === "sing" ? lineAtPlayhead() : Math.floor((a + 0.001) / 5);
+  const num = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
+  if (page === "sing" && num === from) return;
   choose(num * 5, Math.min(num * 5 + 5, track.len), playing);
 }
 // These are existing phrase events, not new detections. A slide retains its direction.
@@ -15974,9 +15980,6 @@ function bindNavigation() {
   function turn(step) {
     const next = screens[screens.indexOf(page) + step];
     if (next) act(next);
-  }
-  function lineAtPlayhead() {
-    return Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
   }
   function moveLine(from, step) {
     const to = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
