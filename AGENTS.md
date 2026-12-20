@@ -1,6 +1,6 @@
 # VoiceTrace 协作规范
 
-适用仓库 [handsomemartin2005/VoiceTrace](https://github.com/handsomemartin2005/VoiceTrace)。主线为 `main`。双方使用自己的 GitHub 账号和独立工作区。**一个人同时只开发一张已指派的 Issue，一张 Issue 对应一个任务分支、一个 PR。主线只通过验收后的 PR 更新。审批要求以本文第 3 节为准，取代公共流程和 CODEOWNERS 注释中的互审说明。**
+适用仓库 [handsomemartin2005/VoiceTrace](https://github.com/handsomemartin2005/VoiceTrace)。主线为 `main`。双方使用自己的 GitHub 账号和独立工作区。**同一人可以并行开发多张已指派且可开工的 Issue。每张 Issue 使用独立工作区、一个任务分支和一个 PR，逐单验收、逐单合并。主线只通过验收后的 PR 更新。审批要求以本文第 3 节为准，取代公共流程和 CODEOWNERS 注释中的互审说明。**
 
 ## 1. Codex 每次先做什么
 
@@ -41,7 +41,7 @@ git diff --cached --stat
 ## 3. 从任务到合并
 
 1. 先查重复 Issue、开放 PR 和共享文件占用。开工后在 Issue 留下分支及范围，将状态改为 `in-progress`。没有写权限时明确说明并给出可复制文本。聊天结论必须由有权限的人记回 Issue 后再依此扩大范围。
-2. 从最新 `origin/main` 建 `类型/实际编号-英文短名`，允许前缀 `codex/`，例如 `fix/27-selection-race`。不得在主线、他人分支或同事的工作区直接写入。不同任务使用独立工作区，保留所有未知改动。
+2. 从最新 `origin/main` 建 `类型/实际编号-英文短名`，允许前缀 `codex/`，例如 `fix/27-selection-race`。不得在主线、他人分支或同事的工作区直接写入。并行任务分别记录状态和进度，保留所有未知改动。涉及共享文件时，在相关 Issue 约定改动边界和合并顺序。每合入一单，其余 PR 重新核对最新主线，按需同步分支并复测后再合并。
 3. 只修改约定文件和必要测试。新增依赖、跨模块、数据格式变动、共享函数冲突、自动化权限调整或目标不明确时，先在 Issue 写明原因、影响和建议，等维护者确认该部分。独立部分可以继续。
 4. 提交前重读规范，逐个审查新增、未跟踪、暂存及分支累计差异。按路径暂存，运行 `git diff --cached --check` 和对应测试。提交例 `fix(ui): 避免旧选区覆盖新结果 (#27)`。不夹带格式化全仓、无关重构或他人改动。
 5. 仅在用户授权后推送自己的任务分支，按 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) 向 `main` 提交。正文单独写 `Closes #实际编号` 及 `Rules-Blob: 完整文件对象ID`，保留三个隐藏标记，逐项如实勾选。缺证据时保留 Draft。修订沿用原 PR，并补上复测结果。
