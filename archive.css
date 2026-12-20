@@ -3458,6 +3458,38 @@ body:has(#cover[open]) { overflow: hidden }
 .unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
 .catalog { z-index: 3; bottom: 3% }
+[data-act=previewDiscs] { display: none }
+@media (max-width: 900px) {
+  .cabinet { height: calc(min(60vw, 440px) + 50px); padding-bottom: 50px }
+  .catalog { align-items: center }
+  .catalog > div:first-child { display: flex; align-items: center; gap: 6px; padding-block: 0 }
+  .catalog [data-act=previewDiscs] {
+    display: inline-flex;
+    pointer-events: auto;
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: pan-y pinch-zoom;
+    border-left: 1px solid var(--hair);
+    font-size: 14px;
+  }
+  .spine { touch-action: pan-y pinch-zoom }
+  .spine:hover:not(:focus-visible) .peek { opacity: 0 }
+}
+@media (max-width: 650px) {
+  .cabinet { height: calc(71vw + 50px) }
+}
+.discChoices article {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 14px;
+  align-items: center;
+  border-bottom: 1px solid var(--hair);
+}
+.discChoices img.album { width: 70px; height: 70px }
+.discChoices strong { display: block; overflow-wrap: anywhere; white-space: normal }
+.discChoices .btn { min-height: 44px; width: 100%; grid-column: 1 / -1 }
+#popup:has(.discChoices) [data-act=close] { min-width: 44px; min-height: 44px }
 @media (max-width: 900px) {
   .unit { width: min(68%, 450px); transform: translateY(-13%) }
   .spine { width: 106%; font-size: clamp(10px, 2.5cqw, 16px); padding-left: 22% }

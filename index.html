@@ -4045,6 +4045,38 @@ body:has(#cover[open]) { overflow: hidden }
 .unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
 .catalog { z-index: 3; bottom: 3% }
+[data-act=previewDiscs] { display: none }
+@media (max-width: 900px) {
+  .cabinet { height: calc(min(60vw, 440px) + 50px); padding-bottom: 50px }
+  .catalog { align-items: center }
+  .catalog > div:first-child { display: flex; align-items: center; gap: 6px; padding-block: 0 }
+  .catalog [data-act=previewDiscs] {
+    display: inline-flex;
+    pointer-events: auto;
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: pan-y pinch-zoom;
+    border-left: 1px solid var(--hair);
+    font-size: 14px;
+  }
+  .spine { touch-action: pan-y pinch-zoom }
+  .spine:hover:not(:focus-visible) .peek { opacity: 0 }
+}
+@media (max-width: 650px) {
+  .cabinet { height: calc(71vw + 50px) }
+}
+.discChoices article {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 14px;
+  align-items: center;
+  border-bottom: 1px solid var(--hair);
+}
+.discChoices img.album { width: 70px; height: 70px }
+.discChoices strong { display: block; overflow-wrap: anywhere; white-space: normal }
+.discChoices .btn { min-height: 44px; width: 100%; grid-column: 1 / -1 }
+#popup:has(.discChoices) [data-act=close] { min-width: 44px; min-height: 44px }
 @media (max-width: 900px) {
   .unit { width: min(68%, 450px); transform: translateY(-13%) }
   .spine { width: 106%; font-size: clamp(10px, 2.5cqw, 16px); padding-left: 22% }
@@ -14428,7 +14460,20 @@ function cabinet() {
  <div class="press"><b>VT / ${serial()}</b><span>${alias()}</span></div><span class="vertical">VOICETRACE</span><div class="barcode"></div><div class="latch"></div>
  <div class="glass"></div></div>
  </div>
- <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+ <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong><button data-act="previewDiscs" aria-haspopup="dialog" aria-label="预览后排唱片">预览</button></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+}
+function previewDiscs(preferred) {
+  const choices = [1, 2].map(step => (index + step) % tracks.length);
+  if (preferred === choices[1]) choices.reverse();
+  pop("后排唱片", `<div class="discChoices">${choices.map(i =>
+    `<article>${image(tracks[i])}<div><small>VT–${serial(i)}</small>
+      <strong>${esc(tracks[i].name)}</strong></div>
+      <button class="btn" data-track="${i}" aria-label="切换到 ${esc(tracks[i].name)}">确认切换</button></article>`
+  ).join("")}</div>`);
+  const cancel = modal().querySelector("[data-act=close]");
+  cancel.className = "btn";
+  cancel.textContent = cancel.title = "取消";
+  cancel.setAttribute("aria-label", "取消");
 }
 function bindCase() {
   const box = $(".case");
@@ -16121,6 +16166,9 @@ function act(key) {
     case "queue":
       showQueue();
       break;
+    case "previewDiscs":
+      previewDiscs();
+      break;
     case "lastDisc":
     case "nextDisc":
       openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
@@ -16308,6 +16356,8 @@ document.addEventListener("click", (e) => {
     redraw();
   }
   if (data.track != null) {
+    if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
+      return previewDiscs(+data.track);
     if (page === "library") page = "home";
     openTrack(+data.track);
   }
