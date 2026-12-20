@@ -39,6 +39,7 @@ const { chromium } = require("playwright");
     }
     const pins = page.locator(".markRail button");
     assert.equal(await pins.count(), 2);
+    assert.equal(await page.locator("[data-mark]").count(), 0, "only dialog entries use data-mark");
     for (const n of [1, 0]) {
       await pins.first().click();
       await page.locator("dialog[open] [data-mark]").nth(n).click();

@@ -1074,7 +1074,7 @@ function renderMarks() {
     button.title = group.map(pin => pin.label).join(" / ");
     button.setAttribute("aria-label", "收藏片段 " + button.title);
     button.onpointerdown = e => e.stopPropagation();
-    if (group.length === 1) button.dataset.mark = first.i;
+    if (group.length === 1) button.dataset.overviewMark = first.i;
     else button.onclick = e => {
       e.stopPropagation();
       pop("选择收藏片段", group.map(pin =>
@@ -2300,8 +2300,9 @@ document.addEventListener("click", (e) => {
     let t = +data.line * 5;
     choose(t, t + 5, true);
   }
-  if (data.mark != null) {
-    let m = marks[data.mark];
+  const markIndex = data.mark ?? data.overviewMark;
+  if (markIndex != null) {
+    let m = marks[markIndex];
     page = "studio";
     openTrack(tracks.indexOf(m.track));
     choose(m.a, m.b);
