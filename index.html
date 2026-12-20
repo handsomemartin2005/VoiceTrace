@@ -4096,6 +4096,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
   pointer-events: none;
 }
 footer .middle { padding-bottom: 10px }
+@media (max-width: 650px) {
+  /* Reserve the scope line without pushing the transport into the seek target. */
+  body:not(.focus) { --foot: calc(84px + env(safe-area-inset-bottom)) }
+}
 @media (max-width: 900px) {
   body:not(.focus) footer { padding-bottom: 16px }
   footer .middle { padding-bottom: 0 }

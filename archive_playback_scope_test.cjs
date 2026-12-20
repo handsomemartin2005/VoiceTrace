@@ -50,6 +50,17 @@ const { chromium } = require('playwright');
     await page.waitForSelector('body:not(.running)');
     assert.match(await status(), /^下次播放 · 整曲 · 单曲循环/);
     assert.match(await el('.albumtop h1').textContent(), /蓝色回声/);
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 568 });
+      const button = await el('.transport .play').boundingBox();
+      const progress = await el('#progress').boundingBox();
+      assert(button.y >= progress.y + progress.height);
+      assert(await el('.transport .play').evaluate(node => {
+        const r = node.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + 2).closest('button') === node;
+      }));
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
     await act('sing');
     await page.setViewportSize({ width: 320, height: 568 });
     const strip = await el('#playScope').boundingBox();
