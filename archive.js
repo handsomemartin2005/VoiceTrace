@@ -525,7 +525,7 @@ function studio() {
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
  <div class="digest" aria-live="polite"></div>`;
   bindGraph();
   readout();
@@ -760,7 +760,14 @@ function readout() {
     return;
   }
   $("#pname").textContent = stageTitle();
-  $(".times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  for (const edge of all("[data-boundary]")) {
+    const start = edge.dataset.boundary === "start", t = start ? a : b;
+    edge.textContent = tm(t, 1);
+    edge.setAttribute("aria-valuemin", start ? 0 : a + 0.01);
+    edge.setAttribute("aria-valuemax", start ? b - 0.01 : track.len);
+    edge.setAttribute("aria-valuenow", t);
+    edge.setAttribute("aria-valuetext", tm(t, 1) + "，方向键每步 0.01 秒");
+  }
   $(".dur").textContent = sec(b - a);
   let d = report;
   $(".digest").innerHTML = !d
@@ -1238,6 +1245,23 @@ function redraw() {
   update();
 }
 function bindGraph() {
+  for (const edge of all("[data-boundary]")) {
+    edge.title = "方向键微调 0.01 秒，Home / End 到本端极限";
+    edge.onkeydown = (e) => {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      const start = edge.dataset.boundary === "start", t = start ? a : b;
+      const min = start ? 0 : a + 0.01, max = start ? b - 0.01 : track.len;
+      const value = { ArrowLeft: t - 0.01, ArrowDown: t - 0.01,
+        ArrowRight: t + 0.01, ArrowUp: t + 0.01, Home: min, End: max }[e.key];
+      if (value == null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = clamp(value, min, max);
+      if (Math.abs(next - t) < 1 / 32000) return;
+      if (next < geo.lo || next > geo.hi) offset = next - span() / 2;
+      choose(start ? next : a, start ? b : next, false, false);
+    };
+  }
   let chart = $(".chart"),
     over = $(".over"),
     hover = $(".hover"),
