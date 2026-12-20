@@ -525,7 +525,7 @@ function studio() {
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
  <div class="digest" aria-live="polite"></div>`;
   bindGraph();
   readout();
@@ -754,6 +754,7 @@ function reviewText(rows) {
       feedback && "我的反馈 · " + feedback];
   });
 }
+const selections = new WeakMap();
 function readout() {
   if (!$(".digest")) {
     brief();
@@ -762,6 +763,9 @@ function readout() {
   $("#pname").textContent = stageTitle();
   $(".times").textContent = tm(a, 1) + " – " + tm(b, 1);
   $(".dur").textContent = sec(b - a);
+  const history = selections.get(track);
+  $("[data-act=undoSelection]").disabled = !history?.past.length;
+  $("[data-act=redoSelection]").disabled = !history?.future.length;
   let d = report;
   $(".digest").innerHTML = !d
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
@@ -949,10 +953,27 @@ function seek(t) {
 function span() {
   return Math.min(track.len, 10 / zoom);
 }
-function choose(l, r, audio = false, center = true) {
+function restoreSelection(back) {
+  const history = selections.get(track);
+  const from = back ? history?.past : history?.future;
+  if (!from?.length) return;
+  (back ? history.future : history.past).push([a, b]);
+  const [left, right] = from.pop();
+  choose(left, right, false, true, false);
+}
+function choose(l, r, audio = false, center = true, remember = true) {
   stop();
-  a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
-  b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
+  const left = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
+  const right = clamp(Math.round(r * 16000) / 16000, left + 0.01, track.len);
+  if (remember && (a !== left || b !== right)) {
+    if (!selections.has(track)) selections.set(track, { past: [], future: [] });
+    const history = selections.get(track);
+    history.past.push([a, b]);
+    if (history.past.length > 100) history.past.shift();
+    history.future.length = 0;
+  }
+  a = left;
+  b = right;
   pos = a;
   if (center) offset = (a + b - span()) / 2;
   checkSelection();
@@ -2186,6 +2207,10 @@ function act(key) {
         e.stopPropagation();
         openLesson();
       };
+      break;
+    case "undoSelection":
+    case "redoSelection":
+      restoreSelection(key === "undoSelection");
       break;
     case "save": {
       let i = marked();
