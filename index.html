@@ -14833,9 +14833,11 @@ function readout() {
   for (const edge of all("[data-boundary]")) {
     const start = edge.dataset.boundary === "start", t = start ? a : b;
     edge.textContent = tm(t, 1);
-    edge.setAttribute("aria-valuemin", start ? 0 : a + 0.01);
-    edge.setAttribute("aria-valuemax", start ? b - 0.01 : track.len);
-    edge.setAttribute("aria-valuenow", t);
+    // Announce the same hundredths shown by the time readout, including at clamps.
+    const seconds = value => (Math.round(value * 100) / 100).toFixed(2);
+    edge.setAttribute("aria-valuemin", seconds(start ? 0 : a + 0.01));
+    edge.setAttribute("aria-valuemax", seconds(start ? b - 0.01 : track.len));
+    edge.setAttribute("aria-valuenow", seconds(t));
     edge.setAttribute("aria-valuetext", tm(t, 1) + "，方向键每步 0.01 秒");
   }
   $(".dur").textContent = sec(b - a);
@@ -15316,6 +15318,7 @@ function redraw() {
 }
 function bindGraph() {
   for (const edge of all("[data-boundary]")) {
+    edge.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowDown ArrowUp Home End");
     edge.title = "方向键微调 0.01 秒，Home / End 到本端极限";
     edge.onkeydown = (e) => {
       if (e.altKey || e.metaKey || e.ctrlKey) return;
