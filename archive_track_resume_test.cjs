@@ -78,6 +78,8 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.querySelector('.albumtop h1').textContent === '林间来信');
     assert.equal((await snapshot()).range, '00:00.00 – 00:05.00');
     await page.reload();
+    // View history can restore the studio tab. A reload must still clear practice positions.
+    if (await el('.albumtop').count()) await act('home');
     await act('library');
     assert(!await el('.library [data-track="1"]').getByText(/继续练习/).count());
     assert.deepEqual(errors, []);
