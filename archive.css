@@ -3499,6 +3499,25 @@ body[data-lyric-size="large"] .lyrics button.lead { font-size: clamp(29px, 3.25v
 button:enabled:active:not(.spine), header a:active { scale: .95 }
 button:not(.spine), header a { transition: translate .18s, scale .13s, background-color .18s, color .18s, box-shadow .18s }
 button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offset: -2px }
+#playScope {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  text-align: center;
+  font: 500 12px/16px var(--type);
+  pointer-events: none;
+}
+footer .middle { padding-bottom: 10px }
+@media (max-width: 900px) {
+  body:not(.focus) footer { padding-bottom: 16px }
+  footer .middle { padding-bottom: 0 }
+}
+@media (max-width: 900px), (max-width: 1024px) and (max-height: 520px) {
+  .focus { --foot: calc(132px + env(safe-area-inset-bottom)) }
+  .focus footer { position: relative; padding-bottom: calc(30px + env(safe-area-inset-bottom)) }
+  .focus #playScope { bottom: calc(6px + env(safe-area-inset-bottom)) }
+}
 .volume [data-act=loop] { position: relative }
 @media (min-width: 901px) {
   .volume [data-act=loop]::after { content: "A–B"; position: absolute; top: 82%; font-size: 10px; font-weight: 620 }

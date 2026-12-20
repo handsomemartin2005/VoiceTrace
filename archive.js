@@ -509,6 +509,7 @@ function drawWave(l = a, r = b) {
 function bottom() {
   $("footer").innerHTML =
     `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲或暂停，暂停后继续", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+  $("footer").insertAdjacentHTML("beforeend", '<small id="playScope" role="status"></small>');
   showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
@@ -825,8 +826,7 @@ function sync() {
   document.body.classList.toggle("running", playing);
   if (!$("footer .play")) return;
   $("[data-act=play]").innerHTML = ic(playing ? "pause" : "play");
-  $("[data-act=loop]").classList.toggle("active", loop);
-  $("[data-act=loop]").setAttribute("aria-pressed", loop);
+  syncScope();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
     e.classList.toggle("saved", yes);
@@ -834,21 +834,29 @@ function sync() {
       ic("save", yes) +
       (e.classList.contains("mini") ? "<span>" + (yes ? "已收藏" : "收藏") + "</span>" : "");
   });
-  $("#tracksub").textContent = playing
-    ? action === "spot"
-      ? "复听标记"
-      : action === "all"
-        ? "整轨播放"
-        : action === "context"
-          ? "前后对听"
-          : loop
-            ? "选区循环"
-            : "选区播放"
-    : paused
-      ? "已暂停"
-      : stageTitle();
   level();
   update();
+}
+function syncScope() {
+  const scope = playing || (paused && pos < until - .001) ? action : "all";
+  const selection = scope === "range";
+  const mode = orders[order].name;
+  const descriptions = {
+    word: "单音一次", spot: "片段一次", context: "带前后听一次",
+    range: loop ? "选区循环" : "选区播放", all: "整曲播放",
+  };
+  $("#tracksub").textContent = playing ? descriptions[scope] : paused ? "已暂停" : stageTitle();
+  const range = scope === "all" ? "整曲" : descriptions[scope];
+  const status = playing ? "" : paused ? "暂停 · " : "下次播放 · ";
+  const preference = loop && !selection ? " · 选区循环待用" : "";
+  const caption = status + range + " · " + (scope === "all" ? mode : "整曲模式 " + mode) + preference;
+  $("#playScope").textContent = caption;
+  if ($("#prefScope")) $("#prefScope").textContent = caption;
+  const toggle = $("[data-act=loop]");
+  toggle.classList.toggle("active", selection && loop && playing);
+  toggle.setAttribute("aria-pressed", loop);
+  toggle.title = "选区循环偏好" + (loop ? "开启" : "关闭") + " · " + caption + " · L";
+  toggle.setAttribute("aria-label", toggle.title);
 }
 function stop() {
   playing = false;
@@ -1853,6 +1861,7 @@ function showOrder() {
   control.innerHTML = ic(icon);
   control.title = "整曲 · " + name + "，点击切换";
   control.setAttribute("aria-label", control.title);
+  syncScope();
 }
 function setOrder(value) {
   order = value;
@@ -2018,14 +2027,15 @@ function bindDesk(browse) {
 
 function preferences() {
   pop("偏好设置", `<div class="prefs">
+    <p id="prefScope" role="status"></p>
     <label>整曲播放<select id="prefOrder">${orders.map((o,i) =>
       `<option value="${i}">${o.name}</option>`).join("")}</select></label>
-    <label>选区循环<input type="checkbox" id="prefLoop"></label>
+    <label>选区循环偏好<input type="checkbox" id="prefLoop"></label>
     <label>播放速度<select id="prefRate">${$("#rate").innerHTML}</select></label>
     <label>音量 <output id="volumeValue"></output><input type="range" id="prefVol" min="0" max="1" step=".01"></label>
     <label>练唱文字<select id="prefSize"><option value="normal">标准</option><option value="large">大字</option></select></label>
     <label>减少动态效果<input type="checkbox" id="prefMotion"></label>
-    <p>整曲播完后按所选模式切歌。练习时用“重听选区”，按 L 单独切换选区循环。</p>
+    <p>整曲播放按所选模式切歌。选区循环待用时，点“重听选区”才会循环。带前后听和片段回听只播一次。</p>
     <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
     <p>示范显示唱名，本地音频按五秒分段。音频仅在本机处理，设置和收藏仅在本页有效。</p>
     <button class="btn" data-act="keys">${ic("key")} 键盘快捷键</button></div>`);
@@ -2034,6 +2044,7 @@ function preferences() {
     field.value = value;
     field.onchange = () => change(field.value);
   };
+  syncScope();
   bind("#prefOrder", order, v => setOrder(+v));
   bind("#prefRate", rate, v => speed(+v));
   $("#prefLoop").checked = loop;
