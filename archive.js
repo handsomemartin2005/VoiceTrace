@@ -577,7 +577,7 @@ function paint() {
   sync();
   if (page === "studio") bindDesk();
   window.scrollTo(0, 0);
-  if (previous && previous !== page) {
+  if (!pageTransition && previous && previous !== page) {
     const studioChange = [previous, page].includes("studio");
     const dir = screens.indexOf(page) > screens.indexOf(previous) ? 1 : -1;
     // Keep touch targets stationary during narrow-screen page transitions.
@@ -1879,6 +1879,27 @@ function showQueue() {
 
 const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
   document.body.classList.contains("quiet");
+// The browser keeps a snapshot of the outgoing page. Only the current request
+// may replace the DOM, even when a second gesture arrives before capture.
+let pageTransition = null;
+function transitionPage(update, reverse = false) {
+  pageTransition?.skipTransition();
+  pageTransition = null;
+  document.documentElement.classList.toggle("backwards", reverse);
+  if (lessMotion() || !document.startViewTransition) {
+    document.documentElement.classList.remove("backwards");
+    return update();
+  }
+  const next = document.startViewTransition(() => {
+    if (pageTransition === next) update();
+  });
+  pageTransition = next;
+  next.finished.finally(() => {
+    if (pageTransition !== next) return;
+    pageTransition = null;
+    document.documentElement.classList.remove("backwards");
+  });
+}
 function reveal(node, transform) {
   if (!lessMotion()) node.animate([{ opacity: 0, transform }, { opacity: 1, transform: "none" }],
     { duration: 420, easing: "cubic-bezier(.19,.72,.23,1)" });
@@ -1905,15 +1926,14 @@ function showCover() {
   document.body.append(cover);
   cover.oncancel = e => e.preventDefault();
   cover.showModal();
-  reveal(cover, "scale(1.035)");
-  $("#enterArchive").onclick = e => {
+  if (!pageTransition) reveal(cover, "scale(1.035)");
+  $("#enterArchive").onclick = e => transitionPage(() => {
     cover.close();
     cover.remove();
-    act("home");
+    page = "home";
+    paint();
     if (!e.detail) $(".mast").focus({preventScroll: true});
-    reveal($("main"), "translateY(14px)");
-    reveal($("footer"), "translateY(100%)");
-  };
+  });
 }
 
 function bindNavigation() {
@@ -2060,7 +2080,8 @@ function preferences() {
 function act(key) {
   switch (key) {
     case "cover":
-      showCover();
+      pause();
+      transitionPage(showCover, true);
       break;
     case "order":
       setOrder((order + 1) % orders.length);
@@ -2077,10 +2098,17 @@ function act(key) {
     case "library":
     case "studio":
     case "sing":
-    case "singToggle":
-      page = key === "singToggle" ? (page === "sing" ? "home" : "sing") : key;
-      paint();
+    case "singToggle": {
+      const target = key === "singToggle" ? (page === "sing" ? "home" : "sing") : key;
+      const render = () => {
+        page = target;
+        paint();
+      };
+      if (pageTransition || page === "studio" || target === "studio") {
+        transitionPage(render, target === "home");
+      } else render();
       break;
+    }
 
     case "phrases":
       pop(
