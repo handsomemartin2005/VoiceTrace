@@ -806,6 +806,10 @@ dialog .drop {
 .drop p {
   margin: 10px auto 0;
 }
+.reviewItem button[aria-pressed=true] {
+  box-shadow: 0 0 0 2px currentColor;
+  text-decoration: underline;
+}
 .toast {
   position: fixed;
   left: 50%;

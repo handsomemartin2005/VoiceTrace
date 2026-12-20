@@ -735,12 +735,49 @@ function reviewRows(issues, x1, x2) {
     return { key, start, end, label, title: issue.title, lines };
   }).filter((row) => row.end > row.start);
 }
+let currentReview = null;
+function hearReview(button) {
+  const row = report?.reviews?.[+button.dataset.review];
+  if (!row || !modal().open) return;
+  const same = currentReview?.button === button;
+  currentReview?.finish();
+  if (same) return;
+
+  pause();
+  const saved = pos, name = button.getAttribute("aria-label");
+  start(row.start, row.end, "spot", saved);
+  const node = source;
+  function closed() {
+    if (!modal().open) finish();
+  }
+  function finish() {
+    if (currentReview?.finish !== finish) return;
+    currentReview = null;
+    modal().removeEventListener("close", closed);
+    node.removeEventListener("ended", finish);
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-label", name);
+    button.querySelector("svg")?.replaceWith(playIcon);
+    if (source === node) {
+      stop();
+      pos = saved;
+      sync();
+    }
+  }
+  const playIcon = button.querySelector("svg");
+  if (playIcon) playIcon.outerHTML = ic("pause");
+  button.setAttribute("aria-pressed", "true");
+  button.setAttribute("aria-label", "停止" + name);
+  currentReview = { button, finish };
+  node.addEventListener("ended", finish);
+  modal().addEventListener("close", closed);
+}
 function reviewDetails(rows) {
   if (!rows?.length) return "";
   return `<h3>逐条复听 · ${rows.length} 处</h3><p>反馈仅保留在本页，随报告导出。选“未标记”可撤销。</p>
     ${rows.map((row, i) => `<section class="reviewItem">
       <h4>${i + 1} · ${esc(row.title)}</h4>
-      <button class="hear" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
+      <button class="hear" aria-pressed="false" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
       <p>${row.lines.map(esc).join("<br>")}</p>
       <label>我的反馈<select data-feedback="${i}" aria-label="第 ${i + 1} 处反馈">
         ${["", ...feedbackChoices].map((v) => `<option value="${v}"${getFeedback(row) === v ? " selected" : ""}>${v || "未标记"}</option>`).join("")}
@@ -2238,12 +2275,9 @@ document.addEventListener("click", (e) => {
   let btt = e.target.closest("button");
   if (!btt) return;
   let data = btt.dataset;
+  if (data.review != null) return hearReview(btt);
   if (modal().open && data.act !== "pick" && data.del == null) modal().close();
-  if (data.review != null) {
-    const row = report?.reviews?.[+data.review];
-    if (row) start(row.start, row.end, "spot", a);
-    return;
-  }
+
   if (data.high != null) {
     const row = report?.highs?.[+data.high];
     if (row) start(row.start, row.end, "spot", a);
