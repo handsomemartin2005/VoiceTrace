@@ -224,6 +224,36 @@ const tracks = [0, 1, 2].map((i) => ({
   shift: [0, -3, 2][i],
 }));
 const marks = [];
+let lastRemoved;
+function sameMark(x, y) {
+  return x.track === y.track && x.a === y.a && x.b === y.b;
+}
+function undoPrompt() {
+  const { mark } = lastRemoved;
+  return `<span>已移除 VT-${serial(tracks.indexOf(mark.track))} · ${tm(mark.a, 1)}–${tm(mark.b, 1)}</span>
+    <button class="btn" data-act="undoMark">撤销</button>`;
+}
+function removeMark(i) {
+  const [mark] = marks.splice(i, 1);
+  lastRemoved = { mark, i };
+  if (!modal().open) {
+    clearTimeout(timer);
+    const toast = $(".toast");
+    toast.innerHTML = undoPrompt();
+    toast.hidden = false;
+    timer = setTimeout(() => (toast.hidden = true), 8000);
+  }
+}
+function undoRemoval() {
+  if (!lastRemoved) return;
+  const { mark, i } = lastRemoved;
+  if (!marks.some(m => sameMark(m, mark))) marks.splice(i, 0, mark);
+  lastRemoved = null;
+  if (modal().open) act("marks");
+  else say("已恢复收藏");
+  updateMarkCount();
+  sync();
+}
 let index = 0,
   track = tracks[0],
   a = 15,
@@ -2156,7 +2186,11 @@ function act(key) {
     case "less":
       zoomTo(zoom / 2);
       break;
+    case "undoMark":
+      undoRemoval();
+      break;
     case "marks":
+      if ($(".toast [data-act=undoMark]")) $(".toast").hidden = true;
       pop(
         "收藏片段",
         marks.length
@@ -2173,6 +2207,8 @@ function act(key) {
          <button id="cueBegin" class="btn" ${marks.length ? "" : "disabled"}>查找同类技巧</button>` +
           (marks.length < 2 ? "<p>至少收藏两段即可盲听。</p>" : ""),
       );
+      if (lastRemoved) modal().querySelector(".spread").insertAdjacentHTML(
+        "afterend", '<div class="undoRow" role="status">' + undoPrompt() + '</div>');
       $("#cueBegin").onclick = (e) => {
         e.stopPropagation();
         similarCues();
@@ -2190,10 +2226,12 @@ function act(key) {
     case "save": {
       let i = marked();
       if (i >= 0) {
-        marks.splice(i, 1);
-        say("已移出收藏");
+        removeMark(i);
       } else {
-        marks.push({ a, b, track, cues: currentCues });
+        if (lastRemoved && sameMark(lastRemoved.mark, { a, b, track })) {
+          marks.push(lastRemoved.mark);
+          lastRemoved = null;
+        } else marks.push({ a, b, track, cues: currentCues });
         say("已收藏至本次会话");
       }
       updateMarkCount();
@@ -2238,7 +2276,7 @@ document.addEventListener("click", (e) => {
   let btt = e.target.closest("button");
   if (!btt) return;
   let data = btt.dataset;
-  if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (modal().open && data.act !== "pick" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.review != null) {
     const row = report?.reviews?.[+data.review];
     if (row) start(row.start, row.end, "spot", a);
@@ -2270,7 +2308,7 @@ document.addEventListener("click", (e) => {
     choose(m.a, m.b);
   }
   if (data.del != null) {
-    marks.splice(+data.del, 1);
+    removeMark(+data.del);
     act("marks");
     updateMarkCount();
     sync();
