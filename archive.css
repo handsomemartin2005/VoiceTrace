@@ -3514,7 +3514,8 @@ body[data-lyric-size="large"] {
   font-size: min(var(--lyric-main), 12cqw);
   white-space: nowrap;
 }
-.focus .lyrics button { transition-property: color, background-color, filter }
+/* Keep focus and active syllables sharp immediately when the line changes. */
+.focus .lyrics button { transition-property: color, background-color }
 @media (min-width: 901px) and (min-height: 521px), (min-width: 1025px) {
   /* Reserve space for all five rows on short desktop windows. */
   .focus .lyrics { container-type: size; gap: min(var(--lyric-gap), 4.5%) }
