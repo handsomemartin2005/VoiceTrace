@@ -223,6 +223,14 @@ const tracks = [0, 1, 2].map((i) => ({
   kind: i,
   shift: [0, -3, 2][i],
 }));
+// History contains route identifiers only. Audio, selections and favorites
+// stay in this document and are never serialized, even in history.state.
+const viewHashes = { home: "#archive", studio: "#studio", feedback: "#feedback", sing: "#sing", library: "#library" };
+const readView = () => Object.keys(viewHashes).find(name => viewHashes[name] === location.hash);
+function practiceOrigin() {
+  const name = history.state?.singOrigin;
+  return typeof name === "string" && name !== "sing" && Object.hasOwn(viewHashes, name) ? name : "home";
+}
 const marks = [];
 let index = 0,
   track = tracks[0],
@@ -230,8 +238,8 @@ let index = 0,
   b = 20,
   pos = 16.36,
   view = "pitch",
-  page = location.hash === "#sing" ? "sing" : "home",
-  singOrigin = "home",
+  page = readView() || "home",
+  singOrigin = practiceOrigin(),
   zoom = 1,
   offset = 11.36,
   reference = true,
@@ -620,6 +628,9 @@ function feedbackSummary(d) {
 function paint() {
   drag = null;
   const previous = document.body.dataset.screen;
+  // On popstate the URL already matches. Do not append another entry.
+  if (previous && location.hash !== viewHashes[page])
+    history.pushState(page === "sing" ? { singOrigin } : null, "", viewHashes[page]);
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
   document.body.classList.toggle("focus", page === "sing");
@@ -2118,6 +2129,7 @@ function preferences() {
 function act(key) {
   switch (key) {
     case "cover":
+      history.pushState(null, "", "#cover");
       showCover();
       break;
     case "order":
@@ -2385,5 +2397,21 @@ window.addEventListener("resize", () =>
     drawWave();
   }),
 );
+window.addEventListener("popstate", () => {
+  if (modal().open) modal().close();
+  const next = readView();
+  const cover = $("#cover");
+  if (!next) {
+    if (!cover) showCover();
+    return;
+  }
+  if (cover) {
+    cover.close();
+    cover.remove();
+  }
+  if (next === "sing") singOrigin = practiceOrigin();
+  page = next;
+  paint();
+});
 openTrack(0);
-if (location.hash !== "#sing" && location.hash !== "#archive") showCover();
+if (!readView()) showCover();
