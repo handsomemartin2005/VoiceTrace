@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="296" viewBox="0 0 1280 296" role="img" aria-labelledby="title desc">
+  <title id="title">VoiceTrace · 声迹</title>
+  <desc id="desc">A pitch trace crosses a sunset made of record grooves and mountain silhouettes.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.15">
+      <stop stop-color="#15191d"/>
+      <stop offset=".45" stop-color="#202027"/>
+      <stop offset=".8" stop-color="#633238"/>
+      <stop offset="1" stop-color="#2e2430"/>
+    </linearGradient>
+    <linearGradient id="disc" x2="0" y2="1">
+      <stop stop-color="#ffedac"/>
+      <stop offset=".42" stop-color="#ffae62"/>
+      <stop offset="1" stop-color="#df5240"/>
+    </linearGradient>
+    <linearGradient id="trace">
+      <stop stop-color="#ffbd83" stop-opacity="0"/>
+      <stop offset=".24" stop-color="#ff9362"/>
+      <stop offset=".75" stop-color="#fff3bd"/>
+      <stop offset="1" stop-color="#ff9362"/>
+    </linearGradient>
+    <pattern id="ticks" width="16" height="9" patternUnits="userSpaceOnUse">
+      <path d="M1 0v7" stroke="#fff3c9" opacity=".37"/>
+    </pattern>
+    <pattern id="press" width="8" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 1h8" stroke="#512634" opacity=".24"/>
+    </pattern>
+    <path id="bird" d="M0 0q8 -2 13 4q4 -7 12 -8" stroke="#593239" stroke-width="2" fill="none"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1280v296H0z"/>
+  <g fill="none" stroke="#f6be98" opacity=".21">
+    <circle cx="974" cy="159" r="290"/>
+    <circle cx="974" cy="159" r="280"/>
+    <circle cx="974" cy="159" r="270"/>
+    <circle cx="974" cy="159" r="260"/>
+    <circle cx="974" cy="159" r="250"/>
+    <circle cx="974" cy="159" r="240"/>
+    <circle cx="974" cy="159" r="209" stroke-dasharray="1 5" stroke-width="9"/>
+    <circle cx="974" cy="159" r="181"/>
+    <circle cx="974" cy="159" r="172"/>
+  </g>
+  <circle cx="974" cy="159" r="141" fill="url(#disc)"/>
+  <circle cx="974" cy="159" r="141" fill="url(#press)"/>
+  <g stroke="#ffdcaf" opacity=".33">
+    <path d="M809 116h111m-32 10h64m84 -28h116m-55 -7h85M730 158h115"/>
+  </g>
+  <use href="#bird" transform="translate(913 88)"/>
+  <use href="#bird" transform="translate(945 74) scale(.65)"/>
+  <use href="#bird" transform="translate(923 61) scale(.42)"/>
+  <path fill="#c65849" d="M727 244l67 -43 31 -10 24 -24 26 -18 19 8 31 -26 32 14 25 25 19 5 29 -18 34 -33 13 5 16 -12 34 24 44 8 48 23 61 16v108H727z"/>
+  <path fill="#8f3b43" d="M619 250l107 -33 54 -21 25 7 34 -26 36 -8 18 4 41 -19 38 28 31 12 25 -15 27 -5 43 -35 24 -5 43 -40 21 3 37 -23 57 31v191H619z"/>
+  <path fill="#522e3a" d="M466 283l153 -54 78 -17 50 -35 36 5 56 29 37 1 54 -16 56 23 32 -9 42 -23 46 -6 59 -18 29 -23 43 1 43 -19v174H466z"/>
+  <path fill="#30232f" d="M502 296l97 -21 105 -40 53 -14 39 -21 67 17 87 26 38 -11 34 10 57 -23 59 -34 49 -7 47 -22 46 2v138z"/>
+  <path fill="#171a20" d="M319 296l244 -24 58 -20 67 4 61 -15 102 23 91 -13 74 9 119 -37 77 -9 68 -23v105z"/>
+  <g stroke="#ffca9d" stroke-width="1" opacity=".55">
+    <path d="M605 221H1280M605 177H1280M605 133H1280" stroke-dasharray="2 9"/>
+    <path d="M778 160v119m363 -118v118" stroke-dasharray="3 5"/>
+  </g>
+  <path fill="none" stroke="url(#trace)" stroke-linecap="round" stroke-width="4" d="M540 262Q597 254 614 225T654 219Q680 224 691 205T705 181Q727 171 739 177T763 179Q775 174 778 151T803 132C827 129 835 137 851 130S889 134 896 151S903 172 919 176S942 174 951 201Q957 220 975 221T1004 221Q1018 220 1026 196T1042 177Q1048 173 1056 177T1073 177T1091 177T1109 177T1126 177Q1140 179 1141 198T1164 221Q1184 219 1194 209C1210 189 1204 151 1231 139Q1246 130 1284 134"/>
+  <g fill="#fff7cd" stroke="#af553d" stroke-width="2">
+    <circle cx="778" cy="151" r="6"/><circle cx="975" cy="221" r="6"/><circle cx="1141" cy="198" r="6"/>
+  </g>
+  <path d="M640 279h584v9H640z" fill="url(#ticks)"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#faf4e3">
+    <g stroke="#ffab74" stroke-width="5" stroke-linecap="round">
+      <path d="M69 55v12m10 -23v35m10 -44v52m10 -42v32m10 -19v7"/>
+    </g>
+    <text x="132" y="68" font-size="19" font-weight="bold" letter-spacing="5">VOCAL ANALYSIS</text>
+    <text x="57" y="188" font-size="107" font-weight="bold" letter-spacing="-6">VoiceTrace</text>
+    <text x="68" y="247" font-size="19" fill="#ffc99e" font-weight="bold" letter-spacing="4">LISTEN  /  TRACE  /  PRACTICE</text>
+  </g>
+</svg>
