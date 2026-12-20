@@ -31,7 +31,7 @@
 | 模块 | `area:ui`、`area:audio`、`area:analysis`、`area:backend`、`area:windows`、`area:docs`、`area:ci` |
 | 类型 | 可沿用 `bug`、`enhancement`、`documentation`，按需补 `test`、`task` |
 
-两个常用视图为 [可以开工](https://github.com/handsomemartin2005/VoiceTrace/issues?q=is%3Aopen%20is%3Aissue%20label%3Aready%20-label%3Ablocked) 和 [待评审](https://github.com/handsomemartin2005/VoiceTrace/pulls?q=is%3Aopen%20is%3Apr%20review%3Arequired)。可选 GitHub Projects，栏位与六个流程标签对应，移动时同步 Issue。每周用十分钟核对已交付项、阻塞和下一张任务。先清评审，后开新单。
+两个常用视图为 [可以开工](https://github.com/handsomemartin2005/VoiceTrace/issues?q=is%3Aopen%20is%3Aissue%20label%3Aready%20-label%3Ablocked) 和 [待评审](https://github.com/handsomemartin2005/VoiceTrace/pulls?q=is%3Aopen%20is%3Apr%20review%3Arequired)。可选 GitHub Projects，栏位与六个流程标签对应，移动时同步 Issue。每周用十分钟核对已交付项、阻塞和下一张任务。可并行分派和开发，逐单跟进评审与验收。
 
 ## 给自己的 Codex 的指令
 
@@ -65,7 +65,7 @@
 - 满足上述条件后，由你执行 **Squash and merge**。确认 Issue 关闭并标记为 `done`，检查主线 CI，再清理已合并分支。若授权 Codex 代为合并，须单独指明 PR 编号与已验收的最新 SHA。提交变化后重新验收，Codex 不得代为批准。
 - 首次流程生效时，将下面公告贴入首张协作 Issue 并把链接发给对方。无需把公告另存为仓库文件。
 
-> 从本次协作 PR 合入开始，VoiceTrace 的任务以 GitHub Issue 为准。开工先读仓库根目录 AGENTS.md 和自己的角色指南，每次修改与上传前重读。每人同时做一张已指派的任务，使用独立分支，完成后提 PR。协作者的 PR 必须经我本人批准，我自己的 PR 无需他人批准。所有 PR 均须通过基础检查。我负责最终验收、合并与发版。发现新问题单独提 Issue，跨模块改动先沟通。公开仓库不上传私人音频、工程或模型。请先让你的 Codex 执行开发者指南里的只读接入指令。
+> 从本次协作 PR 合入开始，VoiceTrace 的任务以 GitHub Issue 为准。开工先读仓库根目录 AGENTS.md 和自己的角色指南，每次修改与上传前重读。每人可并行开发多张已指派且可开工的任务。每单独立工作区、分支和 PR，完成一单就验收一单，按顺序合并并复测后续任务。协作者的 PR 必须经我本人批准，我自己的 PR 无需他人批准。所有 PR 均须通过基础检查。我负责最终验收、合并与发版。发现新问题单独提 Issue，跨模块改动先沟通。公开仓库不上传私人音频、工程或模型。请先让你的 Codex 执行开发者指南里的只读接入指令。
 
 ## 发版与回退
 
