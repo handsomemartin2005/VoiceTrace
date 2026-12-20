@@ -2165,6 +2165,24 @@ nav .ic {
 .labelBtn {
   gap: 5px;
 }
+.trackFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 12px;
+}
+.trackFilters :is(input, select) {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  padding-inline: 8px;
+  font: inherit;
+}
+.library > button[hidden] { display: none }
+.library > button[aria-current=true] { color: var(--brand) }
 .library {
   padding-top: var(--gap);
 }

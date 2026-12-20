@@ -427,7 +427,14 @@ function deck() {
    page === "sing"
      ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
-       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
+       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
+          <div class="trackFilters">
+            <input type="search" aria-label="搜索名称或编号" placeholder="音轨名称或编号" id="trackQuery">
+            <select id="trackSource" aria-label="音轨来源"><option value="">全部来源</option><option value="demo">合成示范</option><option value="local">本地音频</option></select>
+          </div>
+          <p role="status" id="trackMatches"></p>
+          <button class="btn" data-act="clearSearch" hidden>清空筛选</button>
+          ${tracks.map((t, i) => `<button data-track="${i}" aria-current="${i === index}"><small>${serial(i)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
  <div class="spread identity"><div><div class="micro">VT-${serial()}　 /　 ${isDemo() ? "SYNTH DEMO　合成练声" : "LOCAL AUDIO　本地音频"}</div><h1 title="${esc(track.name)}">${esc(track.name)}</h1></div>${bt("save", "收藏选区")}</div>
  <div class="actions">${bt("only", "试听选区", "play", "btn solid", true)}${bt("studio", "展开音轨分析", "expand", "btn", true)}</div>
@@ -442,6 +449,32 @@ function deck() {
   lastSleeve = index;
   bindCase();
   if (page === "sing") words(true);
+  if (page === "library") {
+    const query = $("#trackQuery"), source = $("#trackSource");
+    const clear = $("[data-act=clearSearch]");
+    const rows = all(".library [data-track]");
+    const filter = () => {
+      const key = query.value.trim().toLowerCase();
+      let total = 0;
+      for (const row of rows) {
+        const i = +row.dataset.track, t = tracks[i];
+        const type = t.lines ? "demo" : "local";
+        const matches = t.name.toLowerCase().includes(key) || ("vt-" + serial(i)).includes(key);
+        row.hidden = !matches || (!!source.value && type !== source.value);
+        if (!row.hidden) total++;
+      }
+      $("#trackMatches").textContent = total
+        ? "本次会话　/　" + total + " 条音轨" : "没有匹配的音轨";
+      clear.hidden = !key && !source.value;
+    };
+    query.oninput = source.onchange = filter;
+    clear.onclick = () => {
+      query.value = source.value = "";
+      filter();
+      query.focus();
+    };
+    filter();
+  }
   bindNavigation();
   if (page === "home") {
     brief();
