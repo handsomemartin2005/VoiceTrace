@@ -4060,6 +4060,18 @@ body:has(#cover[open]) { overflow: hidden }
 
 .paper { touch-action: pan-y pinch-zoom; user-select: none }
 .dragHint { color: var(--sub); font-size: 13px }
+.focus .lyTop .browseLines {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--brand);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.browseLines[aria-pressed=true] { background: var(--paper); box-shadow: inset 0 0 0 1px currentColor }
+@media (max-width: 380px) {
+  .focus .lyTop .browseLines { padding-inline: 5px }
+}
 @media (max-width: 900px) {
   .dragHint { display: none }
 }
@@ -14477,7 +14489,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
@@ -14589,10 +14601,20 @@ function pop(title, body) {
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
 }
-let wordPage = -1;
+let wordPage = -1, browseLine = null;
+function browseTo(line) {
+  browseLine = line === null ? null : clamp(line, 0, Math.ceil(track.len / 5) - 1);
+  const browsing = browseLine !== null;
+  const button = $(".browseLines");
+  button.textContent = browsing ? "回到正在唱的句子" : "浏览";
+  button.setAttribute("aria-pressed", browsing);
+  $(".dragHint").textContent = browsing ? "上下浏览 · 点句跳转" : "上下拖动换句";
+  $(".lyrics").title = browsing ? "上下浏览，点击句子跳转，Esc 返回" : "上下拖动或滚轮换句，左右滑动切换页面";
+  words(true);
+}
 function words(force = false) {
   if (page !== "sing" || !$(".lyrics")) return;
-  let pageN = Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
+  const pageN = browseLine ?? Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
   if (force || wordPage !== pageN) {
     wordPage = pageN;
     let out = "";
@@ -14610,13 +14632,14 @@ function words(force = false) {
     }
     $(".lyrics").innerHTML = out;
   }
-  if (isDemo())
+  if (isDemo() && browseLine === null)
     all(".lead i").forEach((i) => {
       let n = track.notes[pageN * 7 + Number(i.dataset.syl)];
       i.classList.toggle("live", pos >= n.start && pos < n.end);
     });
 }
 function paint() {
+  browseLine = null;
   drag = null;
   const previous = document.body.dataset.screen;
   document.body.dataset.screen = page;
@@ -15002,6 +15025,7 @@ function span() {
   return Math.min(track.len, 10 / zoom);
 }
 function choose(l, r, audio = false, center = true) {
+  if (browseLine !== null) browseTo(null);
   stop();
   a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
   b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
@@ -15981,17 +16005,18 @@ function bindNavigation() {
   function moveLine(from, step) {
     const to = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
     if (to === from) return;
+    if (browseLine !== null) return browseTo(to);
     const continuous = playing && action === "all";
     choose(to * 5, (to + 1) * 5, playing && !continuous);
     if (continuous) start(a, track.len, "all", 0);
     reveal(lyrics, "translateY(" + Math.sign(step) * 16 + "px)");
   }
-  bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
+  bindDesk((lines, step) => lines ? moveLine(browseLine ?? lineAtPlayhead(), step) : turn(step));
   paper.onpointerdown = e => {
     if (!e.isPrimary || e.button || e.target.closest(".waveBox,input,select,a,.tabs")) return;
     const lyric = !!e.target.closest(".lyrics");
     if (!lyric && e.target.closest("button") && e.pointerType === "mouse") return;
-    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: lineAtPlayhead() };
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: browseLine ?? lineAtPlayhead() };
   };
   paper.onpointermove = e => {
     if (pointer?.id !== e.pointerId) return;
@@ -16134,6 +16159,10 @@ function act(key) {
       paint();
       break;
 
+    case "browseLines":
+      browseTo(browseLine === null ? wordPage : null);
+      if (browseLine !== null) say("上下浏览，点击句子跳转");
+      break;
     case "phrases":
       pop(
         "乐句列表",
@@ -16335,6 +16364,11 @@ document.addEventListener("keydown", (e) => {
     (e.key === " " && e.target.matches("button") && e.target.matches(":focus-visible"))
   )
     return;
+  if (browseLine !== null && ["ArrowLeft", "ArrowRight", "Escape"].includes(e.key)) {
+    e.preventDefault();
+    browseTo(e.key === "Escape" ? null : browseLine + (e.key === "ArrowLeft" ? -1 : 1));
+    return;
+  }
   let k =
     {
       " ": "play",
