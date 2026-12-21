@@ -504,13 +504,14 @@ function deck() {
      ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button><button class="rounds" data-act="rounds" aria-pressed="false">跟练</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
+          <div class="libraryHint"><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
           <div class="trackFilters">
             <input type="search" aria-label="搜索名称或编号" placeholder="音轨名称或编号" id="trackQuery">
             <select id="trackSource" aria-label="音轨来源"><option value="">全部来源</option><option value="demo">合成示范</option><option value="local">本地音频</option></select>
           </div>
           <p role="status" id="trackMatches"></p>
           <button class="btn" data-act="clearSearch" hidden>清空筛选</button>
-          ${tracks.map((t, i) => `<button data-track="${i}" aria-current="${i === index}"><small>${serial(i)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
+          ${tracks.map((t, i) => `<button data-track="${i}" aria-current="${i === index}"><small>${serial(i)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${libraryStatus(t)}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
  <div class="spread identity"><div><div class="micro">VT-${serial()}　 /　 ${isDemo() ? "SYNTH DEMO　合成练声" : "LOCAL AUDIO　本地音频"}</div><h1 title="${esc(track.name)}">${esc(track.name)}</h1></div>${bt("save", "收藏选区")}</div>
  <div class="actions">${bt("only", "试听选区", "play", "btn solid", true)}${bt("studio", "展开音轨分析", "expand", "btn", true)}</div>
@@ -1416,7 +1417,18 @@ function switchDisc(i, direction = 0) {
     { translate: "none", scale: 1, opacity: 1 },
   ], { duration: 410, easing: "cubic-bezier(.19,.72,.23,1)" });
 }
-function openTrack(i, fromBeginning = false) {
+// Session-only bookmarks contain timeline coordinates, never audio or worker results.
+const practicePositions = new WeakMap();
+function practicePosition() {
+  return { pos, a, b, zoom, offset, view, reference };
+}
+function libraryStatus(t) {
+  if (t === track) return "继续当前练习";
+  const saved = practicePositions.get(t);
+  return saved ? "继续练习 · " + tm(saved.pos) : t.lines ? "合成示范" : "本地音频";
+}
+function openTrack(i, fromBeginning = false, previous = null) {
+  if (track.frames) practicePositions.set(track, practicePosition());
   savedViewport = null;
   showQueueSelection("");
   if (dismissPhrases) {
@@ -1425,16 +1437,20 @@ function openTrack(i, fromBeginning = false) {
   }
   stop();
   if (i !== index) singOrigin = "home";
+  action = null;
   track = tracks[i];
   index = i;
   if (order === 2) playedInRound.add(i);
   if (isDemo()) buildDemo(track);
-  zoom = 1;
-  offset = 0;
-  pos = a = isDemo() && !fromBeginning ? 15 : 0;
-  b = Math.min(track.len, a + 5);
-  offset = (a + b - span()) / 2;
-  if (isDemo() && !fromBeginning) pos = a + 1.36;
+  if (previous && !fromBeginning) {
+    ({ pos, a, b, zoom, offset, view, reference } = previous);
+  } else {
+    zoom = 1;
+    pos = a = isDemo() && !fromBeginning ? 15 : 0;
+    b = Math.min(track.len, a + 5);
+    offset = (a + b - span()) / 2;
+    if (isDemo() && !fromBeginning) pos = a + 1.36;
+  }
   checkSelection();
   paint();
 }
@@ -3149,10 +3165,13 @@ document.addEventListener("click", (e) => {
   if (data.track != null) {
     if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
       return previewDiscs(+data.track);
-    if (page === "library") {
+    if (btt.closest(".library")) {
+      const i = +data.track;
+      const previous = i === index ? practicePosition() : practicePositions.get(tracks[i]);
       page = "home";
-      openTrack(+data.track);
-    } else switchDisc(+data.track);
+      return openTrack(i, false, previous);
+    }
+    switchDisc(+data.track);
   }
   if (data.line != null) {
     let t = +data.line * 5;

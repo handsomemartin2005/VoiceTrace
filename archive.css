@@ -2329,6 +2329,21 @@ nav .ic {
 .library {
   padding-top: var(--gap);
 }
+.libraryHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  align-items: center;
+  margin-block: 8px;
+  font-size: 13px;
+}
+.libraryHint button {
+  color: var(--brand);
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .library > button {
   display: flex;
   gap: 16px;
