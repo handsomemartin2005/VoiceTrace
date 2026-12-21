@@ -547,7 +547,7 @@ function bottom() {
 function studio() {
   $("#content").innerHTML =
     `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
- <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
+ <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
  <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
@@ -1085,7 +1085,9 @@ function checkSelection() {
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
+let savedViewport = null;
 function openTrack(i, fromBeginning = false) {
+  savedViewport = null;
   stop();
   track = tracks[i];
   index = i;
@@ -1174,7 +1176,12 @@ function redraw() {
     $("[data-act=ref]").classList.toggle("on", reference);
     $("[data-act=ref]").disabled = view !== "pitch";
   }
-  $("output").textContent = span() === track.len ? "全曲" : (zoom >= 1 ? zoom : zoom.toFixed(2)) + "×";
+  $("output").textContent = span() === track.len ? "全曲" : +zoom.toFixed(2) + "×";
+  const focus = $('[data-act="focusRange"]');
+  focus.title = savedViewport ? "返回原视窗" : "聚焦选区";
+  focus.setAttribute("aria-label", focus.title);
+  focus.setAttribute("aria-pressed", String(!!savedViewport));
+  focus.classList.toggle("on", !!savedViewport);
   const { c, w, h, rect, ln, txt } = brush(".chart"),
     L = w < 600 ? 39 : 62,
     W = w - L,
@@ -1578,6 +1585,18 @@ modal().onclose = () => {
   // An earlier close may arrive after the next import dialog has opened.
   if (!modal().open) retireImport();
 };
+function focusSelection() {
+  if (savedViewport) {
+    ({ zoom, offset } = savedViewport);
+    savedViewport = null;
+  } else {
+    savedViewport = { zoom, offset };
+    // Keep 20% of the selection duration on each side when the track allows it.
+    zoom = clamp(10 / ((b - a) * 1.4), 10 / track.len, Math.max(32, 10 / track.len));
+    offset = (a + b - span()) / 2;
+  }
+  redraw();
+}
 function zoomTo(k) {
   if (page !== "studio") return;
   let mid = pos >= geo.lo && pos <= geo.hi ? pos : (geo.lo + geo.hi) / 2;
@@ -2299,6 +2318,9 @@ function act(key) {
     case "ref":
       reference = !reference;
       redraw();
+      break;
+    case "focusRange":
+      focusSelection();
       break;
     case "fit":
       zoomTo(10 / track.len);
