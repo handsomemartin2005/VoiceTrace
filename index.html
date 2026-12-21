@@ -659,7 +659,7 @@ button:active {
   transform: scale(0.97);
 }
 button:disabled {
-  opacity: 0.35;
+  opacity: 0.6;
   cursor: default;
 }
 button:focus-visible,
@@ -1057,6 +1057,23 @@ header .ic {
 .ruler .row {
   gap: 8px;
 }
+.selectionHistory {
+  display: inline-flex;
+  gap: 2px;
+}
+.selectionHistory button {
+  min-width: 28px;
+  min-height: 28px;
+  color: var(--mid);
+  font-size: 19px;
+}
+.selectionHistory button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+.ruler > .row:first-child {
+  flex-wrap: wrap;
+}
 .ruler .mini {
   font-size: 13px;
   color: var(--mid);
@@ -1073,6 +1090,24 @@ header .ic {
 }
 .selname .ic {
   width: 16px;
+}
+.times [data-boundary] {
+  cursor: ew-resize;
+  border-bottom: 1px dotted currentColor;
+  border-radius: 3px;
+  position: relative;
+}
+.times [data-boundary]:focus-visible::after {
+  content: "← →  0.01 秒";
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #171821;
+  color: #fff;
+  padding: 5px 8px;
+  z-index: 4;
 }
 .times {
   color: #d8d9df;
@@ -2068,31 +2103,38 @@ dialog .drop {
 }
 /* Audio archive */
 :root {
-  color-scheme: light;
-  --base: #d6d4cf;
-  --paper: #f8f7ef;
-  --ink: #20251f;
-  --brand: #b26214;
-  --sub: #5f655c;
-  --mid: #3a403a;
-  --hair: #24291428;
+  --base: #131821;
+  --paper: #202630;
+  --ink: #fff4e2;
+  --brand: #ffac74;
+  --sub: #abb5c4;
+  --mid: #d0d4db;
+  --hair: #f1e7d32e;
+  --border: #8995a6;
+  --focus: #93e2ff;
+  --selected: #483127;
+  --wave: #9eaab9;
+  --wave-band: #ff995522;
   --panel: var(--paper);
   --foot: clamp(72px, 9.3vh, 100px);
   --hd: clamp(104px, 17vh, 190px);
   --edge: 3.7vw;
-  --gold: #de9223;
+  --gold: #ffc385;
   --pad: var(--edge);
-  --mint: #31735c;
-  --warn: #a35a12;
+  --mint: #81e6cb;
+  --warn: #ffe088;
 }
 body {
   background:
-    radial-gradient(90% 110% at 85% 15%, #e9e6de 0%, transparent 72%),
-    linear-gradient(115deg, #cfceca, #ddd9d1);
+    radial-gradient(ellipse 54% 74% at 24% 50%, #99422769, transparent 85%),
+    linear-gradient(138deg, #161d25, #1c1c24 60%, var(--base));
   background-attachment: fixed;
   color: var(--ink);
   overflow-x: hidden;
   font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+body.editor {
+  background: var(--base);
 }
 main {
   margin: 0;
@@ -2117,13 +2159,13 @@ dialog .drop,
 }
 button:hover,
 select:hover {
-  color: #944600;
-  background: #392a080c;
+  color: var(--gold);
+  background: #ffffff0e;
 }
 button:focus-visible,
 select:focus-visible,
 input:focus-visible {
-  outline-color: #b96516;
+  outline-color: var(--focus);
 }
 #content :is(h1, .lyTop b)[tabindex="-1"]:focus-visible,
 #content .tabs .picked:focus-visible {
@@ -2132,23 +2174,24 @@ input:focus-visible {
 }
 .btn,
 .albumtop .btn {
-  border: 1px solid #32392a45;
+  border: 1px solid var(--border);
   background: transparent;
   color: var(--ink);
   font-weight: 600;
 }
 .btn:hover,
 .albumtop .btn:hover {
-  background: #20251f0d;
-  color: #111;
+  background: #ffffff14;
+  color: var(--gold);
 }
 .solid,
 .solid:hover {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--brand);
+  border-color: transparent;
+  color: var(--base);
 }
 .solid:hover {
-  background: #40463e;
+  background: var(--gold);
 }
 .ico {
   color: inherit;
@@ -2177,11 +2220,11 @@ header.spread {
   align-items: start;
   flex-direction: column;
   gap: 6px;
-  color: #191e1a;
+  color: var(--ink);
 }
 .mast:hover {
   background: transparent;
-  color: #080a08;
+  color: var(--gold);
 }
 .mast strong {
   font:
@@ -2198,7 +2241,7 @@ header.spread {
 .mast small {
   font: 700 clamp(9px, 0.74vw, 14px) / 1.1 Arial;
   letter-spacing: 0.135em;
-  color: #373c38;
+  color: var(--sub);
 }
 header nav {
   display: flex;
@@ -2222,7 +2265,7 @@ nav i {
   font-size: 1.22em;
 }
 nav sup {
-  color: #854813;
+  color: var(--brand);
 }
 nav .ic {
   stroke-width: 2;
@@ -2255,6 +2298,7 @@ nav .ic {
   transform: translate(1%, -7%);
 }
 .case,
+.departing,
 .shadow {
   position: absolute;
   inset: 0;
@@ -2262,7 +2306,8 @@ nav .ic {
     rotateY(calc(-9deg + var(--ry, 0deg))) rotateZ(-4deg);
   border-radius: 1cqw;
 }
-.case {
+.case,
+.departing {
   isolation: isolate;
   transition: transform 0.52s cubic-bezier(0.2, 0.7, 0.15, 1);
   cursor: grab;
@@ -2288,7 +2333,7 @@ nav .ic {
   pointer-events: none;
 }
 .shadow {
-  background: #5d483f68;
+  background: #08080db0;
   filter: blur(4cqw);
   translate: -1cqw 5cqw;
   z-index: -1;
@@ -2495,6 +2540,8 @@ nav .ic {
   left: 3%;
   top: 107%;
   z-index: -2;
+  /* The printed sleeves keep their light stock and dark lettering. */
+  color: #20251f;
   background: linear-gradient(0deg, #d0c9bd, #eae4da 60%, #f8f3eb);
   transform: skewY(-4deg);
   box-shadow:
@@ -2539,9 +2586,9 @@ nav .ic {
 }
 .catalog > div {
   padding: 7px 10px;
-  background: #f6f3e9dc;
+  background: #131821ed;
   backdrop-filter: blur(7px);
-  border: 1px solid #ffffff70;
+  border: 1px solid var(--hair);
 }
 .catalog small {
   font: 600 9px "Segoe UI";
@@ -2577,7 +2624,7 @@ nav .ic {
   flex-direction: column;
   --gap: clamp(16px, 1.75vw, 36px);
   --lead: clamp(10px, 1.65vh, 23px);
-  box-shadow: 0 4px 14px #2f26140a;
+  box-shadow: 0 14px 44px #08090e45, inset 0 0 0 1px var(--hair);
   font-size: clamp(14px, 1.03vw, 19px);
   z-index: 1;
   overflow: auto;
@@ -2586,20 +2633,30 @@ nav .ic {
 .tabs {
   display: grid;
   grid-template-columns: 1.15fr 1fr 1fr;
-  border-bottom: 1px solid #d7b070;
+  border-bottom: 1px solid var(--hair);
   flex: none;
 }
 .tabs button {
   height: clamp(46px, 6vh, 75px);
   font-size: 0.92em;
   gap: 0.5em;
-  color: #52554d;
+  color: var(--sub);
   border-bottom: 3px solid transparent;
+}
+.tabs button:has(+ .picked)::before {
+  content: "←";
+}
+.tabs .picked + button::after {
+  content: "→";
+}
+.tabs button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
 }
 .tabs .picked {
   border-color: var(--gold);
   font-weight: 700;
-  color: #10150f;
+  color: var(--gold);
 }
 .tabs sup,
 .tabs span,
@@ -2642,7 +2699,7 @@ nav .ic {
   margin-top: 5px;
 }
 .micro {
-  color: #5e6259;
+  color: var(--sub);
   font-weight: 500;
   letter-spacing: 0.03em;
 }
@@ -2700,7 +2757,7 @@ nav .ic {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1.5px solid #1f201a;
+  border-left: 1.5px solid var(--ink);
   pointer-events: none;
 }
 #pin:before {
@@ -2708,10 +2765,10 @@ nav .ic {
   position: absolute;
   left: -4px;
   border: 4px solid transparent;
-  border-top: 6px solid #1f201a;
+  border-top: 6px solid var(--ink);
 }
 .scale {
-  color: #66695f;
+  color: var(--sub);
   font-weight: 400;
   margin: 3px 0 var(--lead);
 }
@@ -2738,10 +2795,10 @@ nav .ic {
   font-weight: 700;
 }
 .advice button {
-  color: #86430e;
+  color: var(--brand);
 }
 .sheet p {
-  color: #4e544c;
+  color: var(--mid);
   line-height: 1.6;
   margin: 6px 0 var(--lead);
   font-size: 0.98em;
@@ -2780,7 +2837,7 @@ nav .ic {
   box-shadow: none;
 }
 .focus .tabs {
-  border-color: #41392535;
+  border-color: var(--hair);
 }
 .focus .lyTop,
 .practice {
@@ -2790,6 +2847,7 @@ nav .ic {
   font-size: 1.35em;
 }
 .lyrics {
+  overflow: clip;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -2808,14 +2866,14 @@ nav .ic {
   font-size: clamp(24px, 2.45vw, 49px);
   font-weight: 700;
   line-height: 1.4;
-  color: #2629236b;
+  color: var(--sub);
   filter: none;
   transition: 0.2s;
   letter-spacing: 0.02em;
   transform: none;
 }
 .lyrics button.lead {
-  color: #161a14;
+  color: var(--ink);
   filter: none;
   background: transparent;
 }
@@ -2824,11 +2882,11 @@ nav .ic {
   color: inherit;
 }
 .lyrics .lead i.live {
-  color: #a3540c;
+  color: var(--brand);
 }
 footer {
   height: var(--foot);
-  background: #f1f1e7;
+  background: var(--base);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   gap: 10px;
@@ -2857,7 +2915,7 @@ footer {
   content: "NOW PLAYING　/　正在播放";
   font: 500 9px "Segoe UI";
   letter-spacing: 0.04em;
-  color: #55594f;
+  color: var(--sub);
   display: block;
 }
 .middle {
@@ -2883,7 +2941,7 @@ footer {
   height: 22px;
 }
 .transport button:hover {
-  color: #b26214;
+  color: var(--brand);
 }
 .middle time,
 .middle > span {
@@ -2912,11 +2970,11 @@ footer {
   left: 0;
   width: 100%;
   height: 18px;
-  --bar: #242a22;
+  --bar: var(--brand);
 }
 input[type="range"]::-webkit-slider-runnable-track {
   height: 3px;
-  background: linear-gradient(to right, var(--bar) var(--pct), #1a1d152e var(--pct));
+  background: linear-gradient(to right, var(--bar) var(--pct), #798598 var(--pct));
   border-radius: 0;
 }
 input[type="range"]::-webkit-slider-thumb {
@@ -2941,7 +2999,7 @@ dialog .drop {
   border: 1px solid var(--hair);
 }
 dialog .drop {
-  border: 2px dashed #9d9d8c;
+  border: 2px dashed var(--border);
   padding: 24px 12px;
 }
 dialog .drop .dropHint {
@@ -2953,7 +3011,7 @@ dialog .drop #upload {
   margin-top: 2px;
 }
 dialog .drop.dragging {
-  background: #fcedd6;
+  background: var(--selected);
   border-color: var(--brand);
   border-style: solid;
 }
@@ -2961,13 +3019,14 @@ dialog .drop.dragging .dropHint {
   color: var(--warn);
 }
 dialog::backdrop {
-  background: #39332961;
+  background: #070b12bd;
   backdrop-filter: blur(6px);
 }
 .toast {
   border-radius: 0;
-  color: white;
-  background: var(--ink);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--border);
 }
 dialog kbd {
   color: var(--ink);
@@ -3019,7 +3078,7 @@ dialog kbd {
 
 /* Keep the current track and its analysis out of sight throughout a blind round. */
 #popup:has(.blindAnonymous)::backdrop {
-  background: #dcd7ce;
+  background: var(--base, #131821);
   backdrop-filter: none;
 }
 body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
@@ -3116,14 +3175,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   padding: 0 var(--pad) 30px;
   max-width: 1850px;
 }
-.editor .console {
-  --brand: #ffac74;
-  --sub: #b7bcba;
-  --mid: #e6e7de;
-  --hair: #fff2;
-  --panel: #232728;
-  color: #edeee9;
-}
 .editor .chart {
   height: clamp(210px, calc(100dvh - 555px), 530px);
 }
@@ -3132,12 +3183,12 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   background: #ffffff10;
 }
 .editor .attrs span {
-  background: #ffffff63;
+  background: #ffffff0e;
   color: inherit;
   border-radius: 0;
 }
 .editor .hear:hover {
-  color: #753600;
+  color: var(--gold);
 }
 .editor .digest h2 {
   font-weight: 700;
@@ -3164,12 +3215,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   }
   .paper {
     --gap: 16px;
-  }
-  .tabs span {
-    font-size: 0.76em;
-  }
-  .specs .micro {
-    font-size: 9px;
   }
   .unit {
     width: 90%;
@@ -3306,10 +3351,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   .editor .mast strong {
     font-size: 21px;
   }
-  .mast small {
-    font-size: 7px;
-    letter-spacing: 0.05em;
-  }
   header nav {
     width: 100%;
     gap: 0;
@@ -3372,7 +3413,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
     gap: 4px;
   }
   .specs .micro {
-    font-size: 8px;
     letter-spacing: 0;
   }
   .specs b {
@@ -3487,9 +3527,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   .current img.album {
     display: none;
   }
-  .specs .micro {
-    font-size: 7px;
-  }
   .specs b {
     font-size: 12px;
   }
@@ -3534,7 +3571,7 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   content: "NOW PLAYING　/　正在播放";
 }
 .lyrics button:not(.lead):is(:first-child, :last-child):not(:hover) {
-  color: #24251e40;
+  color: var(--sub);
 }
 .lyrics button.lead {
   font-size: clamp(27px, 2.65vw, 54px);
@@ -3543,12 +3580,11 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   flex: 1;
   min-width: 0;
 }
-.editor .warn,
 .editor .hear {
-  color: #8f4804;
+  color: var(--brand);
 }
 .editor .good {
-  color: #195b46;
+  color: var(--mint);
 }
 @media (min-width: 901px) and (max-width: 1150px) {
   .spine {
@@ -3592,20 +3628,9 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
     margin: 0 5px;
   }
 }
-@keyframes changeDisc {
-  from {
-    opacity: 0.4;
-    translate: 0 20px;
-  }
-  to {
-    opacity: 1;
-    translate: none;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .swapped {
-    animation: changeDisc 0.32s ease-out;
-  }
+.departing {
+  z-index: 1;
+  pointer-events: none;
 }
 .toast {
   pointer-events: none;
@@ -3643,8 +3668,15 @@ header nav a {
   header nav {
     width: 100%;
   }
-  header nav button:last-child span {
+  header nav [data-act="settings"] span {
     display: none;
+  }
+}
+@media (max-width: 900px) {
+  header nav [data-act="settings"] {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 }
 @media (max-width: 380px) {
@@ -3722,7 +3754,6 @@ header nav a {
   }
   .focus .lyTop b {
     margin: 0;
-    font-size: clamp(20px, 5.7vw, 26px);
   }
   .focus .lyTop button,
   .focus #popup [data-act="close"],
@@ -3746,7 +3777,7 @@ header nav a {
     filter: none;
   }
   .focus .lyrics button:not(.lead):is(:first-child, :last-child) {
-    color: #777970;
+    color: var(--sub);
     font-size: 16px;
   }
   .focus .lyrics .lead {
@@ -3754,8 +3785,8 @@ header nav a {
     font-size: clamp(25px, 7.4vw, 38px);
     font-weight: 750;
     color: var(--ink);
-    background: #f6ead3;
-    border-block: 1px solid #e3c99c;
+    background: var(--selected);
+    border-block: 1px solid #ffac7466;
   }
   .focus .practice {
     display: grid;
@@ -3766,13 +3797,17 @@ header nav a {
   .focus .practice button,
   .focus #rate {
     height: 46px;
-    border: 1px solid #32392a59;
+    border: 1px solid var(--border);
     font-size: 15px;
   }
   .focus .practice [data-act="only"],
   .focus .transport .play {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--brand);
+    color: var(--base);
+  }
+  .focus :is(.practice [data-act="only"], .transport .play):focus-visible {
+    outline-color: var(--base);
+    outline-offset: -4px;
   }
   .focus footer {
     position: static;
@@ -3829,8 +3864,8 @@ header nav a {
     content: "循环";
   }
   .focus .volume .active {
-    color: #81460b;
-    background: #f3dfb9;
+    color: var(--gold);
+    background: var(--selected);
   }
   .focus .volume #rate {
     display: block;
@@ -3862,8 +3897,8 @@ header nav a {
   }
 }
 @media (max-width: 1024px) and (max-height: 455px) {
-  .focus .tabs {
-    display: none;
+  .focus .tabs button {
+    height: 36px;
   }
   .focus .lyTop {
     padding-block: 0;
@@ -3876,8 +3911,9 @@ header nav a {
   .focus .paper {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 150px;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
   }
+  .focus .tabs,
   .focus .lyTop {
     grid-column: 1 / -1;
   }
@@ -3893,21 +3929,59 @@ header nav a {
 
 /* Record jacket and playback desk */
 :root {
-  --type: Bahnschrift, "Avenir Next", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --num: var(--type);
+  --type: Bahnschrift, "Avenir Next", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --num: Consolas, "SFMono-Regular", "Liberation Mono", monospace;
+  --size-heading: clamp(25px, 2.3vw, 46px);
+  --size-track: clamp(20px, 1.75vw, 34px);
+  --size-action: clamp(13px, 1.07vw, 19px);
+  --size-caption: clamp(11px, .88vw, 14px);
+  --size-time: clamp(13px, 1vw, 16px);
+  --weight-title: 650;
+  --weight-action: 600;
+  --weight-caption: 500;
 }
-body, .tabs span, .micro, .scale, #interval, .catalog strong, .current .text:before,
-.mast small, .mast strong, .skip, .catalog small {
+body, .tabs span, .micro, .current .text:before, .mast small, .mast strong, .catalog small {
   font-family: var(--type);
 }
+.middle time, .middle > span, .ruler .times, .meta span:first-child, .queueList time,
+.scale, #interval, .catalog strong, .catalog .skip span, .coverTrack b, .tabs sup {
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.middle time, .middle > span, .ruler .times, .queueList time { font-size: var(--size-time) }
 .mast strong {
-  font-weight: 650;
+  font-weight: var(--weight-title);
   letter-spacing: -.025em;
   -webkit-text-stroke: 0;
 }
-.mast small { font-size: clamp(10px, .85vw, 14px); font-weight: 450; letter-spacing: .1em }
+.mast small { letter-spacing: .05em }
+.mast small, .catalog small, .catalog .skip span, .tabs sup, .tabs span, .micro, .scale,
+#interval, .current .text small, .current .text:before, .editor .meta {
+  font-size: var(--size-caption);
+  font-weight: var(--weight-caption);
+}
+.actions .btn, .tabs button, header nav button, header nav a, .albumtop .btn, .practice .labelBtn {
+  font-size: var(--size-action);
+  font-weight: var(--weight-action);
+}
+.tabs .picked { font-weight: var(--weight-title) }
+@media (max-width: 520px) {
+  .specs { grid-template-columns: repeat(2, 1fr); gap: 10px }
+}
+@media (max-width: 410px) {
+  .mast small { display: none }
+}
 .mast strong span { color: var(--brand); font-weight: 300 }
-.sheet h1, .lyTop b, .albumtop h1 { font-weight: 630; letter-spacing: .025em }
+.sheet h1, .lyTop b, .albumtop h1, .current .text b {
+  font-weight: var(--weight-title);
+  letter-spacing: .015em;
+}
+.sheet h1 { font-size: var(--size-heading) }
+.lyTop b, .editor .albumtop h1 { font-size: var(--size-track) }
+.current .text b { font-size: var(--size-action) }
 body:has(#cover[open]) { overflow: hidden }
 #cover {
   width: 100%;
@@ -3942,7 +4016,7 @@ body:has(#cover[open]) { overflow: hidden }
 }
 .sleeveTitle strong {
   display: block;
-  font: 600 8.6vw/1.26 var(--type);
+  font: var(--weight-action) 8.6vw/1.26 var(--type);
   letter-spacing: -.055em;
 }
 .coverTrack {
@@ -4023,7 +4097,7 @@ body:has(#cover[open]) { overflow: hidden }
 }
 .spine > span:first-of-type { overflow: hidden; text-overflow: ellipsis; max-width: 36% }
 .spine b { font-size: .86em; flex: none }
-.spine:is(:hover,:focus-visible) { z-index: 2; background: #ffefd2 }
+.spine:is(:hover,:focus-visible) { z-index: 2; background: #ffefd2; color: #20251f }
 .peek {
   position: absolute;
   bottom: 105%;
@@ -4033,8 +4107,8 @@ body:has(#cover[open]) { overflow: hidden }
   align-items: center;
   gap: 3cqw;
   padding: 2cqw;
-  background: linear-gradient(115deg,#fffffff0,#ffffffa8), var(--tray);
-  border: 1px solid #fff;
+  background: var(--paper);
+  border: 1px solid var(--border);
   color: var(--ink);
   box-shadow: 0 1cqw 4cqw #24171042;
   pointer-events: none;
@@ -4050,6 +4124,38 @@ body:has(#cover[open]) { overflow: hidden }
 .unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
 .catalog { z-index: 3; bottom: 3% }
+[data-act=previewDiscs] { display: none }
+@media (max-width: 900px) {
+  .cabinet { height: calc(min(60vw, 440px) + 50px); padding-bottom: 50px }
+  .catalog { align-items: center }
+  .catalog > div:first-child { display: flex; align-items: center; gap: 6px; padding-block: 0 }
+  .catalog [data-act=previewDiscs] {
+    display: inline-flex;
+    pointer-events: auto;
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: pan-y pinch-zoom;
+    border-left: 1px solid var(--hair);
+    font-size: 14px;
+  }
+  .spine { touch-action: pan-y pinch-zoom }
+  .spine:hover:not(:focus-visible) .peek { opacity: 0 }
+}
+@media (max-width: 650px) {
+  .cabinet { height: calc(71vw + 50px) }
+}
+.discChoices article {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 14px;
+  align-items: center;
+  border-bottom: 1px solid var(--hair);
+}
+.discChoices img.album { width: 70px; height: 70px }
+.discChoices strong { display: block; overflow-wrap: anywhere; white-space: normal }
+.discChoices .btn { min-height: 44px; width: 100%; grid-column: 1 / -1 }
+#popup:has(.discChoices) [data-act=close] { min-width: 44px; min-height: 44px }
 @media (max-width: 900px) {
   .unit { width: min(68%, 450px); transform: translateY(-13%) }
   .spine { width: 106%; font-size: clamp(10px, 2.5cqw, 16px); padding-left: 22% }
@@ -4065,14 +4171,28 @@ body:has(#cover[open]) { overflow: hidden }
 
 .paper { touch-action: pan-y pinch-zoom; user-select: none }
 .dragHint { color: var(--sub); font-size: 13px }
+.focus .lyTop b.linePreview {
+  font-size: clamp(14px, 4vw, 19px);
+  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+}
 @media (max-width: 900px) {
   .dragHint { display: none }
 }
 .lyrics { cursor: grab; touch-action: pinch-zoom }
-.lyrics button { touch-action: pinch-zoom; filter: none; font-weight: 480 }
+.lyrics button { touch-action: pinch-zoom; font-weight: 480 }
+/* The five-line window keeps its outer slots even at track boundaries.
+   Only soften syllable rows, never the timestamps of imported clips. */
+.lyrics button:is(:first-child, :last-child) { --line-blur: min(.05em, 1.7px) }
+@media (hover: hover) {
+  .lyrics button:hover { --line-blur: min(.017em, .55px) }
+}
+.lyrics button:has([data-syl]):not(.lead):not(:focus-visible) {
+  filter: blur(var(--line-blur, min(.03em, 1px)));
+}
 .lyrics:active, .lyrics:active button { cursor: grabbing }
-.focus .lyrics button:not(.lead):not(:disabled):hover { color: #777469; background: transparent }
-.focus .lyrics button:not(.lead):not(:hover) { color: #86847b }
+.focus .lyrics button:not(.lead):not(:disabled):hover { color: var(--mid); background: transparent }
+.focus .lyrics button:not(.lead):not(:hover) { color: var(--sub) }
 .focus .lyrics button.lead { font-weight: 640; letter-spacing: .045em }
 body[data-lyric-size="large"] .lyrics button.lead { font-size: clamp(29px, 3.25vw, 58px) }
 @media (max-width: 900px) {
@@ -4081,16 +4201,47 @@ body[data-lyric-size="large"] .lyrics button.lead { font-size: clamp(29px, 3.25v
 @media (hover: hover) {
   header nav :is(button,a):hover, .tabs button:not(.picked):hover, .skip button:hover,
   .transport button:hover, .volume button:hover, .labelBtn:hover, .queueList button:hover {
-    color: #854007;
-    background-color: #b6651118;
-    box-shadow: inset 0 -2px #c07520;
+    color: var(--gold);
+    background-color: #ffac7417;
+    box-shadow: inset 0 -2px var(--brand);
   }
-  header .mast:hover strong span { color: #e48813 }
-  .btn:not(:disabled):hover, .labelBtn:hover { translate: 0 -2px; box-shadow: 0 4px 8px #55331224 }
+  header .mast:hover strong span { color: var(--gold) }
+  .btn:not(:disabled):hover, .labelBtn:hover { translate: 0 -2px; box-shadow: 0 4px 8px #03070f45 }
 }
 button:enabled:active:not(.spine), header a:active { scale: .95 }
 button:not(.spine), header a { transition: translate .18s, scale .13s, background-color .18s, color .18s, box-shadow .18s }
-button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offset: -2px }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+:is(.solid, .spine):focus-visible {
+  outline-color: var(--base);
+  outline-offset: -4px;
+}
+.mast:focus-visible { outline-offset: 4px }
+#playScope {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  text-align: center;
+  font: 500 12px/16px var(--type);
+  pointer-events: none;
+}
+footer .middle { padding-bottom: 10px }
+@media (max-width: 650px) {
+  /* Reserve the scope line without pushing the transport into the seek target. */
+  body:not(.focus) { --foot: calc(84px + env(safe-area-inset-bottom)) }
+}
+@media (max-width: 900px) {
+  body:not(.focus) footer { padding-bottom: 16px }
+  footer .middle { padding-bottom: 0 }
+}
+@media (max-width: 900px), (max-width: 1024px) and (max-height: 520px) {
+  .focus { --foot: calc(132px + env(safe-area-inset-bottom)) }
+  .focus footer { position: relative; padding-bottom: calc(30px + env(safe-area-inset-bottom)) }
+  .focus #playScope { bottom: calc(6px + env(safe-area-inset-bottom)) }
+}
 .volume [data-act=loop] { position: relative }
 @media (min-width: 901px) {
   .volume [data-act=loop]::after { content: "A–B"; position: absolute; top: 82%; font-size: 10px; font-weight: 620 }
@@ -4118,7 +4269,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
 .prefs input[type=checkbox] { accent-color: var(--brand); height: 20px; width: 20px }
 #prefVol { --bar: var(--brand); width: 40% }
 .queueList button { text-align: left; padding: 10px; white-space: normal }
-.queueList button[aria-current=true] { color: #854007; background: #f6ead3 }
+.queueList button[aria-current=true] { color: var(--gold); background: var(--selected); box-shadow: inset 3px 0 var(--brand) }
 .queueList span { flex: 1; overflow-wrap: anywhere }
 .queueList small { display: block }
 .queueList img.album { width: 44px; height: 44px }
@@ -4132,6 +4283,37 @@ button:focus-visible, a:focus-visible { outline: 2px solid #9d530e; outline-offs
   body:not(.focus) .current .album { display: none }
   body:not(.focus) .volume [data-act=loop] { display: none }
 }
+/* One named disc, including the modal top layer. The waveform is shared
+   on narrow screens where the small studio cover is hidden. */
+#cover[open] .vinyl,
+body:not(:has(#cover[open])) :is(.case .disc, .albumtop .album, .feedback-take .album) {
+  view-transition-name: vt-record;
+}
+body:not(:has(#cover[open])) :is(.waveBox, .console .over) {
+  view-transition-name: vt-wave;
+}
+body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
+::view-transition { pointer-events: none }
+::view-transition-group(*) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(.22,.7,.22,1);
+}
+/* A single moving edge keeps labels and buttons legible instead of
+   superimposing the controls of the old and new screens. */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(.22,.7,.22,1);
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { animation-name: vt-hide }
+::view-transition-new(root) { animation-name: vt-show }
+.backwards::view-transition-old(root) { animation-name: vt-show; animation-direction: reverse }
+.backwards::view-transition-new(root) { animation-name: vt-hide; animation-direction: reverse }
+@keyframes vt-show { from { clip-path: inset(0 0 100%) } to { clip-path: inset(0) } }
+@keyframes vt-hide { from { clip-path: inset(0) } to { clip-path: inset(100% 0 0) } }
+::view-transition-old(vt-player) { animation: none; opacity: 0 }
+::view-transition-new(vt-player) { animation: none }
+::view-transition-image-pair(vt-record) { overflow: clip }
 .quiet *, .quiet *::before, .quiet *::after { animation: none !important; transition: none !important }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
@@ -14351,6 +14533,14 @@ const tracks = [0, 1, 2].map((i) => ({
   kind: i,
   shift: [0, -3, 2][i],
 }));
+// History contains route identifiers only. Audio, selections and favorites
+// stay in this document and are never serialized, even in history.state.
+const viewHashes = { home: "#archive", studio: "#studio", feedback: "#feedback", sing: "#sing", library: "#library" };
+const readView = () => Object.keys(viewHashes).find(name => viewHashes[name] === location.hash);
+function practiceOrigin() {
+  const name = history.state?.singOrigin;
+  return typeof name === "string" && name !== "sing" && Object.hasOwn(viewHashes, name) ? name : "home";
+}
 const marks = [];
 let index = 0,
   track = tracks[0],
@@ -14358,8 +14548,8 @@ let index = 0,
   b = 20,
   pos = 16.36,
   view = "pitch",
-  page = location.hash === "#sing" ? "sing" : "home",
-  singOrigin = "home",
+  page = readView() || "home",
+  singOrigin = practiceOrigin(),
   zoom = 1,
   offset = 11.36,
   reference = true,
@@ -14499,7 +14689,7 @@ function verticalNav() {
 }
 function head() {
   $("header").innerHTML =
-    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -14527,7 +14717,20 @@ function cabinet() {
  <div class="press"><b>VT / ${serial()}</b><span>${alias()}</span></div><span class="vertical">VOICETRACE</span><div class="barcode"></div><div class="latch"></div>
  <div class="glass"></div></div>
  </div>
- <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+ <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong><button data-act="previewDiscs" aria-haspopup="dialog" aria-label="预览后排唱片">预览</button></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+}
+function previewDiscs(preferred) {
+  const choices = [1, 2].map(step => (index + step) % tracks.length);
+  if (preferred === choices[1]) choices.reverse();
+  pop("后排唱片", `<div class="discChoices">${choices.map(i =>
+    `<article>${image(tracks[i])}<div><small>VT–${serial(i)}</small>
+      <strong>${esc(tracks[i].name)}</strong></div>
+      <button class="btn" data-track="${i}" aria-label="切换到 ${esc(tracks[i].name)}">确认切换</button></article>`
+  ).join("")}</div>`);
+  const cancel = modal().querySelector("[data-act=close]");
+  cancel.className = "btn";
+  cancel.textContent = cancel.title = "取消";
+  cancel.setAttribute("aria-label", "取消");
 }
 function bindCase() {
   const box = $(".case");
@@ -14551,7 +14754,7 @@ function bindCase() {
     box.removeAttribute("style");
   };
   box.onwheel = (e) => {
-    if (innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
+    if (e.ctrlKey || innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
     e.preventDefault();
     if (performance.now() - wheelTime > 450) {
       wheelTime = performance.now();
@@ -14559,19 +14762,19 @@ function bindCase() {
     }
   };
 }
-let wheelTime = -999,
-  lastSleeve = 0;
+let wheelTime = -999;
 function deck() {
   geo = null;
   $("#content").innerHTML = `<div class="spreadBody">${cabinet()}<section class="paper">
- <div class="tabs">${[
+ <div class="tabs" role="tablist" aria-label="横向视图，使用左右方向键切换" title="左右滑动，或聚焦页签后按 ← → 切换">${[
    ["home", "TRACK", "音轨档案"],
    ["sing", "LYRICS", isDemo() ? "同步练唱" : "分段练唱"],
    ["library", "LIBRARY", "音轨库"],
  ]
    .map(
      ([key, en, cn], i) =>
-       `<button data-act="${key}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
+       `<button role="tab" id="tab-${key}" data-act="${key}" aria-label="${cn}" aria-controls="deck-panel"
+         aria-selected="${page === key}" tabindex="${page === key ? 0 : -1}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
    )
    .join("")}</div>
  ${
@@ -14589,8 +14792,10 @@ function deck() {
  <div class="spread tail">${bt("detail", "判断依据与反馈", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
  </div>`
  }</section></div>`;
-  if (index !== lastSleeve) $(".case").classList.add("swapped");
-  lastSleeve = index;
+  const panel = $(".paper .sheet, .paper .lyrics");
+  panel.id = "deck-panel";
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", "tab-" + page);
   bindCase();
   if (page === "sing") words(true);
   bindNavigation();
@@ -14644,28 +14849,31 @@ function brief() {
   drawWave();
 }
 function drawWave(l = a, r = b) {
-  if (!$(".waveBox")) return;
+  const wave = $(".waveBox");
+  if (!wave) return;
+  const palette = getComputedStyle(wave);
+  const accent = palette.getPropertyValue("--brand");
+  const muted = palette.getPropertyValue("--wave");
   let { rect, w, h, ln } = brush(".waveBox");
   let left = (Math.min(l, r) * w) / track.len,
     right = (Math.max(l, r) * w) / track.len;
-  rect(left, 0, right - left, h, "#ffb0464d");
-  ln(0, h / 2, w, h / 2, "#88877740");
+  rect(left, 0, right - left, h, palette.getPropertyValue("--wave-band"));
+  ln(0, h / 2, w, h / 2, palette.getPropertyValue("--hair"));
   for (let x = 1; x < w; x += 2.6) {
     let peak = track.wave[Math.floor((x / w) * track.wave.length)] || 0,
       mag = Math.max(1, peak * h * 0.44 * (0.78 + 0.22 * sin(x * 7)));
-    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? "#ad5509" : "#303a36");
+    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? accent : muted);
   }
-  for (let x of [left, right]) ln(x, 0, x, h, "#d58e23");
+  for (let x of [left, right]) ln(x, 0, x, h, accent);
 }
 function bottom() {
   $("footer").innerHTML =
-    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲或暂停，暂停后继续", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "静音", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+  $("footer").insertAdjacentHTML("beforeend", '<small id="playScope" role="status"></small>');
   showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
-    volume = +e.target.value;
-    muted = false;
-    level();
+    setVolume(+e.target.value);
   };
   $("#progress").oninput = (e) => seek(+e.target.value);
   sync();
@@ -14673,10 +14881,10 @@ function bottom() {
 function studio() {
   $("#content").innerHTML =
     `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
- <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
+ <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
  <div class="digest" aria-live="polite"></div>`;
   bindGraph();
   readout();
@@ -14688,11 +14896,26 @@ function pop(title, body) {
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
 }
+function lineAtPlayhead() {
+  return Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
+}
 let wordPage = -1;
 function words(force = false) {
   if (page !== "sing" || !$(".lyrics")) return;
-  let pageN = Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
+  const pageN = lineAtPlayhead();
   if (force || wordPage !== pageN) {
+    const lines = $(".lyrics");
+    const center = row => {
+      const rect = row.getBoundingClientRect();
+      return rect.height ? rect.top + rect.height / 2 : null;
+    };
+    // Read the last painted positions, even if another line change is in flight.
+    const previous = new Map();
+    if (!force && !lessMotion() && Math.abs(pageN - wordPage) <= 2) {
+      for (const row of lines.querySelectorAll("[data-line]")) {
+        previous.set(row.dataset.line, center(row));
+      }
+    }
     wordPage = pageN;
     let out = "";
     for (let z = pageN - 2; z <= pageN + 2; z++) {
@@ -14707,7 +14930,27 @@ function words(force = false) {
         : tm(z * 5) + " – " + tm(Math.min(z * 5 + 5, track.len));
       out += `<button class="${z === pageN ? "lead" : ""}" data-line="${z}">${lyric}</button>`;
     }
-    $(".lyrics").innerHTML = out;
+    // Carry the last drag offset into the measured starting positions.
+    lines.style.translate = "";
+    lines.innerHTML = out;
+    if (previous.size) {
+      const rows = [...lines.querySelectorAll("[data-line]")];
+      const centers = rows.map(center);
+      rows.forEach((row, i) => {
+        const from = previous.get(row.dataset.line);
+        if (centers[i] == null) return;
+        if (from == null) {
+          if (!row.classList.contains("lead")) {
+            row.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 120, duration: 160, fill: "backwards" });
+          }
+          return;
+        }
+        row.animate(
+          [{ transform: "translateY(" + (from - centers[i]) + "px)" }, { transform: "none" }],
+          { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" },
+        );
+      });
+    }
   }
   if (isDemo())
     all(".lead i").forEach((i) => {
@@ -14748,6 +14991,9 @@ function feedbackSummary(d) {
 function paint() {
   drag = null;
   const previous = document.body.dataset.screen;
+  // On popstate the URL already matches. Do not append another entry.
+  if (previous && location.hash !== viewHashes[page])
+    history.pushState(page === "sing" ? { singOrigin } : null, "", viewHashes[page]);
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
   document.body.classList.toggle("focus", page === "sing");
@@ -14760,7 +15006,7 @@ function paint() {
   sync();
   if (page === "studio" || page === "feedback") bindDesk();
   window.scrollTo(0, 0);
-  if (previous && previous !== page) {
+  if (!pageTransition && previous && previous !== page) {
     const studioChange = !screens.includes(previous) || !screens.includes(page);
     const dir = screens.indexOf(page) > screens.indexOf(previous) ? 1 : -1;
     // Keep touch targets stationary during narrow-screen page transitions.
@@ -14937,6 +15183,7 @@ function reviewText(rows) {
       feedback && "我的反馈 · " + feedback];
   });
 }
+const selections = new WeakMap();
 function readout() {
   if (!$(".digest")) {
     if ($(".feedback-page")) feedbackSummary(report);
@@ -14944,8 +15191,20 @@ function readout() {
     return;
   }
   $("#pname").textContent = stageTitle();
-  $(".times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  for (const edge of all("[data-boundary]")) {
+    const start = edge.dataset.boundary === "start", t = start ? a : b;
+    edge.textContent = tm(t, 1);
+    // Announce the same hundredths shown by the time readout, including at clamps.
+    const seconds = value => (Math.round(value * 100) / 100).toFixed(2);
+    edge.setAttribute("aria-valuemin", seconds(start ? 0 : a + 0.01));
+    edge.setAttribute("aria-valuemax", seconds(start ? b - 0.01 : track.len));
+    edge.setAttribute("aria-valuenow", seconds(t));
+    edge.setAttribute("aria-valuetext", tm(t, 1) + "，方向键每步 0.01 秒");
+  }
   $(".dur").textContent = sec(b - a);
+  const history = selections.get(track);
+  $("[data-act=undoSelection]").disabled = !history?.past.length;
+  $("[data-act=redoSelection]").disabled = !history?.future.length;
   let d = report;
   $(".digest").innerHTML = !d
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
@@ -14971,11 +15230,25 @@ function engine() {
   gain.gain.value = muted ? 0 : volume;
   return ctx;
 }
+function setVolume(value) {
+  // Retain the last audible setting so unmute also works after dragging to zero.
+  muted = value === 0;
+  if (!muted) volume = value;
+  level();
+}
+function labelAction(button, label) {
+  if (button.getAttribute("aria-label") === label) return;
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
 function level() {
   if (gain) gain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.015);
   $("#vol").style.setProperty("--pct", (muted ? 0 : volume * 100) + "%");
   $("#vol").value = muted ? 0 : volume;
-  $("[data-act=mute]").innerHTML = ic(muted || !volume ? "silent" : "vol");
+  const button = $("[data-act=mute]");
+  button.innerHTML = ic(muted ? "silent" : "vol");
+  labelAction(button, muted ? "解除静音" : "静音");
+  button.setAttribute("aria-pressed", String(muted));
 }
 function speed(r) {
   if (playing) {
@@ -15008,9 +15281,12 @@ function update() {
 function sync() {
   document.body.classList.toggle("running", playing);
   if (!$("footer .play")) return;
-  $("[data-act=play]").innerHTML = ic(playing ? "pause" : "play");
-  $("[data-act=loop]").classList.toggle("active", loop);
-  $("[data-act=loop]").setAttribute("aria-pressed", loop);
+  const playButton = $("[data-act=play]");
+  playButton.innerHTML = ic(playing ? "pause" : "play");
+  const resume = paused && pos < until - 0.001;
+  const scope = { all: "整曲", range: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
+  labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
+  syncScope();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
     e.classList.toggle("saved", yes);
@@ -15018,21 +15294,29 @@ function sync() {
       ic("save", yes) +
       (e.classList.contains("mini") ? "<span>" + (yes ? "已收藏" : "收藏") + "</span>" : "");
   });
-  $("#tracksub").textContent = playing
-    ? action === "spot"
-      ? "复听标记"
-      : action === "all"
-        ? "整轨播放"
-        : action === "context"
-          ? "前后对听"
-          : loop
-            ? "选区循环"
-            : "选区播放"
-    : paused
-      ? "已暂停"
-      : stageTitle();
   level();
   update();
+}
+function syncScope() {
+  const scope = playing || (paused && pos < until - .001) ? action : "all";
+  const selection = scope === "range";
+  const mode = orders[order].name;
+  const descriptions = {
+    word: "单音一次", spot: "片段一次", context: "带前后听一次",
+    range: loop ? "选区循环" : "选区播放", all: "整曲播放",
+  };
+  $("#tracksub").textContent = playing ? descriptions[scope] : paused ? "已暂停" : stageTitle();
+  const range = scope === "all" ? "整曲" : descriptions[scope];
+  const status = playing ? "" : paused ? "暂停 · " : "下次播放 · ";
+  const preference = loop && !selection ? " · 选区循环待用" : "";
+  const caption = status + range + " · " + (scope === "all" ? mode : "整曲模式 " + mode) + preference;
+  $("#playScope").textContent = caption;
+  if ($("#prefScope")) $("#prefScope").textContent = caption;
+  const toggle = $("[data-act=loop]");
+  toggle.classList.toggle("active", selection && loop && playing);
+  toggle.setAttribute("aria-pressed", loop);
+  toggle.title = "选区循环偏好" + (loop ? "开启" : "关闭") + " · " + caption + " · L";
+  toggle.setAttribute("aria-label", toggle.title);
 }
 function stop() {
   playing = false;
@@ -15133,21 +15417,40 @@ function seek(t) {
 function span() {
   return Math.min(track.len, 10 / zoom);
 }
-function choose(l, r, audio = false, center = true) {
+function restoreSelection(back) {
+  const history = selections.get(track);
+  const from = back ? history?.past : history?.future;
+  if (!from?.length) return;
+  (back ? history.future : history.past).push([a, b]);
+  const [left, right] = from.pop();
+  choose(left, right, false, true, false);
+}
+function choose(l, r, audio = false, center = true, remember = true) {
   stop();
-  a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
-  b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
+  const left = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
+  const right = clamp(Math.round(r * 16000) / 16000, left + 0.01, track.len);
+  if (remember && (a !== left || b !== right)) {
+    if (!selections.has(track)) selections.set(track, { past: [], future: [] });
+    const history = selections.get(track);
+    history.past.push([a, b]);
+    if (history.past.length > 100) history.past.shift();
+    history.future.length = 0;
+  }
+  a = left;
+  b = right;
   pos = a;
   if (center) offset = (a + b - span()) / 2;
   checkSelection();
   readout();
   redraw();
   sync();
-  if (page === "sing") words(true);
   if (audio) start(a, b, "range", a);
 }
 function jump(step) {
-  let num = clamp(Math.floor((a + 0.001) / 5) + step, 0, Math.ceil(track.len / 5) - 1);
+  // Seeking moves the highlighted line independently of the analysis selection.
+  const from = page === "sing" ? lineAtPlayhead() : Math.floor((a + 0.001) / 5);
+  const num = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
+  if (page === "sing" && num === from) return;
   choose(num * 5, Math.min(num * 5 + 5, track.len), playing);
 }
 // These are existing phrase events, not new detections. A slide retains its direction.
@@ -15180,7 +15483,43 @@ function checkSelection() {
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
+let savedViewport = null;
+function switchDisc(i, direction = 0) {
+  const outgoing = $(".case");
+  if (!outgoing?.offsetWidth || i === index || lessMotion()) return openTrack(i);
+  // Measure the stationary spine before paint replaces the cabinet. A preview can
+  // still be moving, so use the position of its actual artwork when visible.
+  const spine = direction ? null : $('.spine[data-track="' + i + '"]');
+  const preview = spine?.querySelector(".peek");
+  const from = preview && parseFloat(getComputedStyle(preview).opacity) > 0
+    ? preview.querySelector("img").getBoundingClientRect() : spine?.getBoundingClientRect();
+  const oldTray = getComputedStyle(outgoing).getPropertyValue("--tray");
+  for (const motion of outgoing.getAnimations()) motion.cancel();
+  openTrack(i);
+  const incoming = $(".case"), unit = $(".unit");
+  const box = unit.getBoundingClientRect();
+  const dx = from ? from.left + from.width / 2 - (box.left + box.width / 2) : direction * box.width * .36;
+  const dy = from ? from.top + from.height / 2 - (box.top + box.height / 2) : box.height * .08;
+  const sign = direction || (spine?.classList.contains("s2") ? 1 : -1);
+  // This transient cover has no controls or duplicate SVG ids. A subsequent
+  // paint removes it along with the old cabinet, without a deferred track swap.
+  outgoing.inert = true;
+  outgoing.className = "departing";
+  outgoing.querySelector("defs").remove();
+  outgoing.style.setProperty("--tray", oldTray);
+  unit.append(outgoing);
+  const exit = outgoing.animate([
+    { opacity: 1, translate: "none" },
+    { opacity: 0, translate: (-sign * 35) + "% -6%", scale: .84 },
+  ], { duration: 260, easing: "ease-out" });
+  exit.onfinish = exit.oncancel = () => outgoing.remove();
+  incoming.animate([
+    { translate: dx + "px " + dy + "px", scale: from ? .32 : .84, opacity: .55 },
+    { translate: "none", scale: 1, opacity: 1 },
+  ], { duration: 410, easing: "cubic-bezier(.19,.72,.23,1)" });
+}
 function openTrack(i, fromBeginning = false) {
+  savedViewport = null;
   stop();
   if (i !== index) singOrigin = "home";
   track = tracks[i];
@@ -15223,14 +15562,19 @@ function brush(box) {
     c.strokeStyle = color;
     c.stroke();
   }
-  function txt(t, x, y, color, size = 12, align = "center", weight = 400) {
-    c.font = weight + " " + size + 'px "Segoe UI","Microsoft YaHei UI",sans-serif';
+  const style = getComputedStyle(el);
+  const type = style.getPropertyValue("--type"), numbers = style.getPropertyValue("--num");
+  function font(size, numeric, weight = 500) {
+    c.font = weight + " " + size + "px " + (numeric ? numbers : type);
+  }
+  function txt(t, x, y, color, size = 12, align = "center") {
+    font(size, /\d/.test(t));
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = "middle";
     c.fillText(t, x, y);
   }
-  return { c, w, h, rect, ln, txt };
+  return { c, w, h, rect, ln, txt, font };
 }
 function overview() {
   const { w, h, rect, ln } = brush(".over"),
@@ -15270,8 +15614,13 @@ function redraw() {
     $("[data-act=ref]").classList.toggle("on", reference);
     $("[data-act=ref]").disabled = view !== "pitch";
   }
-  $("output").textContent = span() === track.len ? "全曲" : (zoom >= 1 ? zoom : zoom.toFixed(2)) + "×";
-  const { c, w, h, rect, ln, txt } = brush(".chart"),
+  $("output").textContent = span() === track.len ? "全曲" : +zoom.toFixed(2) + "×";
+  const focus = $('[data-act="focusRange"]');
+  focus.title = savedViewport ? "返回原视窗" : "聚焦选区";
+  focus.setAttribute("aria-label", focus.title);
+  focus.setAttribute("aria-pressed", String(!!savedViewport));
+  focus.classList.toggle("on", !!savedViewport);
+  const { c, w, h, rect, ln, txt, font } = brush(".chart"),
     L = w < 600 ? 39 : 62,
     W = w - L,
     H = h - (isDemo() ? 36 : 0),
@@ -15303,7 +15652,8 @@ function redraw() {
   }
   let dh = (H - T) / (max - min + 1),
     Y = (n) => T + (max - n + 0.5) * dh,
-    wide = dh >= 13;
+    wide = dh >= 13,
+    lastLabelY = H + 6;
   rect(0, 0, w, T, "#23242a");
   rect(0, T, L, H - T, "#22242a");
   const tick =
@@ -15318,37 +15668,42 @@ function redraw() {
       }
       if (!black) {
         ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
-        if (wide || n % 12 === 0 || n % 12 === 7 || n % 12 === 4)
-          txt(
-            pitch(n),
-            L - 9,
-            y + 1,
-            n % 12 === 0 ? "#e1e2e9" : "#a3a6b2",
-            w < 600 ? 10 : 11,
-            "right",
-            500,
-          );
+        if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
+          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
+          lastLabelY = y;
+        }
       }
       ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
     } else if (n % 10 === 0) {
       ln(L, y, w, y, "#ffffff17");
-      txt(n + "", L - 10, clamp(y, T + 8, H - 7), "#a6a7af", 11, "right");
+      const labelY = clamp(y, T + 8, H - 7);
+      if (lastLabelY - labelY >= 13) {
+        txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
+        lastLabelY = labelY;
+      }
     }
   }
   txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
+  // Prefer centered labels; beside a handle, try its outer edge first.
+  const tickSize = 12;
+  let lastLabelEnd = L;
+  font(tickSize, true);
   for (let n = Math.ceil((lo - 0.00001) / (tick / 4)); (n * tick) / 4 <= hi; n++) {
     let t = (n * tick) / 4,
       xx = x(t);
     ln(xx, T - (n % 4 ? 4 : 7), xx, T, n % 4 ? "#ffffff37" : "#ffffff56");
     if (n % 4 === 0) {
-      if (xx > L + 15 && xx < w - 16)
-        txt(
-          tick >= 1 ? tm(t) : t.toFixed(2),
-          Math.abs(xx - x(a)) < 18 || Math.abs(xx - x(b)) < 18 ? xx + 23 : xx,
-          12,
-          "#abaeb9",
-          11.5,
-        );
+      const label = tick >= 1 ? tm(t) : t.toFixed(2);
+      const half = c.measureText(label).width / 2 + 4;
+      const direction = Math.abs(xx - x(a)) < Math.abs(xx - x(b)) ? -1 : 1;
+      const step = direction * (half + 4);
+      const center = [xx, xx + step, xx - step].find((p) =>
+        p - half >= lastLabelEnd && p + half <= w &&
+        Math.min(Math.abs(p - x(a)), Math.abs(p - x(b))) >= half + 3);
+      if (center != null) {
+        txt(label, center, 12, "#abaeb9", tickSize);
+        lastLabelEnd = center + half;
+      }
       ln(xx, T, xx, H, "#ffffff0f");
     }
   }
@@ -15408,8 +15763,6 @@ function redraw() {
           H + (h - H) / 2,
           n.start >= a - 0.001 && n.start < b ? "#ffae8b" : "#adb0bc",
           Math.min(15, wide * 0.55),
-          "center",
-          500,
         );
         ln(x(n.start), H + 9, x(n.start), h - 9, "#ffffff10");
       }
@@ -15423,6 +15776,24 @@ function redraw() {
   update();
 }
 function bindGraph() {
+  for (const edge of all("[data-boundary]")) {
+    edge.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowDown ArrowUp Home End");
+    edge.title = "方向键微调 0.01 秒，Home / End 到本端极限";
+    edge.onkeydown = (e) => {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      const start = edge.dataset.boundary === "start", t = start ? a : b;
+      const min = start ? 0 : a + 0.01, max = start ? b - 0.01 : track.len;
+      const value = { ArrowLeft: t - 0.01, ArrowDown: t - 0.01,
+        ArrowRight: t + 0.01, ArrowUp: t + 0.01, Home: min, End: max }[e.key];
+      if (value == null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = clamp(value, min, max);
+      if (Math.abs(next - t) < 1 / 32000) return;
+      if (next < geo.lo || next > geo.hi) offset = next - span() / 2;
+      choose(start ? next : a, start ? b : next, false, false);
+    };
+  }
   let chart = $(".chart"),
     over = $(".over"),
     hover = $(".hover"),
@@ -15455,11 +15826,16 @@ function bindGraph() {
       hover.hidden = true;
       return;
     }
-    let idx = Math.floor(t * 100),
-      f = track.frames[idx]?.f;
+    const frame = track.frames[Math.floor(t * 100)];
+    const f = frame?.f, db = frame?.db;
+    let reading = "";
+    if (view === "volume") {
+      if (Number.isFinite(db)) reading = db.toFixed(1) + " dB";
+    } else if (Number.isFinite(f) && f > 0) {
+      reading = pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz";
+    }
     hover.hidden = false;
-    hover.textContent =
-      tm(t, 1) + (f > 0 ? "　" + pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz" : "");
+    hover.textContent = tm(t, 1) + (reading ? "　" + reading : "");
     hover.style.left = clamp(xx + 12, geo.L, chart.clientWidth - hover.offsetWidth - 4) + "px";
     chart.style.cursor =
       Math.min(Math.abs(xx - geo.x(a)), Math.abs(xx - geo.x(b))) < 6 ? "ew-resize" : "crosshair";
@@ -15546,7 +15922,8 @@ function exportFile() {
       { type: "text/plain;charset=utf-8" },
     ),
   );
-  h.download = "声迹选区-" + Math.round(a * 100) + ".txt";
+  const timePart = seconds => tm(seconds, 1).replace(":", "-");
+  h.download = `声迹选区-VT${serial()}-${timePart(a)}_${timePart(b)}.txt`;
   h.click();
   setTimeout(() => URL.revokeObjectURL(h.href), 3000);
 }
@@ -15669,6 +16046,18 @@ modal().onclose = () => {
   // An earlier close may arrive after the next import dialog has opened.
   if (!modal().open) retireImport();
 };
+function focusSelection() {
+  if (savedViewport) {
+    ({ zoom, offset } = savedViewport);
+    savedViewport = null;
+  } else {
+    savedViewport = { zoom, offset };
+    // Keep 20% of the selection duration on each side when the track allows it.
+    zoom = clamp(10 / ((b - a) * 1.4), 10 / track.len, Math.max(32, 10 / track.len));
+    offset = (a + b - span()) / 2;
+  }
+  redraw();
+}
 function zoomTo(k) {
   if (page !== "studio") return;
   let mid = pos >= geo.lo && pos <= geo.hi ? pos : (geo.lo + geo.hi) / 2;
@@ -16009,12 +16398,16 @@ function openLesson() {
   }
   render();
 }
-const keyHelp = () =>
+function keyHelp() {
+  const dialog = modal();
+  const fromSettings = dialog.open && dialog.querySelector(".prefs");
+  const scroll = dialog.scrollTop;
   pop(
     "键盘快捷键",
     [
       ["播放 / 暂停", "Space"],
-      ["上一句 / 下一句", "←　→"],
+      ["切换视图（聚焦页签）", "←　→"],
+      ["上一句 / 下一句（页签外）", "←　→"],
       ["循环选区", "L"],
       ["听整个选区", "Enter"],
       ["缩放音轨", "+　−"],
@@ -16025,6 +16418,21 @@ const keyHelp = () =>
       .map(([s, k]) => `<div class="line">${s}<kbd>${k}</kbd></div>`)
       .join(""),
   );
+  if (fromSettings) {
+    const back = document.createElement("button");
+    back.className = "btn";
+    back.textContent = "返回偏好设置";
+    back.onclick = e => {
+      e.stopPropagation();
+      preferences();
+      dialog.querySelector('[data-act="keys"]').focus({ preventScroll: true });
+      dialog.scrollTop = scroll;
+    };
+    dialog.querySelector(".spread").after(back);
+    dialog.scrollTop = 0;
+    back.focus({ preventScroll: true });
+  }
+}
 const screens = ["home", "sing", "library"];
 const orders = [
   { name: "顺序播放", icon: "sequence" },
@@ -16038,6 +16446,7 @@ function showOrder() {
   control.innerHTML = ic(icon);
   control.title = "整曲 · " + name + "，点击切换";
   control.setAttribute("aria-label", control.title);
+  syncScope();
 }
 function setOrder(value) {
   order = value;
@@ -16064,6 +16473,27 @@ function showQueue() {
 
 const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
   document.body.classList.contains("quiet");
+// The browser keeps a snapshot of the outgoing page. Only the current request
+// may replace the DOM, even when a second gesture arrives before capture.
+let pageTransition = null;
+function transitionPage(update, reverse = false) {
+  pageTransition?.skipTransition();
+  pageTransition = null;
+  document.documentElement.classList.toggle("backwards", reverse);
+  if (lessMotion() || !document.startViewTransition) {
+    document.documentElement.classList.remove("backwards");
+    return update();
+  }
+  const next = document.startViewTransition(() => {
+    if (pageTransition === next) update();
+  });
+  pageTransition = next;
+  next.finished.finally(() => {
+    if (pageTransition !== next) return;
+    pageTransition = null;
+    document.documentElement.classList.remove("backwards");
+  });
+}
 function reveal(node, transform) {
   if (!lessMotion()) node.animate([{ opacity: 0, transform }, { opacity: 1, transform: "none" }],
     { duration: 420, easing: "cubic-bezier(.19,.72,.23,1)" });
@@ -16090,15 +16520,14 @@ function showCover() {
   document.body.append(cover);
   cover.oncancel = e => e.preventDefault();
   cover.showModal();
-  reveal(cover, "scale(1.035)");
-  $("#enterArchive").onclick = e => {
+  if (!pageTransition) reveal(cover, "scale(1.035)");
+  $("#enterArchive").onclick = e => transitionPage(() => {
     cover.close();
     cover.remove();
-    act("home");
+    page = "home";
+    paint();
     if (!e.detail) $(".mast").focus({preventScroll: true});
-    reveal($("main"), "translateY(14px)");
-    reveal($("footer"), "translateY(100%)");
-  };
+  });
 }
 
 function bindNavigation() {
@@ -16108,17 +16537,20 @@ function bindNavigation() {
     const next = screens[screens.indexOf(page) + step];
     if (next) act(next);
   }
-  function lineAtPlayhead() {
-    return Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
-  }
   function moveLine(from, step) {
     const to = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
     if (to === from) return;
     const continuous = playing && action === "all";
     choose(to * 5, (to + 1) * 5, playing && !continuous);
     if (continuous) start(a, track.len, "all", 0);
-    reveal(lyrics, "translateY(" + Math.sign(step) * 16 + "px)");
   }
+  $(".tabs").onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation(); // Arrow keys elsewhere still select the adjacent phrase.
+    turn(e.key === "ArrowLeft" ? -1 : 1);
+    $(".tabs .picked").focus();
+  };
   bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
   paper.onpointerdown = e => {
     if (!e.isPrimary || e.button || e.target.closest(".waveBox,input,select,a,.tabs")) return;
@@ -16136,10 +16568,25 @@ function bindNavigation() {
       else { pointer = null; return; }
       paper.setPointerCapture(e.pointerId);
     }
-    if (pointer.axis === "y" && !lessMotion())
-      lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+    if (pointer.axis !== "y") return;
+    if (!lessMotion()) lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+    const step = Math.abs(dy) < 22 ? 0 : -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 90));
+    const target = clamp(pointer.from + step, 0, Math.ceil(track.len / 5) - 1);
+    if (pointer.target === target) return;
+    pointer.target = target;
+    // Only the title changes while dragging. Selection and playback wait for release.
+    const title = $(".lyTop b");
+    title.classList.toggle("linePreview", target !== pointer.from);
+    title.textContent = target === pointer.from ? track.name :
+      "第 " + (target + 1) + " 句 · " + tm(target * 5) + "　" +
+      (isDemo() ? track.lines[target] : "至 " + tm(Math.min(track.len, target * 5 + 5)));
   };
   function reset() {
+    const preview = $(".lyTop .linePreview");
+    if (preview) {
+      preview.classList.remove("linePreview");
+      preview.textContent = track.name;
+    }
     pointer = null;
     if (lyrics) lyrics.style.translate = "";
   }
@@ -16151,17 +16598,16 @@ function bindNavigation() {
   paper.onpointercancel = reset;
   paper.onpointerup = e => {
     if (pointer?.id !== e.pointerId) return;
-    const { axis, x, y, from } = pointer;
+    const { axis, x, y, from, target } = pointer;
+    if (axis === "y" && target != null && target !== from) moveLine(from, target - from);
     reset();
-    if (axis === "y" && Math.abs(y - e.clientY) >= 22)
-      moveLine(from, Math.sign(y - e.clientY) * Math.max(1, Math.round(Math.abs(y - e.clientY) / 90)));
     if (axis === "x" && Math.abs(x - e.clientX) >= 40) turn(Math.sign(x - e.clientX));
     if (axis === "up" && y - e.clientY > 65) act("studio");
   };
 }
 
 // Leave scrolling and chart gestures native until the desk itself reaches its edge.
-let lastWheel = -Infinity;
+let wheel;
 function bindDesk(browse) {
   const desk = $("#content"), paper = $(".paper");
   const canTurn = delta => {
@@ -16173,16 +16619,39 @@ function bindDesk(browse) {
   const blocked = "canvas,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
   desk.onwheel = e => {
     if (e.ctrlKey || modal().open || $("#cover")?.open || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
-    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    // Wheel events are pixels, lines or pages. Lock a gesture to one axis,
+    // including inertia that arrives after paint() has replaced the content.
+    if (!wheel || e.timeStamp - wheel.time > 180) wheel = { x: 0, y: 0, direction: 0 };
+    wheel.time = e.timeStamp;
+    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    wheel.x += e.deltaX * scale;
+    wheel.y += e.deltaY * scale;
+    if (!wheel.axis) {
+      const x = Math.abs(wheel.x), y = Math.abs(wheel.y);
+      if (Math.max(x, y) < 8 || Math.max(x, y) < Math.min(x, y) * 1.2) return;
+      wheel.axis = x > y ? "x" : "y";
+    }
+    const sideways = wheel.axis === "x";
     const lines = !sideways && e.target.closest(".lyrics");
-    const delta = sideways ? e.deltaX : e.deltaY;
-    if (!delta || (sideways && !paper)) return;
-    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) return;
+    const delta = wheel[wheel.axis], step = Math.sign(delta);
+    if (!step || (sideways && !paper)) return;
+    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) {
+      // Let the browser scroll long content. Its tail must not flip a page.
+      wheel.direction = step;
+      wheel[wheel.axis] = 0;
+      return;
+    }
     e.preventDefault();
-    if (Math.abs(delta) < 4 || performance.now() - lastWheel < (lines ? 200 : 620)) return;
-    lastWheel = performance.now();
-    if (lines || sideways) browse(lines, Math.sign(delta));
-    else act(adjacentPage(Math.sign(delta)));
+    // Drop the tail but accumulate actual reversals without a timeout.
+    if (step === wheel.direction) {
+      wheel[wheel.axis] = 0;
+      return;
+    }
+    if (Math.abs(delta) < 16) return;
+    wheel.direction = step;
+    wheel[wheel.axis] = 0;
+    if (lines || sideways) browse(lines, step);
+    else act(adjacentPage(step));
   };
   let start;
   desk.ontouchcancel = () => { start = null; };
@@ -16191,6 +16660,13 @@ function bindDesk(browse) {
     if (modal().open || $("#cover")?.open || e.touches.length !== 1 || e.target.closest(blocked + ",button,a")) return;
     const { clientX, clientY } = e.touches[0];
     start = { clientX, clientY, up: canTurn(1), down: canTurn(-1) };
+  };
+  // Stop native momentum only when a vertical gesture starts at a page boundary.
+  desk.ontouchmove = e => {
+    if (!start || !e.cancelable || e.touches.length !== 1) return;
+    const { clientX, clientY } = e.touches[0], dy = start.clientY - clientY;
+    if (Math.abs(dy) > Math.abs(start.clientX - clientX) * 1.5 &&
+        (dy > 0 ? start.up : start.down)) e.preventDefault();
   };
   desk.ontouchend = e => {
     if (!start || modal().open || $("#cover")?.open) return;
@@ -16204,14 +16680,15 @@ function bindDesk(browse) {
 
 function preferences() {
   pop("偏好设置", `<div class="prefs">
+    <p id="prefScope" role="status"></p>
     <label>整曲播放<select id="prefOrder">${orders.map((o,i) =>
       `<option value="${i}">${o.name}</option>`).join("")}</select></label>
-    <label>选区循环<input type="checkbox" id="prefLoop"></label>
+    <label>选区循环偏好<input type="checkbox" id="prefLoop"></label>
     <label>播放速度<select id="prefRate">${$("#rate").innerHTML}</select></label>
     <label>音量 <output id="volumeValue"></output><input type="range" id="prefVol" min="0" max="1" step=".01"></label>
     <label>练唱文字<select id="prefSize"><option value="normal">标准</option><option value="large">大字</option></select></label>
     <label>减少动态效果<input type="checkbox" id="prefMotion"></label>
-    <p>整曲播完后按所选模式切歌。练习时用“重听选区”，按 L 单独切换选区循环。</p>
+    <p>整曲播放按所选模式切歌。选区循环待用时，点“重听选区”才会循环。带前后听和片段回听只播一次。</p>
     <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
     <p>示范显示唱名，本地音频按五秒分段。音频仅在本机处理，设置和收藏仅在本页有效。</p>
     <button class="btn" data-act="keys">${ic("key")} 键盘快捷键</button></div>`);
@@ -16220,6 +16697,7 @@ function preferences() {
     field.value = value;
     field.onchange = () => change(field.value);
   };
+  syncScope();
   bind("#prefOrder", order, v => setOrder(+v));
   bind("#prefRate", rate, v => speed(+v));
   $("#prefLoop").checked = loop;
@@ -16233,9 +16711,7 @@ function preferences() {
   }
   display();
   slider.oninput = () => {
-    volume = +slider.value;
-    muted = false;
-    level();
+    setVolume(+slider.value);
     display();
   };
   motion.checked = lessMotion();
@@ -16253,9 +16729,8 @@ function keyboardAction(key, trigger) {
     .find(s => trigger.closest(s));
   const action = trigger.dataset.act;
   const selector = action && (scope || "") + ' [data-act="' + action + '"]';
-  act(key);
+  act(key, true);
   if (page === from || modal().open || $("#cover")?.open) return;
-
   const returning = focusTrail.findIndex(entry => entry.from === page);
   let target;
   if (returning < 0) focusTrail.push({ from, selector });
@@ -16269,12 +16744,15 @@ function keyboardAction(key, trigger) {
   if (!target) return;
   if (!target.matches("button")) target.tabIndex = -1;
   target.focus();
+
 }
 
 function act(key) {
+  const keyboard = arguments[1] === true;
   switch (key) {
     case "cover":
-      showCover();
+      pause();
+      transitionPage(() => { history.pushState(null, "", "#cover"); showCover(); }, true);
       break;
     case "order":
       setOrder((order + 1) % orders.length);
@@ -16283,14 +16761,19 @@ function act(key) {
     case "queue":
       showQueue();
       break;
-    case "lastDisc":
-    case "nextDisc":
-      openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
+    case "previewDiscs":
+      previewDiscs();
       break;
+    case "lastDisc":
+    case "nextDisc": {
+      const direction = key === "nextDisc" ? 1 : -1;
+      switchDisc((index + tracks.length + direction) % tracks.length, direction);
+      break;
+    }
     case "pageUp":
     case "pageDown": {
       const next = adjacentPage(key === "pageUp" ? -1 : 1);
-      if (next) act(next);
+      if (next) act(next, keyboard);
       break;
     }
     case "home":
@@ -16298,11 +16781,24 @@ function act(key) {
     case "library":
     case "studio":
     case "sing":
-    case "singToggle":
+    case "singToggle": {
       if (page !== "sing" && (key === "sing" || key === "singToggle")) singOrigin = page;
-      page = key === "singToggle" ? (page === "sing" ? singOrigin : "sing") : key;
-      paint();
+      const target = key === "singToggle" ? (page === "sing" ? singOrigin : "sing") : key;
+      const render = () => {
+        page = target;
+        paint();
+      };
+      if (keyboard) {
+        // Keep the keyboard focus on the new view within the same event.
+        pageTransition?.skipTransition();
+        pageTransition = null;
+        document.documentElement.classList.remove("backwards");
+        render();
+      } else if (pageTransition || page === "studio" || target === "studio") {
+        transitionPage(render, target === "home");
+      } else render();
       break;
+    }
 
     case "phrases":
       pop(
@@ -16369,6 +16865,9 @@ function act(key) {
       reference = !reference;
       redraw();
       break;
+    case "focusRange":
+      focusSelection();
+      break;
     case "fit":
       zoomTo(10 / track.len);
       break;
@@ -16408,6 +16907,10 @@ function act(key) {
         e.stopPropagation();
         openLesson();
       };
+      break;
+    case "undoSelection":
+    case "redoSelection":
+      restoreSelection(key === "undoSelection");
       break;
     case "save": {
       let i = marked();
@@ -16460,7 +16963,7 @@ document.addEventListener("click", (e) => {
   let btt = e.target.closest("button");
   if (!btt) return;
   let data = btt.dataset;
-  if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (modal().open && data.act !== "pick" && data.act !== "keys" && data.del == null) modal().close();
   if (data.review != null) {
     const row = report?.reviews?.[+data.review];
     if (row) start(row.start, row.end, "spot", a);
@@ -16480,12 +16983,17 @@ document.addEventListener("click", (e) => {
     }
   }
   if (data.view) {
+    $(".chart .hover").hidden = true;
     view = data.view;
     redraw();
   }
   if (data.track != null) {
-    if (page === "library") page = "home";
-    openTrack(+data.track);
+    if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
+      return previewDiscs(+data.track);
+    if (page === "library") {
+      page = "home";
+      openTrack(+data.track);
+    } else switchDisc(+data.track);
   }
   if (data.line != null) {
     let t = +data.line * 5;
@@ -16547,8 +17055,26 @@ window.addEventListener("resize", () =>
     drawWave();
   }),
 );
+window.addEventListener("popstate", () => {
+  const next = readView();
+  // Unrelated anchors in the same document do not navigate the player.
+  if (!next && location.hash && location.hash !== "#cover") return;
+  if (modal().open) modal().close();
+  const cover = $("#cover");
+  if (!next) {
+    if (!cover) showCover();
+    return;
+  }
+  if (cover) {
+    cover.close();
+    cover.remove();
+  }
+  if (next === "sing") singOrigin = practiceOrigin();
+  page = next;
+  paint();
+});
 openTrack(0);
-if (location.hash !== "#sing" && location.hash !== "#archive") showCover();
+if (!readView()) showCover();
 
 }
 </script></body></html>
