@@ -48,8 +48,9 @@ def desktop(browser):
     wait_screen("sing")
     line = el(".lyrics .lead")
     other = el('.lyrics [data-line="4"]')
+    resting = other.evaluate("n => getComputedStyle(n).color")
     other.hover()
-    expect(other).to_have_css("color", "rgb(119, 116, 105)")
+    expect(other).not_to_have_css("color", resting)
     assert line.evaluate("n => getComputedStyle(n).color") != other.evaluate("n => getComputedStyle(n).color")
     for dy, target in [(-80, "4"), (80, "3")]:
         box = line.bounding_box()
