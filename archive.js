@@ -231,6 +231,7 @@ let index = 0,
   pos = 16.36,
   view = "pitch",
   page = location.hash === "#sing" ? "sing" : "home",
+  singOrigin = "home",
   zoom = 1,
   offset = 11.36,
   reference = true,
@@ -447,7 +448,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${verticalNav()}${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
@@ -1089,6 +1090,7 @@ let savedViewport = null;
 function openTrack(i, fromBeginning = false) {
   savedViewport = null;
   stop();
+  if (i !== index) singOrigin = "home";
   track = tracks[i];
   index = i;
   if (isDemo()) buildDemo(track);
@@ -2244,7 +2246,8 @@ function act(key) {
     case "studio":
     case "sing":
     case "singToggle": {
-      const target = key === "singToggle" ? (page === "sing" ? "home" : "sing") : key;
+      if (page !== "sing" && (key === "sing" || key === "singToggle")) singOrigin = page;
+      const target = key === "singToggle" ? (page === "sing" ? singOrigin : "sing") : key;
       const render = () => {
         page = target;
         paint();
@@ -2482,7 +2485,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (
-    e.key.toLowerCase() === "f" &&
+    e.key.toLowerCase() === "f" && !e.repeat && !e.altKey &&
     !modal().open && !$("#cover")?.open &&
     !e.ctrlKey &&
     !e.metaKey &&
