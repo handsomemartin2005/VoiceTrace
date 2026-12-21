@@ -573,7 +573,7 @@ function studio() {
     `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
- <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
+ <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
  <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
  <div class="digest" aria-live="polite"></div>`;
   bindGraph();
@@ -1321,6 +1321,11 @@ function redraw() {
     x = (t) => L + ((t - lo) * W) / sw,
     time = (xx) => clamp(lo + ((xx - L) * sw) / W, lo, hi);
   geo = { x, time, L, W, H, lo, hi };
+  for (const grip of all(".chart .grip")) {
+    const t = grip.dataset.edge === "a" ? a : b;
+    grip.hidden = t < lo || t > hi;
+    grip.style.left = clamp(x(t), 22, w - 22) + "px";
+  }
   overview();
   let pitchMode = view === "pitch",
     dots = track.frames.slice(Math.floor(lo * 100), Math.ceil(hi * 100) + 1),
@@ -1488,18 +1493,32 @@ function bindGraph() {
     over = $(".over"),
     hover = $(".hover"),
     px = (e) => e.clientX - chart.getBoundingClientRect().left;
+  function boundary(xx) {
+    const t = geo.time(xx + drag.shift);
+    if (drag.edge === "a") return Math.min(t, b - 0.01);
+    if (drag.edge === "b") return Math.max(t, a + 0.01);
+    return t;
+  }
   chart.onpointerdown = (e) => {
-    if (e.button || px(e) < geo.L) return;
-    let coord = px(e),
-      edge = Math.abs(geo.x(a) - coord) < 6 ? "a" : Math.abs(geo.x(b) - coord) < 6 ? "b" : "";
+    const grip = e.target.closest(".grip");
+    if (drag || e.button || (!grip && px(e) < geo.L)) return;
+    const coord = px(e), left = Math.abs(geo.x(a) - coord), right = Math.abs(geo.x(b) - coord);
+    const edge = grip?.dataset.edge || (Math.min(left, right) < 6 ? (left <= right ? "a" : "b") : "");
+    const shift = grip ? geo.x(edge === "a" ? a : b) - coord : 0;
     chart.setPointerCapture(e.pointerId);
-    drag = { x: coord, at: geo.time(coord), edge };
+    drag = { x: coord, at: geo.time(coord), edge, shift, pointer: e.pointerId, grip };
     hover.hidden = true;
   };
   chart.onpointermove = (e) => {
     let xx = px(e),
       t = geo.time(xx);
-    if (drag && Math.abs(xx - drag.x) > 2) {
+    if (drag && drag.pointer !== e.pointerId) return;
+    if (drag?.edge) {
+      t = boundary(xx);
+      xx = geo.x(t);
+      if (drag.grip) drag.grip.style.left = clamp(xx, 22, chart.clientWidth - 22) + "px";
+    }
+    if (drag && (drag.edge || Math.abs(xx - drag.x) > 2)) {
       let el = $(".rubber");
       if (!el) {
         el = document.createElement("div");
@@ -1511,6 +1530,13 @@ function bindGraph() {
       let xx0 = drag.edge ? geo.x(drag.edge === "a" ? b : a) : drag.x;
       el.style.left = Math.min(xx0, xx) + "px";
       el.style.width = Math.abs(xx - xx0) + "px";
+    }
+    if (drag?.edge) {
+      hover.hidden = false;
+      hover.textContent = (drag.edge === "a" ? "起点 " : "终点 ") + tm(t, 1);
+      hover.style.top = drag.edge === "a" ? "62%" : "15%";
+      hover.style.left = clamp(xx - hover.offsetWidth / 2, 4, chart.clientWidth - hover.offsetWidth - 4) + "px";
+      return;
     }
     if (xx < geo.L) {
       hover.hidden = true;
@@ -1531,18 +1557,25 @@ function bindGraph() {
       Math.min(Math.abs(xx - geo.x(a)), Math.abs(xx - geo.x(b))) < 6 ? "ew-resize" : "crosshair";
   };
   chart.onpointerleave = () => (hover.hidden = true);
-  chart.onpointercancel = () => {
+  chart.onpointercancel = (e) => {
+    if (e && e.pointerId !== drag?.pointer) return;
+    if (drag?.grip) {
+      const x = geo.x(drag.edge === "a" ? a : b);
+      drag.grip.style.left = clamp(x, 22, chart.clientWidth - 22) + "px";
+    }
+    hover.style.top = "";
     drag = null;
     $(".rubber")?.remove();
     hover.hidden = true;
   };
   chart.onpointerup = (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pointer) return;
     let xx = px(e),
-      t = geo.time(xx),
-      { at, x, edge } = drag;
+      t = boundary(xx),
+      { at, x, edge, grip } = drag;
     chart.onpointercancel();
     if (Math.abs(xx - x) < 3) {
+      if (grip) return;
       if (isDemo() && e.clientY - chart.getBoundingClientRect().top >= geo.H) {
         let n = track.notes.find((n) => n.start <= t && n.end > t);
         if (n) {
@@ -1554,8 +1587,6 @@ function bindGraph() {
       seek(t);
       return;
     }
-    if (edge === "a") t = Math.min(t, b - 0.01);
-    if (edge === "b") t = Math.max(t, a + 0.01);
     let origin = edge ? (edge === "a" ? b : a) : at;
     choose(Math.min(t, origin), Math.max(t, origin), false, false);
   };
