@@ -1706,6 +1706,7 @@ nav .ic {
   transform: translate(1%, -7%);
 }
 .case,
+.departing,
 .shadow {
   position: absolute;
   inset: 0;
@@ -1713,7 +1714,8 @@ nav .ic {
     rotateY(calc(-9deg + var(--ry, 0deg))) rotateZ(-4deg);
   border-radius: 1cqw;
 }
-.case {
+.case,
+.departing {
   isolation: isolate;
   transition: transform 0.52s cubic-bezier(0.2, 0.7, 0.15, 1);
   cursor: grab;
@@ -3034,20 +3036,9 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
     margin: 0 5px;
   }
 }
-@keyframes changeDisc {
-  from {
-    opacity: 0.4;
-    translate: 0 20px;
-  }
-  to {
-    opacity: 1;
-    translate: none;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .swapped {
-    animation: changeDisc 0.32s ease-out;
-  }
+.departing {
+  z-index: 1;
+  pointer-events: none;
 }
 .toast {
   pointer-events: none;

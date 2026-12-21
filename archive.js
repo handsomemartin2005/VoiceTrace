@@ -431,8 +431,7 @@ function bindCase() {
     }
   };
 }
-let wheelTime = -999,
-  lastSleeve = 0;
+let wheelTime = -999;
 function deck() {
   geo = null;
   $("#content").innerHTML = `<div class="spreadBody">${cabinet()}<section class="paper">
@@ -462,8 +461,6 @@ function deck() {
  <div class="spread tail">${bt("detail", "判断依据与反馈", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
  </div>`
  }</section></div>`;
-  if (index !== lastSleeve) $(".case").classList.add("swapped");
-  lastSleeve = index;
   const panel = $(".paper .sheet, .paper .lyrics");
   panel.id = "deck-panel";
   panel.setAttribute("role", "tabpanel");
@@ -1153,6 +1150,40 @@ function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
 let savedViewport = null;
+function switchDisc(i, direction = 0) {
+  const outgoing = $(".case");
+  if (!outgoing?.offsetWidth || i === index || lessMotion()) return openTrack(i);
+  // Measure the stationary spine before paint replaces the cabinet. A preview can
+  // still be moving, so use the position of its actual artwork when visible.
+  const spine = direction ? null : $('.spine[data-track="' + i + '"]');
+  const preview = spine?.querySelector(".peek");
+  const from = preview && parseFloat(getComputedStyle(preview).opacity) > 0
+    ? preview.querySelector("img").getBoundingClientRect() : spine?.getBoundingClientRect();
+  const oldTray = getComputedStyle(outgoing).getPropertyValue("--tray");
+  for (const motion of outgoing.getAnimations()) motion.cancel();
+  openTrack(i);
+  const incoming = $(".case"), unit = $(".unit");
+  const box = unit.getBoundingClientRect();
+  const dx = from ? from.left + from.width / 2 - (box.left + box.width / 2) : direction * box.width * .36;
+  const dy = from ? from.top + from.height / 2 - (box.top + box.height / 2) : box.height * .08;
+  const sign = direction || (spine?.classList.contains("s2") ? 1 : -1);
+  // This transient cover has no controls or duplicate SVG ids. A subsequent
+  // paint removes it along with the old cabinet, without a deferred track swap.
+  outgoing.inert = true;
+  outgoing.className = "departing";
+  outgoing.querySelector("defs").remove();
+  outgoing.style.setProperty("--tray", oldTray);
+  unit.append(outgoing);
+  const exit = outgoing.animate([
+    { opacity: 1, translate: "none" },
+    { opacity: 0, translate: (-sign * 35) + "% -6%", scale: .84 },
+  ], { duration: 260, easing: "ease-out" });
+  exit.onfinish = exit.oncancel = () => outgoing.remove();
+  incoming.animate([
+    { translate: dx + "px " + dy + "px", scale: from ? .32 : .84, opacity: .55 },
+    { translate: "none", scale: 1, opacity: 1 },
+  ], { duration: 410, easing: "cubic-bezier(.19,.72,.23,1)" });
+}
 function openTrack(i, fromBeginning = false) {
   savedViewport = null;
   stop();
@@ -2354,9 +2385,11 @@ function act(key) {
       showQueue();
       break;
     case "lastDisc":
-    case "nextDisc":
-      openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
+    case "nextDisc": {
+      const direction = key === "nextDisc" ? 1 : -1;
+      switchDisc((index + tracks.length + direction) % tracks.length, direction);
       break;
+    }
     case "pageUp":
     case "pageDown": {
       const next = adjacentPage(key === "pageUp" ? -1 : 1);
@@ -2563,8 +2596,10 @@ document.addEventListener("click", (e) => {
     redraw();
   }
   if (data.track != null) {
-    if (page === "library") page = "home";
-    openTrack(+data.track);
+    if (page === "library") {
+      page = "home";
+      openTrack(+data.track);
+    } else switchDisc(+data.track);
   }
   if (data.line != null) {
     let t = +data.line * 5;
