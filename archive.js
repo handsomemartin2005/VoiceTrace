@@ -2247,10 +2247,25 @@ function bindNavigation() {
       else { pointer = null; return; }
       paper.setPointerCapture(e.pointerId);
     }
-    if (pointer.axis === "y" && !lessMotion())
-      lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+    if (pointer.axis !== "y") return;
+    if (!lessMotion()) lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+    const step = Math.abs(dy) < 22 ? 0 : -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 90));
+    const target = clamp(pointer.from + step, 0, Math.ceil(track.len / 5) - 1);
+    if (pointer.target === target) return;
+    pointer.target = target;
+    // Only the title changes while dragging. Selection and playback wait for release.
+    const title = $(".lyTop b");
+    title.classList.toggle("linePreview", target !== pointer.from);
+    title.textContent = target === pointer.from ? track.name :
+      "第 " + (target + 1) + " 句 · " + tm(target * 5) + "　" +
+      (isDemo() ? track.lines[target] : "至 " + tm(Math.min(track.len, target * 5 + 5)));
   };
   function reset() {
+    const preview = $(".lyTop .linePreview");
+    if (preview) {
+      preview.classList.remove("linePreview");
+      preview.textContent = track.name;
+    }
     pointer = null;
     if (lyrics) lyrics.style.translate = "";
   }
@@ -2262,9 +2277,8 @@ function bindNavigation() {
   paper.onpointercancel = reset;
   paper.onpointerup = e => {
     if (pointer?.id !== e.pointerId) return;
-    const { axis, x, y, from } = pointer;
-    if (axis === "y" && Math.abs(y - e.clientY) >= 22)
-      moveLine(from, Math.sign(y - e.clientY) * Math.max(1, Math.round(Math.abs(y - e.clientY) / 90)));
+    const { axis, x, y, from, target } = pointer;
+    if (axis === "y" && target != null && target !== from) moveLine(from, target - from);
     reset();
     if (axis === "x" && Math.abs(x - e.clientX) >= 40) turn(Math.sign(x - e.clientX));
     if (axis === "up" && y - e.clientY > 65) act("studio");
