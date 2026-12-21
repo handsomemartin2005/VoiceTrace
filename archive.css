@@ -2586,12 +2586,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   .paper {
     --gap: 16px;
   }
-  .tabs span {
-    font-size: 0.76em;
-  }
-  .specs .micro {
-    font-size: 9px;
-  }
   .unit {
     width: 90%;
   }
@@ -2727,10 +2721,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   .editor .mast strong {
     font-size: 21px;
   }
-  .mast small {
-    font-size: 7px;
-    letter-spacing: 0.05em;
-  }
   header nav {
     width: 100%;
     gap: 0;
@@ -2793,7 +2783,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
     gap: 4px;
   }
   .specs .micro {
-    font-size: 8px;
     letter-spacing: 0;
   }
   .specs b {
@@ -2907,9 +2896,6 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   .stripe .ic,
   .current img.album {
     display: none;
-  }
-  .specs .micro {
-    font-size: 7px;
   }
   .specs b {
     font-size: 12px;
@@ -3149,7 +3135,6 @@ header nav a {
   }
   .focus .lyTop b {
     margin: 0;
-    font-size: clamp(20px, 5.7vw, 26px);
   }
   .focus .lyTop button,
   .focus #popup [data-act="close"],
@@ -3325,21 +3310,59 @@ header nav a {
 
 /* Record jacket and playback desk */
 :root {
-  --type: Bahnschrift, "Avenir Next", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --num: var(--type);
+  --type: Bahnschrift, "Avenir Next", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --num: Consolas, "SFMono-Regular", "Liberation Mono", monospace;
+  --size-heading: clamp(25px, 2.3vw, 46px);
+  --size-track: clamp(20px, 1.75vw, 34px);
+  --size-action: clamp(13px, 1.07vw, 19px);
+  --size-caption: clamp(11px, .88vw, 14px);
+  --size-time: clamp(13px, 1vw, 16px);
+  --weight-title: 650;
+  --weight-action: 600;
+  --weight-caption: 500;
 }
-body, .tabs span, .micro, .scale, #interval, .catalog strong, .current .text:before,
-.mast small, .mast strong, .skip, .catalog small {
+body, .tabs span, .micro, .current .text:before, .mast small, .mast strong, .catalog small {
   font-family: var(--type);
 }
+.middle time, .middle > span, .ruler .times, .meta span:first-child, .queueList time,
+.scale, #interval, .catalog strong, .catalog .skip span, .coverTrack b, .tabs sup {
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.middle time, .middle > span, .ruler .times, .queueList time { font-size: var(--size-time) }
 .mast strong {
-  font-weight: 650;
+  font-weight: var(--weight-title);
   letter-spacing: -.025em;
   -webkit-text-stroke: 0;
 }
-.mast small { font-size: clamp(10px, .85vw, 14px); font-weight: 450; letter-spacing: .1em }
+.mast small { letter-spacing: .05em }
+.mast small, .catalog small, .catalog .skip span, .tabs sup, .tabs span, .micro, .scale,
+#interval, .current .text small, .current .text:before, .editor .meta {
+  font-size: var(--size-caption);
+  font-weight: var(--weight-caption);
+}
+.actions .btn, .tabs button, header nav button, header nav a, .albumtop .btn, .practice .labelBtn {
+  font-size: var(--size-action);
+  font-weight: var(--weight-action);
+}
+.tabs .picked { font-weight: var(--weight-title) }
+@media (max-width: 520px) {
+  .specs { grid-template-columns: repeat(2, 1fr); gap: 10px }
+}
+@media (max-width: 410px) {
+  .mast small { display: none }
+}
 .mast strong span { color: var(--brand); font-weight: 300 }
-.sheet h1, .lyTop b, .albumtop h1 { font-weight: 630; letter-spacing: .025em }
+.sheet h1, .lyTop b, .albumtop h1, .current .text b {
+  font-weight: var(--weight-title);
+  letter-spacing: .015em;
+}
+.sheet h1 { font-size: var(--size-heading) }
+.lyTop b, .editor .albumtop h1 { font-size: var(--size-track) }
+.current .text b { font-size: var(--size-action) }
 body:has(#cover[open]) { overflow: hidden }
 #cover {
   width: 100%;
@@ -3374,7 +3397,7 @@ body:has(#cover[open]) { overflow: hidden }
 }
 .sleeveTitle strong {
   display: block;
-  font: 600 8.6vw/1.26 var(--type);
+  font: var(--weight-action) 8.6vw/1.26 var(--type);
   letter-spacing: -.055em;
 }
 .coverTrack {

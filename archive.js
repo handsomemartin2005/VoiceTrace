@@ -1136,14 +1136,19 @@ function brush(box) {
     c.strokeStyle = color;
     c.stroke();
   }
-  function txt(t, x, y, color, size = 12, align = "center", weight = 400) {
-    c.font = weight + " " + size + 'px "Segoe UI","Microsoft YaHei UI",sans-serif';
+  const style = getComputedStyle(el);
+  const type = style.getPropertyValue("--type"), numbers = style.getPropertyValue("--num");
+  function font(size, numeric, weight = 500) {
+    c.font = weight + " " + size + "px " + (numeric ? numbers : type);
+  }
+  function txt(t, x, y, color, size = 12, align = "center") {
+    font(size, /\d/.test(t));
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = "middle";
     c.fillText(t, x, y);
   }
-  return { c, w, h, rect, ln, txt };
+  return { c, w, h, rect, ln, txt, font };
 }
 function overview() {
   const { w, h, rect, ln } = brush(".over"),
@@ -1189,7 +1194,7 @@ function redraw() {
   focus.setAttribute("aria-label", focus.title);
   focus.setAttribute("aria-pressed", String(!!savedViewport));
   focus.classList.toggle("on", !!savedViewport);
-  const { c, w, h, rect, ln, txt } = brush(".chart"),
+  const { c, w, h, rect, ln, txt, font } = brush(".chart"),
     L = w < 600 ? 39 : 62,
     W = w - L,
     H = h - (isDemo() ? 36 : 0),
@@ -1221,7 +1226,8 @@ function redraw() {
   }
   let dh = (H - T) / (max - min + 1),
     Y = (n) => T + (max - n + 0.5) * dh,
-    wide = dh >= 13;
+    wide = dh >= 13,
+    lastLabelY = H + 6;
   rect(0, 0, w, T, "#23242a");
   rect(0, T, L, H - T, "#22242a");
   const tick =
@@ -1236,37 +1242,42 @@ function redraw() {
       }
       if (!black) {
         ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
-        if (wide || n % 12 === 0 || n % 12 === 7 || n % 12 === 4)
-          txt(
-            pitch(n),
-            L - 9,
-            y + 1,
-            n % 12 === 0 ? "#e1e2e9" : "#a3a6b2",
-            w < 600 ? 10 : 11,
-            "right",
-            500,
-          );
+        if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
+          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
+          lastLabelY = y;
+        }
       }
       ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
     } else if (n % 10 === 0) {
       ln(L, y, w, y, "#ffffff17");
-      txt(n + "", L - 10, clamp(y, T + 8, H - 7), "#a6a7af", 11, "right");
+      const labelY = clamp(y, T + 8, H - 7);
+      if (lastLabelY - labelY >= 13) {
+        txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
+        lastLabelY = labelY;
+      }
     }
   }
   txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
+  // Prefer centered labels; beside a handle, try its outer edge first.
+  const tickSize = 12;
+  let lastLabelEnd = L;
+  font(tickSize, true);
   for (let n = Math.ceil((lo - 0.00001) / (tick / 4)); (n * tick) / 4 <= hi; n++) {
     let t = (n * tick) / 4,
       xx = x(t);
     ln(xx, T - (n % 4 ? 4 : 7), xx, T, n % 4 ? "#ffffff37" : "#ffffff56");
     if (n % 4 === 0) {
-      if (xx > L + 15 && xx < w - 16)
-        txt(
-          tick >= 1 ? tm(t) : t.toFixed(2),
-          Math.abs(xx - x(a)) < 18 || Math.abs(xx - x(b)) < 18 ? xx + 23 : xx,
-          12,
-          "#abaeb9",
-          11.5,
-        );
+      const label = tick >= 1 ? tm(t) : t.toFixed(2);
+      const half = c.measureText(label).width / 2 + 4;
+      const direction = Math.abs(xx - x(a)) < Math.abs(xx - x(b)) ? -1 : 1;
+      const step = direction * (half + 4);
+      const center = [xx, xx + step, xx - step].find((p) =>
+        p - half >= lastLabelEnd && p + half <= w &&
+        Math.min(Math.abs(p - x(a)), Math.abs(p - x(b))) >= half + 3);
+      if (center != null) {
+        txt(label, center, 12, "#abaeb9", tickSize);
+        lastLabelEnd = center + half;
+      }
       ln(xx, T, xx, H, "#ffffff0f");
     }
   }
@@ -1326,8 +1337,6 @@ function redraw() {
           H + (h - H) / 2,
           n.start >= a - 0.001 && n.start < b ? "#ffae8b" : "#adb0bc",
           Math.min(15, wide * 0.55),
-          "center",
-          500,
         );
         ln(x(n.start), H + 9, x(n.start), h - 9, "#ffffff10");
       }
