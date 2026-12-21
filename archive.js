@@ -1298,11 +1298,16 @@ function bindGraph() {
       hover.hidden = true;
       return;
     }
-    let idx = Math.floor(t * 100),
-      f = track.frames[idx]?.f;
+    const frame = track.frames[Math.floor(t * 100)];
+    const f = frame?.f, db = frame?.db;
+    let reading = "";
+    if (view === "volume") {
+      if (Number.isFinite(db)) reading = db.toFixed(1) + " dB";
+    } else if (Number.isFinite(f) && f > 0) {
+      reading = pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz";
+    }
     hover.hidden = false;
-    hover.textContent =
-      tm(t, 1) + (f > 0 ? "　" + pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz" : "");
+    hover.textContent = tm(t, 1) + (reading ? "　" + reading : "");
     hover.style.left = clamp(xx + 12, geo.L, chart.clientWidth - hover.offsetWidth - 4) + "px";
     chart.style.cursor =
       Math.min(Math.abs(xx - geo.x(a)), Math.abs(xx - geo.x(b))) < 6 ? "ew-resize" : "crosshair";
@@ -2281,6 +2286,7 @@ document.addEventListener("click", (e) => {
   if (data.queue != null) return playTrack(+data.queue);
   if (data.act) act(data.act);
   if (data.view) {
+    $(".chart .hover").hidden = true;
     view = data.view;
     redraw();
   }
