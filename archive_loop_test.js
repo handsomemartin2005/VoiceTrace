@@ -10,7 +10,8 @@ function block(from, to) {
   assert(start >= 0 && end > start);
   return text.slice(start, end);
 }
-const code = block('function bottom()', 'function studio()') +
+const code = block('function labelAction(', 'function level()') +
+  block('function bottom()', 'function studio()') +
   block('function update()', 'function span()') +
   block('function act(key)', 'document.addEventListener("click"');
 
@@ -26,7 +27,7 @@ function player(loop = false, pos = 2) {
     }
   };
   const p = {
-    $: id => ui[id] ??= { classList: { toggle() {} }, setAttribute(k, v) { this[k] = v },
+    $: id => ui[id] ??= { classList: { toggle() {} }, insertAdjacentHTML() {}, getAttribute(k) { return this[k] }, setAttribute(k, v) { this[k] = v },
       style: { setProperty() {} }, setPointerCapture() {} },
     all: () => [], document: { body: { classList: { toggle() {} } } },
     image() {}, bt() {}, esc() {}, showOrder() {}, muted: false, volume: 1,
@@ -34,6 +35,7 @@ function player(loop = false, pos = 2) {
     ic() {}, level() {}, say() {}, engine() {}, stageTitle: () => '选段',
     requestAnimationFrame(fn) { frame = fn }, cancelAnimationFrame() { frame = null },
     track: { len: 9, buffer: {} }, report: { spot: [3, 4] }, ctx, gain: {},
+    order: 0, orders: [{ name: '顺序播放' }],
     a: 2, b: 6, pos, loop, playing: false, paused: false, rate: 1, action: null,
     source: null, raf: null, geo: null, drag: null, page: 'studio'
   };
@@ -45,6 +47,7 @@ for (const mode of ['context', 'spot']) {
   for (const pause of [false, true]) {
     const p = player();
     p.act(mode);
+    assert.equal(p.ui['[data-act=play]']['aria-label'], '暂停播放');
     p.advance(mode === 'context' ? 2.5 : .5);
     assert.equal(p.pos, 3.5);
     if (pause) p.act('play');
@@ -75,6 +78,12 @@ for (const mode of ['context', 'spot']) {
   preview.source.onended();
   assert(!preview.playing && preview.loop && preview.calls.length === 1);
 }
+const word = player(true);
+word.start(3, 3.25, 'word', 3);
+assert.match(word.ui['#playScope'].textContent, /单音一次/);
+assert.equal(word.ui['#tracksub'].textContent, '单音一次');
+word.source.onended();
+assert(!word.playing && word.calls.length === 1 && word.loop);
 const range = player();
 range.act('only');
 range.advance(1);
