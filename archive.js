@@ -512,14 +512,12 @@ function drawWave(l = a, r = b) {
 }
 function bottom() {
   $("footer").innerHTML =
-    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲或暂停，暂停后继续", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "静音", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
   $("footer").insertAdjacentHTML("beforeend", '<small id="playScope" role="status"></small>');
   showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
-    volume = +e.target.value;
-    muted = false;
-    level();
+    setVolume(+e.target.value);
   };
   $("#progress").oninput = (e) => seek(+e.target.value);
   sync();
@@ -792,11 +790,25 @@ function engine() {
   gain.gain.value = muted ? 0 : volume;
   return ctx;
 }
+function setVolume(value) {
+  // Retain the last audible setting so unmute also works after dragging to zero.
+  muted = value === 0;
+  if (!muted) volume = value;
+  level();
+}
+function labelAction(button, label) {
+  if (button.getAttribute("aria-label") === label) return;
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
 function level() {
   if (gain) gain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.015);
   $("#vol").style.setProperty("--pct", (muted ? 0 : volume * 100) + "%");
   $("#vol").value = muted ? 0 : volume;
-  $("[data-act=mute]").innerHTML = ic(muted || !volume ? "silent" : "vol");
+  const button = $("[data-act=mute]");
+  button.innerHTML = ic(muted ? "silent" : "vol");
+  labelAction(button, muted ? "解除静音" : "静音");
+  button.setAttribute("aria-pressed", String(muted));
 }
 function speed(r) {
   if (playing) {
@@ -829,7 +841,11 @@ function update() {
 function sync() {
   document.body.classList.toggle("running", playing);
   if (!$("footer .play")) return;
-  $("[data-act=play]").innerHTML = ic(playing ? "pause" : "play");
+  const playButton = $("[data-act=play]");
+  playButton.innerHTML = ic(playing ? "pause" : "play");
+  const resume = paused && pos < until - 0.001;
+  const scope = { all: "整曲", range: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
+  labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
   syncScope();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
@@ -2062,9 +2078,7 @@ function preferences() {
   }
   display();
   slider.oninput = () => {
-    volume = +slider.value;
-    muted = false;
-    level();
+    setVolume(+slider.value);
     display();
   };
   motion.checked = lessMotion();
