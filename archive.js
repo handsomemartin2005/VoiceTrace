@@ -493,18 +493,22 @@ function brief() {
   drawWave();
 }
 function drawWave(l = a, r = b) {
-  if (!$(".waveBox")) return;
+  const wave = $(".waveBox");
+  if (!wave) return;
+  const palette = getComputedStyle(wave);
+  const accent = palette.getPropertyValue("--brand");
+  const muted = palette.getPropertyValue("--wave");
   let { rect, w, h, ln } = brush(".waveBox");
   let left = (Math.min(l, r) * w) / track.len,
     right = (Math.max(l, r) * w) / track.len;
-  rect(left, 0, right - left, h, "#ffb0464d");
-  ln(0, h / 2, w, h / 2, "#88877740");
+  rect(left, 0, right - left, h, palette.getPropertyValue("--wave-band"));
+  ln(0, h / 2, w, h / 2, palette.getPropertyValue("--hair"));
   for (let x = 1; x < w; x += 2.6) {
     let peak = track.wave[Math.floor((x / w) * track.wave.length)] || 0,
       mag = Math.max(1, peak * h * 0.44 * (0.78 + 0.22 * sin(x * 7)));
-    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? "#ad5509" : "#303a36");
+    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? accent : muted);
   }
-  for (let x of [left, right]) ln(x, 0, x, h, "#d58e23");
+  for (let x of [left, right]) ln(x, 0, x, h, accent);
 }
 function bottom() {
   $("footer").innerHTML =
