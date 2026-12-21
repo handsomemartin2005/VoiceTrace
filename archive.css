@@ -3597,3 +3597,74 @@ footer .middle { padding-bottom: 10px }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
+
+/* Vertical navigation and the selected take's listening plan. */
+.page-route {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mid);
+}
+.page-route .num { color: var(--brand); font-weight: 650 }
+.page-route button { width: 40px; height: 40px; color: var(--ink) }
+.page-route [data-act=pageUp] .ic { rotate: -90deg }
+.page-route [data-act=pageDown] .ic { rotate: 90deg }
+.lyTop b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.feedback-page {
+  width: min(1100px, 92vw);
+  margin: 0 auto 32px;
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: center;
+  gap: 6vw;
+  overflow-wrap: anywhere;
+}
+.feedback-take { padding: 0 3vw }
+.feedback-take .album {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  margin-bottom: 24px;
+  box-shadow: 0 12px 25px #0002;
+}
+.feedback-take h2 { margin: 3px 0 8px; font-size: 23px }
+.feedback-take .times { color: var(--mid) }
+.feedback-plan {
+  background: var(--paper);
+  padding: clamp(20px, 3vw, 44px);
+  font-size: 16px;
+}
+.feedback-plan h1 { font-size: clamp(23px, 2.4vw, 34px) }
+.feedback-copy section { border-top: 1px solid var(--hair); margin-top: 18px; padding-top: 18px }
+.feedback-copy p { margin: 9px 0; color: var(--mid); line-height: 1.65 }
+.feedback-copy .hear { margin: 0; padding: 6px 0; color: var(--brand) }
+.feedback-copy .labelBtn { font-size: 14px }
+.feedback-plan .row { margin-top: 20px; flex-wrap: wrap }
+@media (max-width: 1060px) {
+  .page-route span:last-of-type { display: none }
+  .page-route { gap: 3px }
+}
+@media (max-width: 900px) {
+  header.spread:has(.page-route) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: space-evenly;
+    gap: 0;
+  }
+  header:has(.page-route) nav { grid-column: 1 / -1; width: 100% }
+  header:has(.page-route) .mast { justify-self: start }
+  header:has(.page-route) .mast small { display: none }
+  header .page-route { justify-self: end }
+  .page-route button { width: 44px; height: 44px }
+  .focus .lyTop { gap: 4px }
+  .feedback-copy :is(.hear, .labelBtn) { min-height: 44px }
+  .feedback-page { grid-template-columns: 1fr; gap: 20px }
+  .feedback-take { display: flex; align-items: center; gap: 18px; padding: 0 }
+  .feedback-take .album { flex: none; width: 76px; height: 76px; margin: 0 }
+  .feedback-take h2 { font-size: 19px; margin: 2px 0 }
+  .feedback-plan { font-size: 15px }
+  .feedback-plan .btn { padding: 10px }
+}
