@@ -487,6 +487,24 @@ header .ic {
 .selname .ic {
   width: 16px;
 }
+.times [data-boundary] {
+  cursor: ew-resize;
+  border-bottom: 1px dotted currentColor;
+  border-radius: 3px;
+  position: relative;
+}
+.times [data-boundary]:focus-visible::after {
+  content: "← →  0.01 秒";
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #171821;
+  color: #fff;
+  padding: 5px 8px;
+  z-index: 4;
+}
 .times {
   color: #d8d9df;
   font-size: 13px;
