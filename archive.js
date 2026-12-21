@@ -500,7 +500,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button><button class="rounds" data-act="rounds" aria-pressed="false">跟练</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
           <div class="trackFilters">
@@ -786,6 +786,7 @@ function feedbackSummary(d) {
 }
 function paint() {
   browseLine = null;
+  if (rounds && page !== "sing") stop();
   drag = null;
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
@@ -1084,10 +1085,31 @@ function level() {
   labelAction(button, muted ? "解除静音" : "静音");
   button.setAttribute("aria-pressed", String(muted));
 }
+// During a planned gap the next source is scheduled, but its playhead stays at A.
+let rounds = null;
+function playbackPosition() {
+  return Math.min(until, started + Math.max(0, ctx.currentTime - when) * rate);
+}
+function roundStatus() {
+  const button = $(".rounds");
+  if (!button) return;
+  let text = "跟练";
+  if (rounds) {
+    const gap = when - ctx.currentTime;
+    const number = gap > 0 ? rounds.number - 1 : rounds.number;
+    const left = gap > 0 ? gap : (until - pos) / rate;
+    text = number + "/" + rounds.count + " 遍 · " + (gap > 0 ? "留白 " : "剩余 ") +
+      Math.ceil(left) + " 秒 · 停止";
+  }
+  if (button.textContent !== text) {
+    button.textContent = text;
+    button.setAttribute("aria-pressed", String(!!rounds));
+  }
+}
 function speed(r) {
   if (playing) {
-    pos = Math.min(until, started + (ctx.currentTime - when) * rate);
-    when = ctx.currentTime;
+    pos = playbackPosition();
+    when = Math.max(when, ctx.currentTime);
     started = pos;
     source.playbackRate.value = r;
   }
@@ -1129,7 +1151,7 @@ function sync() {
   const playButton = $("[data-act=play]");
   playButton.innerHTML = ic(playing ? "pause" : "play");
   const resume = paused && pos < until - 0.001;
-  const scope = { all: "整曲", range: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
+  const scope = { round: "逐句跟练", all: "整曲", range: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
   labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
   syncScope();
   all("[data-act=save]").forEach((e) => {
@@ -1147,7 +1169,7 @@ function syncScope() {
   const selection = scope === "range";
   const mode = orders[order].name;
   const descriptions = {
-    word: "单音一次", spot: "片段一次", context: "带前后听一次",
+    round: "逐句跟练", word: "单音一次", spot: "片段一次", context: "带前后听一次",
     range: loop ? "选区循环" : "选区播放", all: "整曲播放",
   };
   $("#tracksub").textContent = playing ? descriptions[scope] : paused ? "已暂停" : stageTitle();
@@ -1164,6 +1186,10 @@ function syncScope() {
   toggle.setAttribute("aria-label", toggle.title);
 }
 function stop() {
+  if (rounds) {
+    rounds = null;
+    roundStatus();
+  }
   playing = false;
   paused = false;
   cancelAnimationFrame(raf);
@@ -1178,13 +1204,14 @@ function stop() {
 }
 function pause() {
   if (!playing) return;
-  pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+  pos = playbackPosition();
   stop();
   paused = true;
   sync();
 }
-function start(t, end, what = "range", reset = t) {
+function start(t, end, what = "range", reset = t, plan = null) {
   stop();
+  rounds = plan;
   engine();
   let buf = track.buffer;
   if (!buf) {
@@ -1200,10 +1227,16 @@ function start(t, end, what = "range", reset = t) {
   action = what;
   until = end;
   listenFrom = reset;
-  when = ctx.currentTime;
+  // Keep a single owned source, including during silence. stop() cancels it
+  // just like audible playback. No timeout can revive an old practice plan.
+  when = ctx.currentTime + (rounds && rounds.number > 1 ? rounds.gap : 0);
   playing = true;
   source.onended = () => {
     if (!playing) return;
+    if (rounds && rounds.number < rounds.count) {
+      start(a, b, "round", a, { ...rounds, number: rounds.number + 1 });
+      return;
+    }
     if (action === "all") {
       const next = nextInQueue();
       if (next != null) {
@@ -1227,7 +1260,8 @@ function start(t, end, what = "range", reset = t) {
   sync();
   function tick() {
     if (!playing) return;
-    pos = Math.min(until, started + (ctx.currentTime - when) * rate);
+    pos = playbackPosition();
+    if (rounds) roundStatus();
     if (page === "studio" && !drag && geo && (pos > geo.hi || pos < geo.lo)) {
       offset = pos - 0.18 * span();
       redraw();
@@ -1244,7 +1278,7 @@ function play() {
   start(pos, track.len, "all", 0);
 }
 function seek(t) {
-  const was = playing, resume = paused;
+  const was = playing && !rounds, resume = paused;
   stop();
   // A range with step=.01 may end a few samples short of the recording.
   pos = t > track.len - .01 ? track.len : clamp(t, 0, track.len);
@@ -1282,6 +1316,7 @@ function restoreSelection(back) {
 function choose(l, r, audio = false, center = true, remember = true) {
   if (browseLine !== null) browseTo(null);
   showQueueSelection("");
+  if (rounds) audio = false;
   stop();
   const left = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
   const right = clamp(Math.round(r * 16000) / 16000, left + 0.01, track.len);
@@ -2863,6 +2898,25 @@ function act(key) {
       redraw();
       sync();
       $(".ruler [data-act=only]").focus({ preventScroll: true });
+      break;
+    case "rounds":
+      if (rounds) {
+        stop();
+        pos = a;
+        sync();
+        break;
+      }
+      pop("逐句跟练", `<div class="prefs">
+        <p>跟练选区 ${tm(a, 1)} – ${tm(b, 1)}，每遍之间留出自己唱的时间。最后一遍结束后自动停止。</p>
+        <label>重听次数<select id="roundCount">${[1, 2, 3, 5, 8].map(n =>
+          `<option value="${n}" ${n === 3 ? "selected" : ""}>${n} 遍</option>`).join("")}</select></label>
+        <label>句间留白<select id="roundGap">${[0, 1, 2, 3, 5, 10].map(n =>
+          `<option value="${n}" ${n === 2 ? "selected" : ""}>${n} 秒</option>`).join("")}</select></label>
+        <p>不录音，不更改选区循环。暂停或离开练唱会取消余下轮次。</p>
+        <button class="btn solid" data-act="beginRounds">开始跟练</button></div>`);
+      break;
+    case "beginRounds":
+      start(a, b, "round", a, { number: 1, count: +$("#roundCount").value, gap: +$("#roundGap").value });
       break;
     case "only":
       start(a, b, "range", a);

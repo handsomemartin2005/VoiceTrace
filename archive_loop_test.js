@@ -12,6 +12,7 @@ function block(from, to) {
 }
 const code = block('function labelAction(', 'function level()') +
   block('function bottom()', 'function studio()') +
+  block('let rounds = null;', 'function speed(') +
   block('function update()', 'function span()') +
   block('function act(key)', 'document.addEventListener("click"');
 
@@ -99,6 +100,28 @@ for (const [mode, elapsed] of [['play', 3], ['context', .2]]) {
   p.act('loop');
   assert.deepEqual(p.calls.at(-1), [2, 4]);
 }
+const practice = player(true);
+practice.start(2, 6, 'round', 2, { number: 1, count: 3, gap: 2 });
+for (const finish of [4, 10]) {
+  practice.ctx.currentTime = finish;
+  practice.source.onended();
+  assert.equal(practice.when, finish + 2);
+  practice.advance(1);
+  assert.equal(practice.pos, 2, 'stay on the start boundary during a gap');
+}
+practice.ctx.currentTime = 16;
+practice.source.onended();
+assert.deepEqual(practice.calls, [[2, 4], [2, 4], [2, 4]]);
+assert(!practice.playing && practice.loop);
+const cancelPlan = player();
+cancelPlan.start(2, 6, 'round', 2, { number: 1, count: 3, gap: 2 });
+cancelPlan.advance(4);
+cancelPlan.source.onended();
+const pending = cancelPlan.source;
+cancelPlan.pause();
+assert(pending.stopped && pending.onended === null);
+assert.equal(cancelPlan.pos, 2);
+
 console.log('PASS archive one-off previews, active and paused loop switching, range and full track.');
 
 function dragProgress(p, end, cancel = false) {
