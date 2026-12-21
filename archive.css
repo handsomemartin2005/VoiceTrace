@@ -3053,8 +3053,15 @@ header nav a {
   header nav {
     width: 100%;
   }
-  header nav button:last-child span {
+  header nav [data-act="settings"] span {
     display: none;
+  }
+}
+@media (max-width: 900px) {
+  header nav [data-act="settings"] {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 }
 @media (max-width: 380px) {
