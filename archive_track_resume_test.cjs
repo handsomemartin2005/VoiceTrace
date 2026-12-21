@@ -5,7 +5,8 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--mute-audio'] });
+  // Render canvases in software for repeatable, byte-exact pixel comparisons.
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--mute-audio', '--disable-accelerated-2d-canvas'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
     const errors = [];
