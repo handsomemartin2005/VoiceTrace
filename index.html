@@ -986,6 +986,23 @@ header .ic {
 .tools .ic {
   width: 17px;
 }
+.markRail {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  pointer-events: none;
+}
+.markRail button {
+  position: absolute;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 24px;
+  border-radius: 0 0 9px 9px;
+  font: 12px var(--num);
+  background: #ffb493;
+  color: #231716;
+  pointer-events: auto;
+}
 .over {
   height: 58px;
   position: relative;
@@ -14776,6 +14793,7 @@ const image = (t, size = "album") => `<img alt="" src="${t.art}" class="${size}"
 const serial = (n = index) => String(n + 1).padStart(3, "0"),
   alias = () => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][track.kind];
 function updateMarkCount() {
+  renderMarks();
   if ($("#fav")) $("#fav").textContent = marks.length || "";
 }
 // Vertical steps share the first and last views with the horizontal deck.
@@ -15051,7 +15069,7 @@ function studio() {
   $("#content").innerHTML =
     `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
- <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
+ <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
  <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
  <div class="digest" aria-live="polite"></div>`;
@@ -15762,7 +15780,43 @@ function brush(box) {
   }
   return { c, w, h, rect, ln, txt, font };
 }
+function renderMarks() {
+  const rail = $(".markRail");
+  if (!rail) return;
+  const width = rail.clientWidth;
+  const pins = [];
+  marks.forEach((m, i) => {
+    if (m.track === track) pins.push({
+      i, x: clamp(m.a * width / track.len, 13, width - 13),
+      label: tm(m.a, 1) + " – " + tm(m.b, 1),
+    });
+  });
+  const groups = [];
+  for (const pin of pins.sort((l, r) => l.x - r.x)) {
+    const last = groups.at(-1);
+    if (last && pin.x - last[0].x < 28) last.push(pin);
+    else groups.push([pin]);
+  }
+  rail.replaceChildren();
+  for (const group of groups) {
+    const button = document.createElement("button");
+    const first = group[0];
+    button.style.left = first.x + "px";
+    button.textContent = group.length > 1 ? String(group.length) : "◆";
+    button.title = group.map(pin => pin.label).join(" / ");
+    button.setAttribute("aria-label", "收藏片段 " + button.title);
+    button.onpointerdown = e => e.stopPropagation();
+    if (group.length === 1) button.dataset.overviewMark = first.i;
+    else button.onclick = e => {
+      e.stopPropagation();
+      pop("选择收藏片段", group.map(pin =>
+        `<div class="line"><button data-mark="${pin.i}">${pin.label}</button></div>`).join(""));
+    };
+    rail.append(button);
+  }
+}
 function overview() {
+  renderMarks();
   const { w, h, rect, ln } = brush(".over"),
     bar = w < 560 ? 2 : 2.7;
   rect(
@@ -17236,8 +17290,9 @@ document.addEventListener("click", (e) => {
     let t = +data.line * 5;
     choose(t, t + 5, true);
   }
-  if (data.mark != null) {
-    let m = marks[data.mark];
+  const markIndex = data.mark ?? data.overviewMark;
+  if (markIndex != null) {
+    let m = marks[markIndex];
     page = "studio";
     openTrack(tracks.indexOf(m.track));
     choose(m.a, m.b);
