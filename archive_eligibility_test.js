@@ -12,6 +12,7 @@ function fixture() {
   const ui = vm.createContext({
     version: 0, worker: null, index: 0, a: 0, b: 5, track: { name: 'synthetic', len: 5 },
     $: key => nodes[key] ??= {}, stageTitle: () => '选区', drawWave: noop,
+    serial: () => String(ui.index + 1).padStart(3, "0"),
     isDemo: () => false, tm: t => t.toFixed(1), sec: String, esc: String, ic: String, bt: String,
     midi: f => 69 + 12 * Math.log2(f / 440), pitch: String,
     makeWorker() {
