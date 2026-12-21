@@ -3783,6 +3783,10 @@ header nav a {
 
 /* Compact practice keeps the transport in the page flow. Short viewports
    can scroll to the controls without a fixed bar covering the last phrase. */
+footer [data-act=practiceMenu] { display: none }
+.practiceMenu { display: grid; gap: 12px; margin-top: 12px }
+.practiceMenu .btn, .practiceMenu select { min-height: 44px }
+.practiceMenu label { display: flex; align-items: center; justify-content: space-between }
 @media (max-width: 900px), (max-width: 1024px) and (max-height: 520px) {
   .focus {
     --foot: calc(114px + env(safe-area-inset-bottom));
@@ -3895,12 +3899,18 @@ header nav a {
   }
   .focus footer {
     position: static;
-    grid-template-columns: 68px minmax(0, 1fr) 68px;
+    grid-template-columns: 68px minmax(0, 1fr) 52px 68px;
     grid-template-rows: 44px 56px;
-    grid-template-areas: "now scrub end" "loop transport speed";
+    grid-template-areas: "now scrub end menu" "loop transport transport speed";
     gap: 0 4px;
     padding: 2px max(8px, 50% - 260px, env(safe-area-inset-left), env(safe-area-inset-right))
       calc(12px + env(safe-area-inset-bottom));
+  }
+  .focus footer [data-act=practiceMenu] {
+    display: inline-flex;
+    grid-area: menu;
+    font-size: 14px;
+    border: 1px solid var(--hair);
   }
   .focus .middle,
   .focus .volume {
@@ -15094,6 +15104,8 @@ function bottom() {
   $("footer").innerHTML =
     `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><span id="seekTime" aria-hidden="true" hidden></span><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "静音", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
   $("footer").insertAdjacentHTML("beforeend", '<small id="playScope" role="status"></small>');
+  if (page === "sing") $("footer").insertAdjacentHTML("beforeend",
+    '<button data-act="practiceMenu" aria-haspopup="dialog" aria-label="更多练唱操作">更多</button>');
   showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
@@ -17159,6 +17171,18 @@ function act(key) {
       setOrder((order + 1) % orders.length);
       say("整曲播放 · " + orders[order].name);
       break;
+    case "practiceMenu": {
+      pop("练唱操作", `<div class="practiceMenu">
+        ${bt("queue", "播放队列", "list", "btn", true)}
+        <label>整曲播放<select id="practiceOrder">${orders.map((item, i) =>
+          `<option value="${i}">${item.name}</option>`).join("")}</select></label>
+        ${bt("cover", "返回扉页", "note", "btn", true)}
+      </div>`);
+      const select = $("#practiceOrder");
+      select.value = order;
+      select.onchange = () => setOrder(+select.value);
+      break;
+    }
     case "queue":
       showQueue();
       break;
