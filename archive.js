@@ -1857,7 +1857,10 @@ function openLesson() {
   }
   render();
 }
-const keyHelp = () =>
+function keyHelp() {
+  const dialog = modal();
+  const fromSettings = dialog.open && dialog.querySelector(".prefs");
+  const scroll = dialog.scrollTop;
   pop(
     "键盘快捷键",
     [
@@ -1873,6 +1876,21 @@ const keyHelp = () =>
       .map(([s, k]) => `<div class="line">${s}<kbd>${k}</kbd></div>`)
       .join(""),
   );
+  if (fromSettings) {
+    const back = document.createElement("button");
+    back.className = "btn";
+    back.textContent = "返回偏好设置";
+    back.onclick = e => {
+      e.stopPropagation();
+      preferences();
+      dialog.querySelector('[data-act="keys"]').focus({ preventScroll: true });
+      dialog.scrollTop = scroll;
+    };
+    dialog.querySelector(".spread").after(back);
+    dialog.scrollTop = 0;
+    back.focus({ preventScroll: true });
+  }
+}
 const screens = ["home", "sing", "library"];
 const orders = [
   { name: "顺序播放", icon: "sequence" },
@@ -2272,7 +2290,7 @@ document.addEventListener("click", (e) => {
   let btt = e.target.closest("button");
   if (!btt) return;
   let data = btt.dataset;
-  if (modal().open && data.act !== "pick" && data.del == null) modal().close();
+  if (modal().open && data.act !== "pick" && data.act !== "keys" && data.del == null) modal().close();
   if (data.review != null) {
     const row = report?.reviews?.[+data.review];
     if (row) start(row.start, row.end, "spot", a);
