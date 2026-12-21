@@ -3906,6 +3906,29 @@ footer .middle { padding-bottom: 10px }
 .queueList span { flex: 1; overflow-wrap: anywhere }
 .queueList small { display: block }
 .queueList img.album { width: 44px; height: 44px }
+.transport button:is(.trackNav, .phraseNav) {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.compactTracks { display: none }
+@media (min-width: 1121px) {
+  /* Keep both rows of transport labels clear of the seek target and scope caption. */
+  :root { --foot: clamp(82px, 9.3vh, 100px) }
+  /* Allow for the taller transport without introducing a small scroll at the desk. */
+  @media (max-height: 820px) {
+    .editor #content { padding-bottom: 6px }
+  }
+  .transport button:is(.trackNav, .phraseNav) { width: 44px; height: 46px }
+  .transport { gap: clamp(6px, 1vw, 22px) }
+}
+@media (max-width: 1120px) {
+  .transport .ico.trackNav { display: none }
+  .compactTracks { display: flex; gap: 8px; margin: 10px 0 }
+  .compactTracks .btn { flex: 1; min-height: 44px }
+  body:not(.focus) .phraseNav span { display: none }
+}
 .queueRow { display: flex; align-items: center; border-bottom: 1px solid var(--hair) }
 .queueRow button { border: 0 }
 .queueRow [data-queue] { flex: 1; min-width: 0 }

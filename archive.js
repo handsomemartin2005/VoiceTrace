@@ -28,6 +28,7 @@ const paths = {
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   fit: "M3 5v14M21 5v14M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3",
+  left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
   up: "M5 11v9h14v-9M12 15V3m-4 4 4-4 4 4",
   vol: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12",
@@ -622,7 +623,7 @@ function drawWave(l = a, r = b) {
 }
 function bottom() {
   $("footer").innerHTML =
-    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><span id="seekTime" aria-hidden="true" hidden></span><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "静音", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><span id="seekTime" aria-hidden="true" hidden></span><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("previousTrack", "上一首", "prev", "ico trackNav", true)}${bt("prev", "上一句", "left", "ico phraseNav", true)}${bt("play", "播放整曲", "play", "play")}${bt("next", "下一句", "right", "ico phraseNav", true)}${bt("nextTrack", "下一首", "next", "ico trackNav", true)}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "静音", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
   $("footer").insertAdjacentHTML("beforeend", '<small id="playScope" role="status"></small>');
   if (page === "sing") $("footer").insertAdjacentHTML("beforeend",
     '<button data-act="practiceMenu" aria-haspopup="dialog" aria-label="更多练唱操作">更多</button>');
@@ -1185,6 +1186,8 @@ function syncScope() {
   toggle.title = "选区循环偏好" + (loop ? "开启" : "关闭") + " · " + caption + " · L";
   toggle.setAttribute("aria-label", toggle.title);
 }
+// Keep the most recent distinct playback transitions in this session.
+const trackHistory = [];
 function stop() {
   if (rounds) {
     rounds = null;
@@ -1257,6 +1260,10 @@ function start(t, end, what = "range", reset = t, plan = null) {
     sync();
   };
   source.start(when, t, Math.max(0.001, end - t));
+  if (trackHistory.at(-1) !== track) {
+    trackHistory.push(track);
+    if (trackHistory.length > 100) trackHistory.shift();
+  }
   sync();
   function tick() {
     if (!playing) return;
@@ -2083,6 +2090,7 @@ function collectionAudition(panel, statusSelector) {
 }
 
 function showPhrases() {
+  const wasPlaying = playing;
   pause();
   const current = Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
   const rows = Array.from({ length: Math.ceil(track.len / 5) }, (_, i) => {
@@ -2095,6 +2103,7 @@ function showPhrases() {
     </div>`;
   });
   pop("乐句列表", `<div class="phrasePanel">
+    ${compactTracks()}
     <div class="spread"><small role="status">试听保留选区，定位更换选区</small><button data-stop>停止</button></div>
     <div class="phraseList">${rows.join("")}</div>
   </div>`);
@@ -2108,7 +2117,13 @@ function showPhrases() {
     const button = event.target.closest("button");
     if (!button) return;
     event.stopPropagation();
-    const { line, audition } = button.dataset;
+    const { line, audition, act } = button.dataset;
+    if (act === "previousTrack" || act === "nextTrack") {
+      closeAudition();
+      modal().close();
+      changeTrack(act === "previousTrack" ? -1 : 1, wasPlaying);
+      return;
+    }
     if (line != null) {
       closeAudition();
       modal().close();
@@ -2410,6 +2425,7 @@ function keyHelp() {
       ["播放 / 暂停", "Space"],
       ["切换视图（聚焦页签）", "←　→"],
       ["上一句 / 下一句（页签外）", "←　→"],
+      ["上一首（播放历史） / 下一首", "[　]"],
       ["循环选区", "L"],
       ["听整个选区", "Enter"],
       ["缩放音轨", "+　−"],
@@ -2465,8 +2481,9 @@ function setOrder(value) {
   order = value;
   showOrder();
 }
-function nextInQueue() {
-  if (order === 1) return index;
+function nextInQueue(manual = false) {
+  // Repeat-one applies to automatic advances only.
+  if (!manual && order === 1) return index;
   if (tracks.length === 1) return order === 2 ? index : null;
   if (order === 2) {
     // Sample without replacement from the current library. openTrack also
@@ -2497,6 +2514,31 @@ function playTrack(i) {
   redraw();
   start(0, track.len, "all", 0);
   if (modal().open && $(".queueList")) showQueue();
+}
+function changeTrack(step, resume) {
+  if (tracks.length < 2) return say("队列里只有一首曲目");
+  let next;
+  if (step < 0) {
+    const onLatest = trackHistory.at(-1) === track;
+    const previous = trackHistory.at(onLatest ? -2 : -1);
+    if (!previous) return say("播放历史中没有更早的曲目");
+    if (onLatest) trackHistory.pop();
+    next = tracks.indexOf(previous);
+  } else {
+    next = nextInQueue(true);
+    if (next == null) return say("已是队列最后一首");
+  }
+  if (resume ?? playing) return playTrack(next);
+  openTrack(next, true);
+  paused = true;
+  action = "all";
+  until = track.len;
+  listenFrom = 0;
+  sync();
+}
+function compactTracks() {
+  return `<div class="compactTracks">${bt("previousTrack", "上一首", "prev", "btn", true)}
+    ${bt("nextTrack", "下一首", "next", "btn", true)}</div>`;
 }
 function moveQueued(i, move) {
   const list = sequentialQueue(), here = list.indexOf(index), from = list.indexOf(i);
@@ -2533,7 +2575,7 @@ function showQueue() {
       <time>${tm(t.len)}</time>${ic("play")}</button>${controls}</div>`;
   });
   pop("播放队列", `<p>共 ${list.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
-    <p>${note}</p><div class="queueList">${rows.join("")}</div>`);
+    <p>${note}</p>${compactTracks()}<div class="queueList">${rows.join("")}</div>`);
 }
 
 const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -2947,6 +2989,10 @@ function act(key) {
       muted = !muted;
       level();
       break;
+    case "previousTrack":
+    case "nextTrack":
+      changeTrack(key === "previousTrack" ? -1 : 1);
+      break;
     case "prev":
       jump(-1);
       break;
@@ -3143,6 +3189,8 @@ document.addEventListener("keydown", (e) => {
       " ": "play",
       ArrowLeft: "prev",
       ArrowRight: "next",
+      "[": "previousTrack",
+      "]": "nextTrack",
       "+": "more",
       "=": "more",
       "-": "less",
