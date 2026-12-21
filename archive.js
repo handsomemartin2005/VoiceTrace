@@ -223,14 +223,53 @@ const tracks = [0, 1, 2].map((i) => ({
   kind: i,
   shift: [0, -3, 2][i],
 }));
+// History contains route identifiers only. Audio, selections and favorites
+// stay in this document and are never serialized, even in history.state.
+const viewHashes = { home: "#archive", studio: "#studio", feedback: "#feedback", sing: "#sing", library: "#library" };
+const readView = () => Object.keys(viewHashes).find(name => viewHashes[name] === location.hash);
+function practiceOrigin() {
+  const name = history.state?.singOrigin;
+  return typeof name === "string" && name !== "sing" && Object.hasOwn(viewHashes, name) ? name : "home";
+}
 const marks = [];
+let lastRemoved;
+function sameMark(x, y) {
+  return x.track === y.track && x.a === y.a && x.b === y.b;
+}
+function undoPrompt() {
+  const { mark } = lastRemoved;
+  return `<span>已移除 VT-${serial(tracks.indexOf(mark.track))} · ${tm(mark.a, 1)}–${tm(mark.b, 1)}</span>
+    <button class="btn" data-act="undoMark">撤销</button>`;
+}
+function removeMark(i) {
+  const [mark] = marks.splice(i, 1);
+  lastRemoved = { mark, i };
+  if (!modal().open) {
+    clearTimeout(timer);
+    const toast = $(".toast");
+    toast.innerHTML = undoPrompt();
+    toast.hidden = false;
+    timer = setTimeout(() => (toast.hidden = true), 8000);
+  }
+}
+function undoRemoval() {
+  if (!lastRemoved) return;
+  const { mark, i } = lastRemoved;
+  if (!marks.some(m => sameMark(m, mark))) marks.splice(i, 0, mark);
+  lastRemoved = null;
+  if (modal().open) act("marks");
+  else say("已恢复收藏");
+  updateMarkCount();
+  sync();
+}
 let index = 0,
   track = tracks[0],
   a = 15,
   b = 20,
   pos = 16.36,
   view = "pitch",
-  page = location.hash === "#sing" ? "sing" : "home",
+  page = readView() || "home",
+  singOrigin = practiceOrigin(),
   zoom = 1,
   offset = 11.36,
   reference = true,
@@ -344,11 +383,34 @@ const image = (t, size = "album") => `<img alt="" src="${t.art}" class="${size}"
 const serial = (n = index) => String(n + 1).padStart(3, "0"),
   alias = () => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][track.kind];
 function updateMarkCount() {
+  renderMarks();
   if ($("#fav")) $("#fav").textContent = marks.length || "";
+}
+// Vertical steps share the first and last views with the horizontal deck.
+const verticalPages = ["home", "studio", "feedback", "sing"];
+function adjacentPage(step) {
+  const i = verticalPages.indexOf(page);
+  if (i !== -1) return verticalPages[i + step];
+}
+function verticalNav() {
+  const i = verticalPages.indexOf(page);
+  if (i === -1) return "";
+  const labels = { home: "音轨档案", studio: "分析工作台", feedback: "反馈与跟练", sing: isDemo() ? "同步练唱" : "分段练唱" };
+  const arrow = (step, action, name, end) => {
+    const next = adjacentPage(step);
+    const label = next ? name + "，" + labels[next] : end;
+    return `<button data-act="${action}" title="${label}" aria-label="${label}"${next ? "" : " disabled"}>${ic("right")}</button>`;
+  };
+  return `<div class="page-route" role="group" aria-label="纵向翻页，当前为${labels[page]}">
+    ${arrow(-1, "pageUp", "上一屏", "已是首屏")}
+    <span class="num">${i + 1} / ${verticalPages.length}</span>
+    <span>${page === "sing" ? "末屏" : labels[page]}</span>
+    ${arrow(1, "pageDown", "下一屏", "已是末屏")}
+  </div>`;
 }
 function head() {
   $("header").innerHTML =
-    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button><nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings">${ic("settings")}<span>设置</span></button></nav>`;
+    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -376,7 +438,20 @@ function cabinet() {
  <div class="press"><b>VT / ${serial()}</b><span>${alias()}</span></div><span class="vertical">VOICETRACE</span><div class="barcode"></div><div class="latch"></div>
  <div class="glass"></div></div>
  </div>
- <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+ <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong><button data-act="previewDiscs" aria-haspopup="dialog" aria-label="预览后排唱片">预览</button></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+}
+function previewDiscs(preferred) {
+  const choices = [1, 2].map(step => (index + step) % tracks.length);
+  if (preferred === choices[1]) choices.reverse();
+  pop("后排唱片", `<div class="discChoices">${choices.map(i =>
+    `<article>${image(tracks[i])}<div><small>VT–${serial(i)}</small>
+      <strong>${esc(tracks[i].name)}</strong></div>
+      <button class="btn" data-track="${i}" aria-label="切换到 ${esc(tracks[i].name)}">确认切换</button></article>`
+  ).join("")}</div>`);
+  const cancel = modal().querySelector("[data-act=close]");
+  cancel.className = "btn";
+  cancel.textContent = cancel.title = "取消";
+  cancel.setAttribute("aria-label", "取消");
 }
 function bindCase() {
   const box = $(".case");
@@ -400,7 +475,7 @@ function bindCase() {
     box.removeAttribute("style");
   };
   box.onwheel = (e) => {
-    if (innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
+    if (e.ctrlKey || innerWidth < 901 || Math.abs(e.deltaY) < 4) return;
     e.preventDefault();
     if (performance.now() - wheelTime > 450) {
       wheelTime = performance.now();
@@ -408,26 +483,33 @@ function bindCase() {
     }
   };
 }
-let wheelTime = -999,
-  lastSleeve = 0;
+let wheelTime = -999;
 function deck() {
   geo = null;
   $("#content").innerHTML = `<div class="spreadBody">${cabinet()}<section class="paper">
- <div class="tabs">${[
+ <div class="tabs" role="tablist" aria-label="横向视图，使用左右方向键切换" title="左右滑动，或聚焦页签后按 ← → 切换">${[
    ["home", "TRACK", "音轨档案"],
    ["sing", "LYRICS", isDemo() ? "同步练唱" : "分段练唱"],
    ["library", "LIBRARY", "音轨库"],
  ]
    .map(
      ([key, en, cn], i) =>
-       `<button data-act="${key}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
+       `<button role="tab" id="tab-${key}" data-act="${key}" aria-label="${cn}" aria-controls="deck-panel"
+         aria-selected="${page === key}" tabindex="${page === key ? 0 : -1}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
    )
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="rounds" data-act="rounds">跟练</button>${bt("home", "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button><button class="rounds" data-act="rounds" aria-pressed="false">跟练</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
-       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div><p>本次会话　/　${tracks.length} 条音轨</p>${tracks.map((t, i) => `<button data-track="${i}"><small>${pad(i + 1)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
+       ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
+          <div class="trackFilters">
+            <input type="search" aria-label="搜索名称或编号" placeholder="音轨名称或编号" id="trackQuery">
+            <select id="trackSource" aria-label="音轨来源"><option value="">全部来源</option><option value="demo">合成示范</option><option value="local">本地音频</option></select>
+          </div>
+          <p role="status" id="trackMatches"></p>
+          <button class="btn" data-act="clearSearch" hidden>清空筛选</button>
+          ${tracks.map((t, i) => `<button data-track="${i}" aria-current="${i === index}"><small>${serial(i)}</small>${image(t)}<div class="text"><b>${esc(t.name)}</b><small>${t.lines ? "合成示范" : "本地音频"}</small></div>${i === index ? ic("studio") : ""}<span>${tm(t.len)}</span></button>`).join("")}</div>`
        : `<div class="sheet">
  <div class="spread identity"><div><div class="micro">VT-${serial()}　 /　 ${isDemo() ? "SYNTH DEMO　合成练声" : "LOCAL AUDIO　本地音频"}</div><h1 title="${esc(track.name)}">${esc(track.name)}</h1></div>${bt("save", "收藏选区")}</div>
  <div class="actions">${bt("only", "试听选区", "play", "btn solid", true)}${bt("studio", "展开音轨分析", "expand", "btn", true)}</div>
@@ -438,10 +520,38 @@ function deck() {
  <div class="spread tail">${bt("detail", "判断依据与反馈", "right", "labelBtn", true)}${bt("export", "导出报告", "up", "labelBtn", true)}</div>
  </div>`
  }</section></div>`;
-  if (index !== lastSleeve) $(".case").classList.add("swapped");
-  lastSleeve = index;
+  const panel = $(".paper .sheet, .paper .lyrics");
+  panel.id = "deck-panel";
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", "tab-" + page);
   bindCase();
   if (page === "sing") words(true);
+  if (page === "library") {
+    const query = $("#trackQuery"), source = $("#trackSource");
+    const clear = $("[data-act=clearSearch]");
+    const rows = all(".library [data-track]");
+    const filter = () => {
+      const key = query.value.trim().toLowerCase();
+      let total = 0;
+      for (const row of rows) {
+        const i = +row.dataset.track, t = tracks[i];
+        const type = t.lines ? "demo" : "local";
+        const matches = t.name.toLowerCase().includes(key) || ("vt-" + serial(i)).includes(key);
+        row.hidden = !matches || (!!source.value && type !== source.value);
+        if (!row.hidden) total++;
+      }
+      $("#trackMatches").textContent = total
+        ? "本次会话　/　" + total + " 条音轨" : "没有匹配的音轨";
+      clear.hidden = !key && !source.value;
+    };
+    query.oninput = source.onchange = filter;
+    clear.onclick = () => {
+      query.value = source.value = "";
+      filter();
+      query.focus();
+    };
+    filter();
+  }
   bindNavigation();
   if (page === "home") {
     brief();
@@ -493,55 +603,115 @@ function brief() {
   drawWave();
 }
 function drawWave(l = a, r = b) {
-  if (!$(".waveBox")) return;
+  const wave = $(".waveBox");
+  if (!wave) return;
+  const palette = getComputedStyle(wave);
+  const accent = palette.getPropertyValue("--brand");
+  const muted = palette.getPropertyValue("--wave");
   let { rect, w, h, ln } = brush(".waveBox");
   let left = (Math.min(l, r) * w) / track.len,
     right = (Math.max(l, r) * w) / track.len;
-  rect(left, 0, right - left, h, "#ffb0464d");
-  ln(0, h / 2, w, h / 2, "#88877740");
+  rect(left, 0, right - left, h, palette.getPropertyValue("--wave-band"));
+  ln(0, h / 2, w, h / 2, palette.getPropertyValue("--hair"));
   for (let x = 1; x < w; x += 2.6) {
     let peak = track.wave[Math.floor((x / w) * track.wave.length)] || 0,
       mag = Math.max(1, peak * h * 0.44 * (0.78 + 0.22 * sin(x * 7)));
-    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? "#ad5509" : "#303a36");
+    rect(x, h / 2 - mag, 1.68, 2 * mag, x >= left && x <= right ? accent : muted);
   }
-  for (let x of [left, right]) ln(x, 0, x, h, "#d58e23");
+  for (let x of [left, right]) ln(x, 0, x, h, accent);
 }
 function bottom() {
   $("footer").innerHTML =
-    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲或暂停，暂停后继续", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "音量", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+    `<div class="current">${image(track)}<div class="text"><b>${esc(track.name)}</b><small id="tracksub"></small></div>${bt("save", "收藏选区")}</div><span id="seekTime" aria-hidden="true" hidden></span><input type="range" aria-label="播放进度" id="progress" value="${pos}" min="0" max="${track.len}" step=".01"><div class="middle"><time id="now">00:00</time><div class="transport">${bt("prev", "上一句")}${bt("play", "播放整曲", "play", "play")}${bt("next", "下一句")}</div><span>${tm(track.len)}</span></div><div class="volume row">${bt("loop", "循环选区 · L", "repeat")}${bt("order", "整曲播放模式", "sequence")}<button class="ico" title="练唱模式" data-act="singToggle">词</button><select id="rate" aria-label="播放倍速">${[0.5, 0.75, 1, 1.25].map((n) => `<option value="${n}" ${n === rate ? "selected" : ""}>${n}×</option>`).join("")}</select><div class="divider"></div>${bt("mute", "静音", "vol")}<input type="range" id="vol" aria-label="音量" min="0" max="1" step=".01" value="${volume}"><div class="divider"></div>${bt("queue", "播放队列", "list")}</div>`;
+  $("footer").insertAdjacentHTML("beforeend", '<small id="playScope" role="status"></small>');
+  if (page === "sing") $("footer").insertAdjacentHTML("beforeend",
+    '<button data-act="practiceMenu" aria-haspopup="dialog" aria-label="更多练唱操作">更多</button>');
   showOrder();
   $("#rate").onchange = (e) => speed(+e.target.value);
   $("#vol").oninput = (e) => {
-    volume = +e.target.value;
-    muted = false;
-    level();
+    setVolume(+e.target.value);
   };
-  $("#progress").oninput = (e) => seek(+e.target.value);
+  const slider = $("#progress");
+  let pointer;
+  seekPreview = null;
+  slider.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0 || pointer != null) return;
+    pointer = e.pointerId;
+    slider.setPointerCapture(pointer);
+  };
+  slider.oninput = () => {
+    if (pointer == null) return seek(+slider.value); // Keyboard and assistive input.
+    seekPreview = +slider.value;
+    update();
+  };
+  function finish(e, commit) {
+    if (e.pointerId !== pointer || slider !== $("#progress")) return;
+    const target = seekPreview;
+    pointer = undefined;
+    seekPreview = null;
+    if (commit && target != null) seek(target);
+    else update();
+  }
+  slider.onpointerup = e => finish(e, true);
+  slider.onpointercancel = slider.onlostpointercapture = e => finish(e, false);
   sync();
 }
+let seekPreview = null;
 function studio() {
   $("#content").innerHTML =
     `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
- <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("fit", "适应全曲", "fit")}</div></div>
- <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="needle"></div></div>
- <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
+ <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
+ <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div> <div class="replaySelection" hidden>
+   <span>播放头 <time class="num"></time></span>
+   <span><b></b> · 收藏与导出按选区</span>
+   <button data-act="returnToSelection">回到选区</button>
+ </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
 }
 const modal = () => $("#popup");
+let dismissPhrases;
 function pop(title, body) {
+  dismissPhrases?.();
   let d = modal();
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
 }
-let wordPage = -1;
-function words(force = false) {
+function lineAtPlayhead(time = pos) {
+  return Math.min(Math.floor(time / 5), Math.ceil(track.len / 5) - 1);
+}
+let wordPage = -1, browseLine = null;
+function browseTo(line) {
+  browseLine = line === null ? null : clamp(line, 0, Math.ceil(track.len / 5) - 1);
+  const browsing = browseLine !== null;
+  const button = $(".browseLines");
+  button.textContent = browsing ? "回到正在唱的句子" : "浏览";
+  button.setAttribute("aria-pressed", browsing);
+  $(".dragHint").textContent = browsing ? "上下浏览 · 点句跳转" : "上下拖动换句";
+  $(".lyrics").title = browsing ? "上下浏览，点击句子跳转，Esc 返回" : "上下拖动或滚轮换句，左右滑动切换页面";
+  words(true);
+}
+function words(force = false, time = pos) {
   if (page !== "sing" || !$(".lyrics")) return;
-  let pageN = Math.min(Math.floor((track.len - 0.001) / 5), Math.floor(pos / 5));
+  const pageN = browseLine ?? lineAtPlayhead(time);
   if (force || wordPage !== pageN) {
+    const lines = $(".lyrics");
+    const center = row => {
+      const rect = row.getBoundingClientRect();
+      return rect.height ? rect.top + rect.height / 2 : null;
+    };
+    // Read the last painted positions, even if another line change is in flight.
+    const previous = new Map();
+    if (!force && !lessMotion() && Math.abs(pageN - wordPage) <= 2) {
+      for (const row of lines.querySelectorAll("[data-line]")) {
+        previous.set(row.dataset.line, center(row));
+      }
+    }
     wordPage = pageN;
     let out = "";
     for (let z = pageN - 2; z <= pageN + 2; z++) {
@@ -556,30 +726,86 @@ function words(force = false) {
         : tm(z * 5) + " – " + tm(Math.min(z * 5 + 5, track.len));
       out += `<button class="${z === pageN ? "lead" : ""}" data-line="${z}">${lyric}</button>`;
     }
-    $(".lyrics").innerHTML = out;
+    // Carry the last drag offset into the measured starting positions.
+    lines.style.translate = "";
+    lines.innerHTML = out;
+    if (previous.size) {
+      const rows = [...lines.querySelectorAll("[data-line]")];
+      const centers = rows.map(center);
+      rows.forEach((row, i) => {
+        const from = previous.get(row.dataset.line);
+        if (centers[i] == null) return;
+        if (from == null) {
+          if (!row.classList.contains("lead")) {
+            row.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 120, duration: 160, fill: "backwards" });
+          }
+          return;
+        }
+        row.animate(
+          [{ transform: "translateY(" + (from - centers[i]) + "px)" }, { transform: "none" }],
+          { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" },
+        );
+      });
+    }
   }
-  if (isDemo())
+  if (isDemo() && browseLine === null)
     all(".lead i").forEach((i) => {
       let n = track.notes[pageN * 7 + Number(i.dataset.syl)];
-      i.classList.toggle("live", pos >= n.start && pos < n.end);
+      i.classList.toggle("live", time >= n.start && time < n.end);
     });
 }
+function feedbackPage() {
+  geo = null;
+  $("#content").innerHTML = `<section class="feedback-page">
+    <div class="feedback-take">
+      ${image(track)}
+      <div><small>VT–${serial()}　/　${isDemo() ? "合成示范" : "本地音频"}</small>
+      <h2>${esc(track.name)}</h2><span class="times num"></span></div>
+    </div>
+    <div class="feedback-plan">
+      <h1>反馈与跟练</h1>
+      <div class="feedback-copy" aria-live="polite"></div>
+      <div class="row">${bt("context", "带前后听", "head", "btn", true)}
+      ${bt("sing", isDemo() ? "同步练唱" : "分段练唱", "mic", "btn solid", true)}</div>
+    </div>
+  </section>`;
+  readout();
+}
+function feedbackSummary(d) {
+  $(".feedback-page .times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  $(".feedback-copy").innerHTML = !d ? "<p>正在本机分析选区…</p>" :
+    `<section><div class="spread"><b>01　${esc(d.issue)}</b>
+       ${bt("detail", "依据与反馈", "right", "labelBtn", true)}</div>
+       <p>${esc(d.why)}</p>
+       ${bt("spot", d.target || "回听选区", "play", "hear", true)}</section>
+     <section><b>02　${d.short ? "听完整句" : d.unavailable ? "重新选段" : "下一遍怎么唱"}</b>
+       <p>${esc(d.how)}</p>
+       ${d.short ? bt("sentence", "选整句", "cut", "hear", true) :
+         d.unavailable || !d.spot ? bt("studio", "返回工作台选段", "studio", "hear", true) :
+         bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
+}
 function paint() {
+  browseLine = null;
   if (rounds && page !== "sing") stop();
   drag = null;
   const previous = document.body.dataset.screen;
+  // On popstate the URL already matches. Do not append another entry.
+  if (previous && location.hash !== viewHashes[page])
+    history.pushState(page === "sing" ? { singOrigin } : null, "", viewHashes[page]);
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
   document.body.classList.toggle("focus", page === "sing");
   document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
   head();
   bottom();
-  page === "studio" ? studio() : deck();
+  if (page === "studio") studio();
+  else if (page === "feedback") feedbackPage();
+  else deck();
   sync();
-  if (page === "studio") bindDesk();
+  if (page === "studio" || page === "feedback") bindDesk();
   window.scrollTo(0, 0);
-  if (previous && previous !== page) {
-    const studioChange = [previous, page].includes("studio");
+  if (!pageTransition && previous && previous !== page) {
+    const studioChange = !screens.includes(previous) || !screens.includes(page);
     const dir = screens.indexOf(page) > screens.indexOf(previous) ? 1 : -1;
     // Keep touch targets stationary during narrow-screen page transitions.
     const slide = studioChange ? "translateY(22px)" : "translateX(" + dir * 30 + "px)";
@@ -736,12 +962,49 @@ function reviewRows(issues, x1, x2) {
     return { key, start, end, label, title: issue.title, lines };
   }).filter((row) => row.end > row.start);
 }
+let currentReview = null;
+function hearReview(button) {
+  const row = report?.reviews?.[+button.dataset.review];
+  if (!row || !modal().open) return;
+  const same = currentReview?.button === button;
+  currentReview?.finish();
+  if (same) return;
+
+  pause();
+  const saved = pos, name = button.getAttribute("aria-label");
+  start(row.start, row.end, "spot", saved);
+  const node = source;
+  function closed() {
+    if (!modal().open) finish();
+  }
+  function finish() {
+    if (currentReview?.finish !== finish) return;
+    currentReview = null;
+    modal().removeEventListener("close", closed);
+    node.removeEventListener("ended", finish);
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-label", name);
+    button.querySelector("svg")?.replaceWith(playIcon);
+    if (source === node) {
+      stop();
+      pos = saved;
+      sync();
+    }
+  }
+  const playIcon = button.querySelector("svg");
+  if (playIcon) playIcon.outerHTML = ic("pause");
+  button.setAttribute("aria-pressed", "true");
+  button.setAttribute("aria-label", "停止" + name);
+  currentReview = { button, finish };
+  node.addEventListener("ended", finish);
+  modal().addEventListener("close", closed);
+}
 function reviewDetails(rows) {
   if (!rows?.length) return "";
   return `<h3>逐条复听 · ${rows.length} 处</h3><p>反馈仅保留在本页，随报告导出。选“未标记”可撤销。</p>
     ${rows.map((row, i) => `<section class="reviewItem">
       <h4>${i + 1} · ${esc(row.title)}</h4>
-      <button class="hear" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
+      <button class="hear" aria-pressed="false" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
       <p>${row.lines.map(esc).join("<br>")}</p>
       <label>我的反馈<select data-feedback="${i}" aria-label="第 ${i + 1} 处反馈">
         ${["", ...feedbackChoices].map((v) => `<option value="${v}"${getFeedback(row) === v ? " selected" : ""}>${v || "未标记"}</option>`).join("")}
@@ -755,14 +1018,28 @@ function reviewText(rows) {
       feedback && "我的反馈 · " + feedback];
   });
 }
+const selections = new WeakMap();
 function readout() {
   if (!$(".digest")) {
-    brief();
+    if ($(".feedback-page")) feedbackSummary(report);
+    else brief();
     return;
   }
   $("#pname").textContent = stageTitle();
-  $(".times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  for (const edge of all("[data-boundary]")) {
+    const start = edge.dataset.boundary === "start", t = start ? a : b;
+    edge.textContent = tm(t, 1);
+    // Announce the same hundredths shown by the time readout, including at clamps.
+    const seconds = value => (Math.round(value * 100) / 100).toFixed(2);
+    edge.setAttribute("aria-valuemin", seconds(start ? 0 : a + 0.01));
+    edge.setAttribute("aria-valuemax", seconds(start ? b - 0.01 : track.len));
+    edge.setAttribute("aria-valuenow", seconds(t));
+    edge.setAttribute("aria-valuetext", tm(t, 1) + "，方向键每步 0.01 秒");
+  }
   $(".dur").textContent = sec(b - a);
+  const history = selections.get(track);
+  $("[data-act=undoSelection]").disabled = !history?.past.length;
+  $("[data-act=redoSelection]").disabled = !history?.future.length;
   let d = report;
   $(".digest").innerHTML = !d
     ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
@@ -788,11 +1065,25 @@ function engine() {
   gain.gain.value = muted ? 0 : volume;
   return ctx;
 }
+function setVolume(value) {
+  // Retain the last audible setting so unmute also works after dragging to zero.
+  muted = value === 0;
+  if (!muted) volume = value;
+  level();
+}
+function labelAction(button, label) {
+  if (button.getAttribute("aria-label") === label) return;
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
 function level() {
   if (gain) gain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.015);
   $("#vol").style.setProperty("--pct", (muted ? 0 : volume * 100) + "%");
   $("#vol").value = muted ? 0 : volume;
-  $("[data-act=mute]").innerHTML = ic(muted || !volume ? "silent" : "vol");
+  const button = $("[data-act=mute]");
+  button.innerHTML = ic(muted ? "silent" : "vol");
+  labelAction(button, muted ? "解除静音" : "静音");
+  button.setAttribute("aria-pressed", String(muted));
 }
 // During a planned gap the next source is scheduled, but its playhead stays at A.
 let rounds = null;
@@ -810,7 +1101,10 @@ function roundStatus() {
     text = number + "/" + rounds.count + " 遍 · " + (gap > 0 ? "留白 " : "剩余 ") +
       Math.ceil(left) + " 秒 · 停止";
   }
-  if (button.textContent !== text) button.textContent = text;
+  if (button.textContent !== text) {
+    button.textContent = text;
+    button.setAttribute("aria-pressed", String(!!rounds));
+  }
 }
 function speed(r) {
   if (playing) {
@@ -825,27 +1119,41 @@ function speed(r) {
 function update() {
   let p = $("#progress");
   if (!p) return;
-  p.value = pos;
-  p.style.setProperty("--pct", (100 * pos) / track.len + "%");
-  $("#now").textContent = tm(pos);
-  if ($("#pin")) $("#pin").style.left = (100 * pos) / track.len + "%";
+  const time = seekPreview ?? pos, percent = (100 * time) / track.len + "%";
+  const hint = $("#seekTime");
+  hint.hidden = seekPreview == null;
+  if (!hint.hidden) {
+    hint.textContent = tm(time, 2);
+    hint.style.left = "clamp(4em, " + percent + ", 100% - 4em)";
+  }
+  p.value = time;
+  p.style.setProperty("--pct", percent);
+  $("#now").textContent = tm(time);
+  if ($("#pin")) $("#pin").style.left = percent;
   if (page === "sing") {
-    words();
+    words(false, time);
     return;
   }
   if (!geo || !$(".chart .needle")) return;
+  if (queueSelection) {
+    const clock = $(".replaySelection time");
+    if (clock.textContent !== tm(pos)) clock.textContent = tm(pos);
+  }
   let h = $(".chart .needle"),
     m = $(".over .needle");
-  h.style.left = geo.x(pos) + "px";
-  h.hidden = pos < geo.lo || pos > geo.hi;
-  m.style.left = (100 * pos) / track.len + "%";
+  h.style.left = geo.x(time) + "px";
+  h.hidden = time < geo.lo || time > geo.hi;
+  m.style.left = percent;
 }
 function sync() {
   document.body.classList.toggle("running", playing);
   if (!$("footer .play")) return;
-  $("[data-act=play]").innerHTML = ic(playing ? "pause" : "play");
-  $("[data-act=loop]").classList.toggle("active", loop);
-  $("[data-act=loop]").setAttribute("aria-pressed", loop);
+  const playButton = $("[data-act=play]");
+  playButton.innerHTML = ic(playing ? "pause" : "play");
+  const resume = paused && pos < until - 0.001;
+  const scope = { round: "逐句跟练", all: "整曲", range: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
+  labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
+  syncScope();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
     e.classList.toggle("saved", yes);
@@ -853,21 +1161,29 @@ function sync() {
       ic("save", yes) +
       (e.classList.contains("mini") ? "<span>" + (yes ? "已收藏" : "收藏") + "</span>" : "");
   });
-  $("#tracksub").textContent = rounds ? "逐句跟练" : playing
-    ? action === "spot"
-      ? "复听标记"
-      : action === "all"
-        ? "整轨播放"
-        : action === "context"
-          ? "前后对听"
-          : loop
-            ? "选区循环"
-            : "选区播放"
-    : paused
-      ? "已暂停"
-      : stageTitle();
   level();
   update();
+}
+function syncScope() {
+  const scope = playing || (paused && pos < until - .001) ? action : "all";
+  const selection = scope === "range";
+  const mode = orders[order].name;
+  const descriptions = {
+    round: "逐句跟练", word: "单音一次", spot: "片段一次", context: "带前后听一次",
+    range: loop ? "选区循环" : "选区播放", all: "整曲播放",
+  };
+  $("#tracksub").textContent = playing ? descriptions[scope] : paused ? "已暂停" : stageTitle();
+  const range = scope === "all" ? "整曲" : descriptions[scope];
+  const status = playing ? "" : paused ? "暂停 · " : "下次播放 · ";
+  const preference = loop && !selection ? " · 选区循环待用" : "";
+  const caption = status + range + " · " + (scope === "all" ? mode : "整曲模式 " + mode) + preference;
+  $("#playScope").textContent = caption;
+  if ($("#prefScope")) $("#prefScope").textContent = caption;
+  const toggle = $("[data-act=loop]");
+  toggle.classList.toggle("active", selection && loop && playing);
+  toggle.setAttribute("aria-pressed", loop);
+  toggle.title = "选区循环偏好" + (loop ? "开启" : "关闭") + " · " + caption + " · L";
+  toggle.setAttribute("aria-label", toggle.title);
 }
 function stop() {
   if (rounds) {
@@ -962,9 +1278,10 @@ function play() {
   start(pos, track.len, "all", 0);
 }
 function seek(t) {
-  const was = playing && !rounds;
+  const was = playing && !rounds, resume = paused;
   stop();
-  pos = clamp(t, 0, track.len);
+  // A range with step=.01 may end a few samples short of the recording.
+  pos = t > track.len - .01 ? track.len : clamp(t, 0, track.len);
   if (action === "range" && (pos < a || pos >= b) && loop) {
     loop = false;
     say("已移出选区，循环关闭");
@@ -973,29 +1290,58 @@ function seek(t) {
     offset = pos - span() / 2;
     redraw();
   }
+  const inRange = action === "range" && pos >= a && pos < b;
+  paused = resume && pos < track.len;
+  if (paused && !inRange) {
+    action = "all";
+    until = track.len;
+    listenFrom = 0;
+  }
   sync();
-  if (was && action === "range" && pos >= a && pos < b) start(pos, b, "range", a);
+  if (pos >= track.len) return;
+  if (was && inRange) start(pos, b, "range", a);
   else if (was) play();
 }
 function span() {
   return Math.min(track.len, 10 / zoom);
 }
-function choose(l, r, audio = false, center = true) {
+function restoreSelection(back) {
+  const history = selections.get(track);
+  const from = back ? history?.past : history?.future;
+  if (!from?.length) return;
+  (back ? history.future : history.past).push([a, b]);
+  const [left, right] = from.pop();
+  choose(left, right, false, true, false);
+}
+function choose(l, r, audio = false, center = true, remember = true) {
+  if (browseLine !== null) browseTo(null);
+  showQueueSelection("");
   if (rounds) audio = false;
   stop();
-  a = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
-  b = clamp(Math.round(r * 16000) / 16000, a + 0.01, track.len);
+  const left = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
+  const right = clamp(Math.round(r * 16000) / 16000, left + 0.01, track.len);
+  if (remember && (a !== left || b !== right)) {
+    if (!selections.has(track)) selections.set(track, { past: [], future: [] });
+    const history = selections.get(track);
+    history.past.push([a, b]);
+    if (history.past.length > 100) history.past.shift();
+    history.future.length = 0;
+  }
+  a = left;
+  b = right;
   pos = a;
   if (center) offset = (a + b - span()) / 2;
   checkSelection();
   readout();
   redraw();
   sync();
-  if (page === "sing") words(true);
   if (audio) start(a, b, "range", a);
 }
 function jump(step) {
-  let num = clamp(Math.floor((a + 0.001) / 5) + step, 0, Math.ceil(track.len / 5) - 1);
+  // Seeking moves the highlighted line independently of the analysis selection.
+  const from = page === "sing" ? lineAtPlayhead() : Math.floor((a + 0.001) / 5);
+  const num = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
+  if (page === "sing" && num === from) return;
   choose(num * 5, Math.min(num * 5 + 5, track.len), playing);
 }
 // These are existing phrase events, not new detections. A slide retains its direction.
@@ -1028,10 +1374,53 @@ function checkSelection() {
 function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
+let savedViewport = null;
+function switchDisc(i, direction = 0) {
+  const outgoing = $(".case");
+  if (!outgoing?.offsetWidth || i === index || lessMotion()) return openTrack(i);
+  // Measure the stationary spine before paint replaces the cabinet. A preview can
+  // still be moving, so use the position of its actual artwork when visible.
+  const spine = direction ? null : $('.spine[data-track="' + i + '"]');
+  const preview = spine?.querySelector(".peek");
+  const from = preview && parseFloat(getComputedStyle(preview).opacity) > 0
+    ? preview.querySelector("img").getBoundingClientRect() : spine?.getBoundingClientRect();
+  const oldTray = getComputedStyle(outgoing).getPropertyValue("--tray");
+  for (const motion of outgoing.getAnimations()) motion.cancel();
+  openTrack(i);
+  const incoming = $(".case"), unit = $(".unit");
+  const box = unit.getBoundingClientRect();
+  const dx = from ? from.left + from.width / 2 - (box.left + box.width / 2) : direction * box.width * .36;
+  const dy = from ? from.top + from.height / 2 - (box.top + box.height / 2) : box.height * .08;
+  const sign = direction || (spine?.classList.contains("s2") ? 1 : -1);
+  // This transient cover has no controls or duplicate SVG ids. A subsequent
+  // paint removes it along with the old cabinet, without a deferred track swap.
+  outgoing.inert = true;
+  outgoing.className = "departing";
+  outgoing.querySelector("defs").remove();
+  outgoing.style.setProperty("--tray", oldTray);
+  unit.append(outgoing);
+  const exit = outgoing.animate([
+    { opacity: 1, translate: "none" },
+    { opacity: 0, translate: (-sign * 35) + "% -6%", scale: .84 },
+  ], { duration: 260, easing: "ease-out" });
+  exit.onfinish = exit.oncancel = () => outgoing.remove();
+  incoming.animate([
+    { translate: dx + "px " + dy + "px", scale: from ? .32 : .84, opacity: .55 },
+    { translate: "none", scale: 1, opacity: 1 },
+  ], { duration: 410, easing: "cubic-bezier(.19,.72,.23,1)" });
+}
 function openTrack(i, fromBeginning = false) {
+  savedViewport = null;
+  showQueueSelection("");
+  if (dismissPhrases) {
+    dismissPhrases();
+    modal().close();
+  }
   stop();
+  if (i !== index) singOrigin = "home";
   track = tracks[i];
   index = i;
+  if (order === 2) playedInRound.add(i);
   if (isDemo()) buildDemo(track);
   zoom = 1;
   offset = 0;
@@ -1070,16 +1459,57 @@ function brush(box) {
     c.strokeStyle = color;
     c.stroke();
   }
-  function txt(t, x, y, color, size = 12, align = "center", weight = 400) {
-    c.font = weight + " " + size + 'px "Segoe UI","Microsoft YaHei UI",sans-serif';
+  const style = getComputedStyle(el);
+  const type = style.getPropertyValue("--type"), numbers = style.getPropertyValue("--num");
+  function font(size, numeric, weight = 500) {
+    c.font = weight + " " + size + "px " + (numeric ? numbers : type);
+  }
+  function txt(t, x, y, color, size = 12, align = "center") {
+    font(size, /\d/.test(t));
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = "middle";
     c.fillText(t, x, y);
   }
-  return { c, w, h, rect, ln, txt };
+  return { c, w, h, rect, ln, txt, font };
+}
+function renderMarks() {
+  const rail = $(".markRail");
+  if (!rail) return;
+  const width = rail.clientWidth;
+  const pins = [];
+  marks.forEach((m, i) => {
+    if (m.track === track) pins.push({
+      i, x: clamp(m.a * width / track.len, 13, width - 13),
+      label: tm(m.a, 1) + " – " + tm(m.b, 1),
+    });
+  });
+  const groups = [];
+  for (const pin of pins.sort((l, r) => l.x - r.x)) {
+    const last = groups.at(-1);
+    if (last && pin.x - last[0].x < 28) last.push(pin);
+    else groups.push([pin]);
+  }
+  rail.replaceChildren();
+  for (const group of groups) {
+    const button = document.createElement("button");
+    const first = group[0];
+    button.style.left = first.x + "px";
+    button.textContent = group.length > 1 ? String(group.length) : "◆";
+    button.title = group.map(pin => pin.label).join(" / ");
+    button.setAttribute("aria-label", "收藏片段 " + button.title);
+    button.onpointerdown = e => e.stopPropagation();
+    if (group.length === 1) button.dataset.overviewMark = first.i;
+    else button.onclick = e => {
+      e.stopPropagation();
+      pop("选择收藏片段", group.map(pin =>
+        `<div class="line"><button data-mark="${pin.i}">${pin.label}</button></div>`).join(""));
+    };
+    rail.append(button);
+  }
 }
 function overview() {
+  renderMarks();
   const { w, h, rect, ln } = brush(".over"),
     bar = w < 560 ? 2 : 2.7;
   rect(
@@ -1117,8 +1547,13 @@ function redraw() {
     $("[data-act=ref]").classList.toggle("on", reference);
     $("[data-act=ref]").disabled = view !== "pitch";
   }
-  $("output").textContent = span() === track.len ? "全曲" : (zoom >= 1 ? zoom : zoom.toFixed(2)) + "×";
-  const { c, w, h, rect, ln, txt } = brush(".chart"),
+  $("output").textContent = span() === track.len ? "全曲" : +zoom.toFixed(2) + "×";
+  const focus = $('[data-act="focusRange"]');
+  focus.title = savedViewport ? "返回原视窗" : "聚焦选区";
+  focus.setAttribute("aria-label", focus.title);
+  focus.setAttribute("aria-pressed", String(!!savedViewport));
+  focus.classList.toggle("on", !!savedViewport);
+  const { c, w, h, rect, ln, txt, font } = brush(".chart"),
     L = w < 600 ? 39 : 62,
     W = w - L,
     H = h - (isDemo() ? 36 : 0),
@@ -1129,6 +1564,11 @@ function redraw() {
     x = (t) => L + ((t - lo) * W) / sw,
     time = (xx) => clamp(lo + ((xx - L) * sw) / W, lo, hi);
   geo = { x, time, L, W, H, lo, hi };
+  for (const grip of all(".chart .grip")) {
+    const t = grip.dataset.edge === "a" ? a : b;
+    grip.hidden = t < lo || t > hi;
+    grip.style.left = clamp(x(t), 22, w - 22) + "px";
+  }
   overview();
   let pitchMode = view === "pitch",
     dots = track.frames.slice(Math.floor(lo * 100), Math.ceil(hi * 100) + 1),
@@ -1150,7 +1590,8 @@ function redraw() {
   }
   let dh = (H - T) / (max - min + 1),
     Y = (n) => T + (max - n + 0.5) * dh,
-    wide = dh >= 13;
+    wide = dh >= 13,
+    lastLabelY = H + 6;
   rect(0, 0, w, T, "#23242a");
   rect(0, T, L, H - T, "#22242a");
   const tick =
@@ -1165,37 +1606,42 @@ function redraw() {
       }
       if (!black) {
         ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
-        if (wide || n % 12 === 0 || n % 12 === 7 || n % 12 === 4)
-          txt(
-            pitch(n),
-            L - 9,
-            y + 1,
-            n % 12 === 0 ? "#e1e2e9" : "#a3a6b2",
-            w < 600 ? 10 : 11,
-            "right",
-            500,
-          );
+        if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
+          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
+          lastLabelY = y;
+        }
       }
       ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
     } else if (n % 10 === 0) {
       ln(L, y, w, y, "#ffffff17");
-      txt(n + "", L - 10, clamp(y, T + 8, H - 7), "#a6a7af", 11, "right");
+      const labelY = clamp(y, T + 8, H - 7);
+      if (lastLabelY - labelY >= 13) {
+        txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
+        lastLabelY = labelY;
+      }
     }
   }
   txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
+  // Prefer centered labels; beside a handle, try its outer edge first.
+  const tickSize = 12;
+  let lastLabelEnd = L;
+  font(tickSize, true);
   for (let n = Math.ceil((lo - 0.00001) / (tick / 4)); (n * tick) / 4 <= hi; n++) {
     let t = (n * tick) / 4,
       xx = x(t);
     ln(xx, T - (n % 4 ? 4 : 7), xx, T, n % 4 ? "#ffffff37" : "#ffffff56");
     if (n % 4 === 0) {
-      if (xx > L + 15 && xx < w - 16)
-        txt(
-          tick >= 1 ? tm(t) : t.toFixed(2),
-          Math.abs(xx - x(a)) < 18 || Math.abs(xx - x(b)) < 18 ? xx + 23 : xx,
-          12,
-          "#abaeb9",
-          11.5,
-        );
+      const label = tick >= 1 ? tm(t) : t.toFixed(2);
+      const half = c.measureText(label).width / 2 + 4;
+      const direction = Math.abs(xx - x(a)) < Math.abs(xx - x(b)) ? -1 : 1;
+      const step = direction * (half + 4);
+      const center = [xx, xx + step, xx - step].find((p) =>
+        p - half >= lastLabelEnd && p + half <= w &&
+        Math.min(Math.abs(p - x(a)), Math.abs(p - x(b))) >= half + 3);
+      if (center != null) {
+        txt(label, center, 12, "#abaeb9", tickSize);
+        lastLabelEnd = center + half;
+      }
       ln(xx, T, xx, H, "#ffffff0f");
     }
   }
@@ -1255,8 +1701,6 @@ function redraw() {
           H + (h - H) / 2,
           n.start >= a - 0.001 && n.start < b ? "#ffae8b" : "#adb0bc",
           Math.min(15, wide * 0.55),
-          "center",
-          500,
         );
         ln(x(n.start), H + 9, x(n.start), h - 9, "#ffffff10");
       }
@@ -1270,22 +1714,54 @@ function redraw() {
   update();
 }
 function bindGraph() {
+  for (const edge of all("[data-boundary]")) {
+    edge.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowDown ArrowUp Home End");
+    edge.title = "方向键微调 0.01 秒，Home / End 到本端极限";
+    edge.onkeydown = (e) => {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      const start = edge.dataset.boundary === "start", t = start ? a : b;
+      const min = start ? 0 : a + 0.01, max = start ? b - 0.01 : track.len;
+      const value = { ArrowLeft: t - 0.01, ArrowDown: t - 0.01,
+        ArrowRight: t + 0.01, ArrowUp: t + 0.01, Home: min, End: max }[e.key];
+      if (value == null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = clamp(value, min, max);
+      if (Math.abs(next - t) < 1 / 32000) return;
+      if (next < geo.lo || next > geo.hi) offset = next - span() / 2;
+      choose(start ? next : a, start ? b : next, false, false);
+    };
+  }
   let chart = $(".chart"),
     over = $(".over"),
     hover = $(".hover"),
     px = (e) => e.clientX - chart.getBoundingClientRect().left;
+  function boundary(xx) {
+    const t = geo.time(xx + drag.shift);
+    if (drag.edge === "a") return Math.min(t, b - 0.01);
+    if (drag.edge === "b") return Math.max(t, a + 0.01);
+    return t;
+  }
   chart.onpointerdown = (e) => {
-    if (e.button || px(e) < geo.L) return;
-    let coord = px(e),
-      edge = Math.abs(geo.x(a) - coord) < 6 ? "a" : Math.abs(geo.x(b) - coord) < 6 ? "b" : "";
+    const grip = e.target.closest(".grip");
+    if (drag || e.button || (!grip && px(e) < geo.L)) return;
+    const coord = px(e), left = Math.abs(geo.x(a) - coord), right = Math.abs(geo.x(b) - coord);
+    const edge = grip?.dataset.edge || (Math.min(left, right) < 6 ? (left <= right ? "a" : "b") : "");
+    const shift = grip ? geo.x(edge === "a" ? a : b) - coord : 0;
     chart.setPointerCapture(e.pointerId);
-    drag = { x: coord, at: geo.time(coord), edge };
+    drag = { x: coord, at: geo.time(coord), edge, shift, pointer: e.pointerId, grip };
     hover.hidden = true;
   };
   chart.onpointermove = (e) => {
     let xx = px(e),
       t = geo.time(xx);
-    if (drag && Math.abs(xx - drag.x) > 2) {
+    if (drag && drag.pointer !== e.pointerId) return;
+    if (drag?.edge) {
+      t = boundary(xx);
+      xx = geo.x(t);
+      if (drag.grip) drag.grip.style.left = clamp(xx, 22, chart.clientWidth - 22) + "px";
+    }
+    if (drag && (drag.edge || Math.abs(xx - drag.x) > 2)) {
       let el = $(".rubber");
       if (!el) {
         el = document.createElement("div");
@@ -1298,32 +1774,51 @@ function bindGraph() {
       el.style.left = Math.min(xx0, xx) + "px";
       el.style.width = Math.abs(xx - xx0) + "px";
     }
+    if (drag?.edge) {
+      hover.hidden = false;
+      hover.textContent = (drag.edge === "a" ? "起点 " : "终点 ") + tm(t, 1);
+      hover.style.top = drag.edge === "a" ? "62%" : "15%";
+      hover.style.left = clamp(xx - hover.offsetWidth / 2, 4, chart.clientWidth - hover.offsetWidth - 4) + "px";
+      return;
+    }
     if (xx < geo.L) {
       hover.hidden = true;
       return;
     }
-    let idx = Math.floor(t * 100),
-      f = track.frames[idx]?.f;
+    const frame = track.frames[Math.floor(t * 100)];
+    const f = frame?.f, db = frame?.db;
+    let reading = "";
+    if (view === "volume") {
+      if (Number.isFinite(db)) reading = db.toFixed(1) + " dB";
+    } else if (Number.isFinite(f) && f > 0) {
+      reading = pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz";
+    }
     hover.hidden = false;
-    hover.textContent =
-      tm(t, 1) + (f > 0 ? "　" + pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz" : "");
+    hover.textContent = tm(t, 1) + (reading ? "　" + reading : "");
     hover.style.left = clamp(xx + 12, geo.L, chart.clientWidth - hover.offsetWidth - 4) + "px";
     chart.style.cursor =
       Math.min(Math.abs(xx - geo.x(a)), Math.abs(xx - geo.x(b))) < 6 ? "ew-resize" : "crosshair";
   };
   chart.onpointerleave = () => (hover.hidden = true);
-  chart.onpointercancel = () => {
+  chart.onpointercancel = (e) => {
+    if (e && e.pointerId !== drag?.pointer) return;
+    if (drag?.grip) {
+      const x = geo.x(drag.edge === "a" ? a : b);
+      drag.grip.style.left = clamp(x, 22, chart.clientWidth - 22) + "px";
+    }
+    hover.style.top = "";
     drag = null;
     $(".rubber")?.remove();
     hover.hidden = true;
   };
   chart.onpointerup = (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pointer) return;
     let xx = px(e),
-      t = geo.time(xx),
-      { at, x, edge } = drag;
+      t = boundary(xx),
+      { at, x, edge, grip } = drag;
     chart.onpointercancel();
     if (Math.abs(xx - x) < 3) {
+      if (grip) return;
       if (isDemo() && e.clientY - chart.getBoundingClientRect().top >= geo.H) {
         let n = track.notes.find((n) => n.start <= t && n.end > t);
         if (n) {
@@ -1335,8 +1830,6 @@ function bindGraph() {
       seek(t);
       return;
     }
-    if (edge === "a") t = Math.min(t, b - 0.01);
-    if (edge === "b") t = Math.max(t, a + 0.01);
     let origin = edge ? (edge === "a" ? b : a) : at;
     choose(Math.min(t, origin), Math.max(t, origin), false, false);
   };
@@ -1393,7 +1886,8 @@ function exportFile() {
       { type: "text/plain;charset=utf-8" },
     ),
   );
-  h.download = "声迹选区-" + Math.round(a * 100) + ".txt";
+  const timePart = seconds => tm(seconds, 1).replace(":", "-");
+  h.download = `声迹选区-VT${serial()}-${timePart(a)}_${timePart(b)}.txt`;
   h.click();
   setTimeout(() => URL.revokeObjectURL(h.href), 3000);
 }
@@ -1516,6 +2010,18 @@ modal().onclose = () => {
   // An earlier close may arrive after the next import dialog has opened.
   if (!modal().open) retireImport();
 };
+function focusSelection() {
+  if (savedViewport) {
+    ({ zoom, offset } = savedViewport);
+    savedViewport = null;
+  } else {
+    savedViewport = { zoom, offset };
+    // Keep 20% of the selection duration on each side when the track allows it.
+    zoom = clamp(10 / ((b - a) * 1.4), 10 / track.len, Math.max(32, 10 / track.len));
+    offset = (a + b - span()) / 2;
+  }
+  redraw();
+}
 function zoomTo(k) {
   if (page !== "studio") return;
   let mid = pos >= geo.lo && pos <= geo.hi ? pos : (geo.lo + geo.hi) / 2;
@@ -1573,7 +2079,45 @@ function collectionAudition(panel, statusSelector) {
     player = node;
     status.textContent = `正在播放 ${label}`;
   }
-  return { play, stop, options };
+  return { play, stop, options, closeAudition };
+}
+
+function showPhrases() {
+  pause();
+  const current = Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
+  const rows = Array.from({ length: Math.ceil(track.len / 5) }, (_, i) => {
+    const start = i * 5, range = tm(start) + " – " + tm(Math.min(track.len, start + 5));
+    return `<div class="phraseRow" aria-current="${i === current}">
+      <div><b>${i === current ? "当前 · " : ""}${isDemo() ? esc(track.lines[i]) : "片段 " + (i + 1)}</b>
+        <small>${range}</small></div>
+      <button data-audition="${i}" aria-label="试听第 ${i + 1} 句">试听</button>
+      <button data-line="${i}" aria-label="定位第 ${i + 1} 句">定位</button>
+    </div>`;
+  });
+  pop("乐句列表", `<div class="phrasePanel">
+    <div class="spread"><small role="status">试听保留选区，定位更换选区</small><button data-stop>停止</button></div>
+    <div class="phraseList">${rows.join("")}</div>
+  </div>`);
+  const panel = $(".phrasePanel"), list = $(".phraseList");
+  const { play, stop, options, closeAudition } = collectionAudition(panel, "[role=status]");
+  dismissPhrases = closeAudition;
+  options.signal.addEventListener("abort", () => { dismissPhrases = null; }, { once: true });
+  const row = list.children[current];
+  list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  panel.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    event.stopPropagation();
+    const { line, audition } = button.dataset;
+    if (line != null) {
+      closeAudition();
+      modal().close();
+      choose(+line * 5, +line * 5 + 5);
+    } else if (audition != null) {
+      const first = +audition * 5 * 16000;
+      play(track.x, first, Math.min(5 * 16000, track.x.length - first), "第 " + (+audition + 1) + " 句");
+    } else stop();
+  }, options);
 }
 function similarCues() {
   const number = (m) => "VT-" + serial(tracks.indexOf(m.track));
@@ -1856,12 +2400,16 @@ function openLesson() {
   }
   render();
 }
-const keyHelp = () =>
+function keyHelp() {
+  const dialog = modal();
+  const fromSettings = dialog.open && dialog.querySelector(".prefs");
+  const scroll = dialog.scrollTop;
   pop(
     "键盘快捷键",
     [
       ["播放 / 暂停", "Space"],
-      ["上一句 / 下一句", "←　→"],
+      ["切换视图（聚焦页签）", "←　→"],
+      ["上一句 / 下一句（页签外）", "←　→"],
       ["循环选区", "L"],
       ["听整个选区", "Enter"],
       ["缩放音轨", "+　−"],
@@ -1872,6 +2420,21 @@ const keyHelp = () =>
       .map(([s, k]) => `<div class="line">${s}<kbd>${k}</kbd></div>`)
       .join(""),
   );
+  if (fromSettings) {
+    const back = document.createElement("button");
+    back.className = "btn";
+    back.textContent = "返回偏好设置";
+    back.onclick = e => {
+      e.stopPropagation();
+      preferences();
+      dialog.querySelector('[data-act="keys"]').focus({ preventScroll: true });
+      dialog.scrollTop = scroll;
+    };
+    dialog.querySelector(".spread").after(back);
+    dialog.scrollTop = 0;
+    back.focus({ preventScroll: true });
+  }
+}
 const screens = ["home", "sing", "library"];
 const orders = [
   { name: "顺序播放", icon: "sequence" },
@@ -1879,38 +2442,123 @@ const orders = [
   { name: "随机播放", icon: "shuffle" },
 ];
 let order = 0;
+const playedInRound = new Set();
+// Library indices are stable. Imports only append, even after a reorder.
+const queueOrder = [];
+function sequentialQueue() {
+  while (queueOrder.length < tracks.length) queueOrder.push(queueOrder.length);
+  return queueOrder;
+}
 function showOrder() {
   const control = $("[data-act=order]");
   const { name, icon } = orders[order];
   control.innerHTML = ic(icon);
   control.title = "整曲 · " + name + "，点击切换";
   control.setAttribute("aria-label", control.title);
+  syncScope();
 }
 function setOrder(value) {
+  if (order !== value) {
+    playedInRound.clear();
+    if (value === 2) playedInRound.add(index);
+  }
   order = value;
   showOrder();
 }
 function nextInQueue() {
   if (order === 1) return index;
   if (tracks.length === 1) return order === 2 ? index : null;
-  if (order === 2) return (index + 1 + Math.floor(Math.random() * (tracks.length - 1))) % tracks.length;
-  return index + 1 < tracks.length ? index + 1 : null;
+  if (order === 2) {
+    // Sample without replacement from the current library. openTrack also
+    // records manual choices, including the track opened after an import.
+    let remaining = tracks.map((_, i) => i).filter(i => !playedInRound.has(i));
+    if (!remaining.length) {
+      playedInRound.clear();
+      remaining = tracks.map((_, i) => i).filter(i => i !== index);
+    }
+    return remaining[Math.floor(Math.random() * remaining.length)];
+  }
+  const list = sequentialQueue();
+  return list[list.indexOf(index) + 1] ?? null;
+}
+let queueSelection = "";
+function showQueueSelection(message) {
+  queueSelection = message;
+  const row = $(".replaySelection");
+  if (!row) return;
+  row.hidden = !message;
+  row.querySelector("b").textContent = message;
 }
 function playTrack(i) {
-  if (i !== index) openTrack(i, true);
+  const replay = i === index;
+  if (!replay) openTrack(i, true);
+  showQueueSelection(replay ? "保留选区" : "新曲选区");
+  offset = 0;
+  redraw();
   start(0, track.len, "all", 0);
   if (modal().open && $(".queueList")) showQueue();
 }
+function moveQueued(i, move) {
+  const list = sequentialQueue(), here = list.indexOf(index), from = list.indexOf(i);
+  if (order !== 0 || from < 0 || from === here) return;
+  if (move === "next") {
+    list.splice(from, 1);
+    list.splice(list.indexOf(index) + 1, 0, i);
+  } else {
+    const to = from + (move === "up" ? -1 : 1);
+    if (from <= here || to <= here || to >= list.length) return;
+    [list[from], list[to]] = [list[to], list[from]];
+  }
+  showQueue();
+  const action = $('[data-item="' + i + '"][data-move="' + move + '"]:enabled');
+  (action || $('[data-queue="' + i + '"]')).focus();
+}
 function showQueue() {
-  pop("播放队列", `<p>共 ${tracks.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
-    <div class="queueList">${tracks.map((t,i) =>
-      `<button data-queue="${i}" aria-current="${i === index}">${image(t)}
-      <span>${esc(t.name)}${i === index ? "<small>当前曲目</small>" : ""}</span>
-      <time>${tm(t.len)}</time>${ic("play")}</button>`).join("")}</div>`);
+  const list = sequentialQueue(), here = list.indexOf(index);
+  const note = [
+    "按此顺序整曲播放。调整待播曲目不会打断当前播放。",
+    "单曲循环当前曲目。切回顺序播放后可调整待播顺序。",
+    "每轮随机听完所有曲目。手动选择和新导入的曲目计入本轮，顺序调整暂不生效。",
+  ][order];
+  const rows = list.map((i, at) => {
+    const t = tracks[i], current = i === index;
+    const label = current ? "当前曲目" : order === 0 && at === here + 1 ? "下一首" : "";
+    const move = (key, text, disabled) =>
+      `<button data-move="${key}" data-item="${i}" aria-label="${text} · ${esc(t.name)}"${disabled ? " disabled" : ""}>${text}</button>`;
+    const controls = current || order !== 0 ? "" :
+      `<div class="queueTools">${move("next", "设为下一首", at === here + 1)}
+        ${at > here ? move("up", "上移", at === here + 1) + move("down", "下移", at === list.length - 1) : ""}</div>`;
+    return `<div class="queueRow"><button data-queue="${i}" aria-current="${current}">${image(t)}
+      <span>${esc(t.name)}${label ? "<small>" + label + "</small>" : ""}</span>
+      <time>${tm(t.len)}</time>${ic("play")}</button>${controls}</div>`;
+  });
+  pop("播放队列", `<p>共 ${list.length} 首　·　${orders[order].name}　·　点击曲目从头播放</p>
+    <p>${note}</p><div class="queueList">${rows.join("")}</div>`);
 }
 
 const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches ||
   document.body.classList.contains("quiet");
+// The browser keeps a snapshot of the outgoing page. Only the current request
+// may replace the DOM, even when a second gesture arrives before capture.
+let pageTransition = null;
+function transitionPage(update, reverse = false) {
+  pageTransition?.skipTransition();
+  pageTransition = null;
+  document.documentElement.classList.toggle("backwards", reverse);
+  if (lessMotion() || !document.startViewTransition) {
+    document.documentElement.classList.remove("backwards");
+    return update();
+  }
+  const next = document.startViewTransition(() => {
+    if (pageTransition === next) update();
+  });
+  pageTransition = next;
+  next.finished.finally(() => {
+    if (pageTransition !== next) return;
+    pageTransition = null;
+    document.documentElement.classList.remove("backwards");
+  });
+}
 function reveal(node, transform) {
   if (!lessMotion()) node.animate([{ opacity: 0, transform }, { opacity: 1, transform: "none" }],
     { duration: 420, easing: "cubic-bezier(.19,.72,.23,1)" });
@@ -1937,15 +2585,14 @@ function showCover() {
   document.body.append(cover);
   cover.oncancel = e => e.preventDefault();
   cover.showModal();
-  reveal(cover, "scale(1.035)");
-  $("#enterArchive").onclick = e => {
+  if (!pageTransition) reveal(cover, "scale(1.035)");
+  $("#enterArchive").onclick = e => transitionPage(() => {
     cover.close();
     cover.remove();
-    act("home");
+    page = "home";
+    paint();
     if (!e.detail) $(".mast").focus({preventScroll: true});
-    reveal($("main"), "translateY(14px)");
-    reveal($("footer"), "translateY(100%)");
-  };
+  });
 }
 
 function bindNavigation() {
@@ -1955,23 +2602,27 @@ function bindNavigation() {
     const next = screens[screens.indexOf(page) + step];
     if (next) act(next);
   }
-  function lineAtPlayhead() {
-    return Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
-  }
   function moveLine(from, step) {
     const to = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
     if (to === from) return;
+    if (browseLine !== null) return browseTo(to);
     const continuous = playing && action === "all";
     choose(to * 5, (to + 1) * 5, playing && !continuous);
     if (continuous) start(a, track.len, "all", 0);
-    reveal(lyrics, "translateY(" + Math.sign(step) * 16 + "px)");
   }
-  bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
+  $(".tabs").onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation(); // Arrow keys elsewhere still select the adjacent phrase.
+    turn(e.key === "ArrowLeft" ? -1 : 1);
+    $(".tabs .picked").focus();
+  };
+  bindDesk((lines, step) => lines ? moveLine(browseLine ?? lineAtPlayhead(), step) : turn(step));
   paper.onpointerdown = e => {
     if (!e.isPrimary || e.button || e.target.closest(".waveBox,input,select,a,.tabs")) return;
     const lyric = !!e.target.closest(".lyrics");
     if (!lyric && e.target.closest("button") && e.pointerType === "mouse") return;
-    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: lineAtPlayhead() };
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: browseLine ?? lineAtPlayhead() };
   };
   paper.onpointermove = e => {
     if (pointer?.id !== e.pointerId) return;
@@ -1983,10 +2634,25 @@ function bindNavigation() {
       else { pointer = null; return; }
       paper.setPointerCapture(e.pointerId);
     }
-    if (pointer.axis === "y" && !lessMotion())
-      lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+    if (pointer.axis !== "y") return;
+    if (!lessMotion()) lyrics.style.translate = "0 " + clamp(dy * .6, -50, 50) + "px";
+    const step = Math.abs(dy) < 22 ? 0 : -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 90));
+    const target = clamp(pointer.from + step, 0, Math.ceil(track.len / 5) - 1);
+    if (pointer.target === target) return;
+    pointer.target = target;
+    // Only the title changes while dragging. Selection and playback wait for release.
+    const title = $(".lyTop b");
+    title.classList.toggle("linePreview", target !== pointer.from);
+    title.textContent = target === pointer.from ? track.name :
+      "第 " + (target + 1) + " 句 · " + tm(target * 5) + "　" +
+      (isDemo() ? track.lines[target] : "至 " + tm(Math.min(track.len, target * 5 + 5)));
   };
   function reset() {
+    const preview = $(".lyTop .linePreview");
+    if (preview) {
+      preview.classList.remove("linePreview");
+      preview.textContent = track.name;
+    }
     pointer = null;
     if (lyrics) lyrics.style.translate = "";
   }
@@ -1998,51 +2664,81 @@ function bindNavigation() {
   paper.onpointercancel = reset;
   paper.onpointerup = e => {
     if (pointer?.id !== e.pointerId) return;
-    const { axis, x, y, from } = pointer;
+    const { axis, x, y, from, target } = pointer;
+    if (axis === "y" && target != null && target !== from) moveLine(from, target - from);
     reset();
-    if (axis === "y" && Math.abs(y - e.clientY) >= 22)
-      moveLine(from, Math.sign(y - e.clientY) * Math.max(1, Math.round(Math.abs(y - e.clientY) / 90)));
     if (axis === "x" && Math.abs(x - e.clientX) >= 40) turn(Math.sign(x - e.clientX));
     if (axis === "up" && y - e.clientY > 65) act("studio");
   };
 }
 
 // Leave scrolling and chart gestures native until the desk itself reaches its edge.
-let lastWheel = -Infinity;
+let wheel;
 function bindDesk(browse) {
   const desk = $("#content"), paper = $(".paper");
-  const atEnd = () => paper && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2 &&
-    paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2;
-  const canTurn = delta => (page === "home" && delta > 0 && atEnd()) ||
-    (page === "studio" && delta < 0 && scrollY <= 1);
+  const canTurn = delta => {
+    if (!adjacentPage(Math.sign(delta))) return false;
+    if (delta < 0) return scrollY <= 1 && (!paper || paper.scrollTop <= 1);
+    return scrollY + innerHeight >= document.documentElement.scrollHeight - 2 &&
+      (!paper || paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2);
+  };
   const blocked = "canvas,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
   desk.onwheel = e => {
-    if (e.ctrlKey || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
-    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (e.ctrlKey || modal().open || $("#cover")?.open || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
+    // Wheel events are pixels, lines or pages. Lock a gesture to one axis,
+    // including inertia that arrives after paint() has replaced the content.
+    if (!wheel || e.timeStamp - wheel.time > 180) wheel = { x: 0, y: 0, direction: 0 };
+    wheel.time = e.timeStamp;
+    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    wheel.x += e.deltaX * scale;
+    wheel.y += e.deltaY * scale;
+    if (!wheel.axis) {
+      const x = Math.abs(wheel.x), y = Math.abs(wheel.y);
+      if (Math.max(x, y) < 8 || Math.max(x, y) < Math.min(x, y) * 1.2) return;
+      wheel.axis = x > y ? "x" : "y";
+    }
+    const sideways = wheel.axis === "x";
     const lines = !sideways && e.target.closest(".lyrics");
-    const delta = sideways ? e.deltaX : e.deltaY;
-    if (!delta || (sideways && !paper)) return;
-    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) return;
+    const delta = wheel[wheel.axis], step = Math.sign(delta);
+    if (!step || (sideways && !paper)) return;
+    if (!lines && !sideways && (e.target.closest(blocked) || !canTurn(delta))) {
+      // Let the browser scroll long content. Its tail must not flip a page.
+      wheel.direction = step;
+      wheel[wheel.axis] = 0;
+      return;
+    }
     e.preventDefault();
-    if (Math.abs(delta) < 4 || performance.now() - lastWheel < (lines ? 200 : 620)) return;
-    lastWheel = performance.now();
-    if (lines || sideways) browse(lines, Math.sign(delta));
-    else act(page === "home" ? "studio" : "home");
+    // Drop the tail but accumulate actual reversals without a timeout.
+    if (step === wheel.direction) {
+      wheel[wheel.axis] = 0;
+      return;
+    }
+    if (Math.abs(delta) < 16) return;
+    wheel.direction = step;
+    wheel[wheel.axis] = 0;
+    if (lines || sideways) browse(lines, step);
+    else act(adjacentPage(step));
   };
   let start;
   desk.ontouchcancel = () => { start = null; };
   desk.ontouchstart = e => {
     start = null;
-    if (e.touches.length !== 1 || e.target.closest(blocked + ",button,a")) return;
+    if (modal().open || $("#cover")?.open || e.touches.length !== 1 || e.target.closest(blocked + ",button,a")) return;
     const { clientX, clientY } = e.touches[0];
     start = { clientX, clientY, up: canTurn(1), down: canTurn(-1) };
   };
+  // Stop native momentum only when a vertical gesture starts at a page boundary.
+  desk.ontouchmove = e => {
+    if (!start || !e.cancelable || e.touches.length !== 1) return;
+    const { clientX, clientY } = e.touches[0], dy = start.clientY - clientY;
+    if (Math.abs(dy) > Math.abs(start.clientX - clientX) * 1.5 &&
+        (dy > 0 ? start.up : start.down)) e.preventDefault();
+  };
   desk.ontouchend = e => {
-    if (!start) return;
+    if (!start || modal().open || $("#cover")?.open) return;
     const t = e.changedTouches[0], dy = start.clientY - t.clientY;
     if (Math.abs(dy) > Math.max(60, Math.abs(start.clientX - t.clientX) * 1.5)) {
-      if (dy > 0 && start.up) act("studio");
-      if (dy < 0 && start.down) act("home");
+      if ((dy > 0 && start.up) || (dy < 0 && start.down)) act(adjacentPage(Math.sign(dy)));
     }
     start = null;
   };
@@ -2050,14 +2746,20 @@ function bindDesk(browse) {
 
 function preferences() {
   pop("偏好设置", `<div class="prefs">
+    <p id="prefScope" role="status"></p>
     <label>整曲播放<select id="prefOrder">${orders.map((o,i) =>
       `<option value="${i}">${o.name}</option>`).join("")}</select></label>
-    <label>选区循环<input type="checkbox" id="prefLoop"></label>
+    <label>选区循环偏好<input type="checkbox" id="prefLoop"></label>
     <label>播放速度<select id="prefRate">${$("#rate").innerHTML}</select></label>
     <label>音量 <output id="volumeValue"></output><input type="range" id="prefVol" min="0" max="1" step=".01"></label>
     <label>练唱文字<select id="prefSize"><option value="normal">标准</option><option value="large">大字</option></select></label>
+    <div class="lyricSample" aria-label="练唱文字预览">
+      <span>${isDemo() ? esc(track.lines[0]) : "00:00 – 00:05"}</span>
+      <strong>${isDemo() ? esc(track.lines[1]) : "00:05 – 00:10"}</strong>
+      <span>${isDemo() ? esc(track.lines[2]) : "00:10 – 00:15"}</span>
+    </div>
     <label>减少动态效果<input type="checkbox" id="prefMotion"></label>
-    <p>整曲播完后按所选模式切歌。练习时用“重听选区”，按 L 单独切换选区循环。</p>
+    <p>整曲播放按所选模式切歌。选区循环待用时，点“重听选区”才会循环。带前后听和片段回听只播一次。</p>
     <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
     <p>示范显示唱名，本地音频按五秒分段。音频仅在本机处理，设置和收藏仅在本页有效。</p>
     <button class="btn" data-act="keys">${ic("key")} 键盘快捷键</button></div>`);
@@ -2066,6 +2768,7 @@ function preferences() {
     field.value = value;
     field.onchange = () => change(field.value);
   };
+  syncScope();
   bind("#prefOrder", order, v => setOrder(+v));
   bind("#prefRate", rate, v => speed(+v));
   $("#prefLoop").checked = loop;
@@ -2079,9 +2782,7 @@ function preferences() {
   }
   display();
   slider.oninput = () => {
-    volume = +slider.value;
-    muted = false;
-    level();
+    setVolume(+slider.value);
     display();
   };
   motion.checked = lessMotion();
@@ -2089,40 +2790,114 @@ function preferences() {
   motion.onchange = () => document.body.classList.toggle("quiet", motion.checked);
 }
 
+// paint() replaces the header and the current view. Keep only a route and
+// a selector for its trigger, never a detached button or any track data.
+const focusTrail = [];
+function keyboardAction(key, trigger) {
+  if (key === page) return;
+  const from = page;
+  const scope = ["header", ".tabs", ".albumtop", ".actions", ".lyTop", "footer"]
+    .find(s => trigger.closest(s));
+  const action = trigger.dataset.act;
+  const selector = action && (scope || "") + ' [data-act="' + action + '"]';
+  act(key, true);
+  if (page === from || modal().open || $("#cover")?.open) return;
+  const returning = focusTrail.findIndex(entry => entry.from === page);
+  let target;
+  if (returning < 0) focusTrail.push({ from, selector });
+  else {
+    const saved = focusTrail.splice(returning)[0].selector;
+    if (saved) target = $(saved);
+  }
+  if (!target?.getClientRects().length || target.disabled)
+    target = $(".tabs .picked, .albumtop h1, .feedback-page h1");
+  if (!target?.getClientRects().length) target = $(".lyTop b, #content h1");
+  if (!target) return;
+  if (!target.matches("button")) target.tabIndex = -1;
+  target.focus();
+
+}
+
 function act(key) {
+  const keyboard = arguments[1] === true;
   switch (key) {
     case "cover":
-      showCover();
+      pause();
+      transitionPage(() => { history.pushState(null, "", "#cover"); showCover(); }, true);
       break;
     case "order":
       setOrder((order + 1) % orders.length);
       say("整曲播放 · " + orders[order].name);
       break;
+    case "practiceMenu": {
+      pop("练唱操作", `<div class="practiceMenu">
+        ${bt("queue", "播放队列", "list", "btn", true)}
+        <label>整曲播放<select id="practiceOrder">${orders.map((item, i) =>
+          `<option value="${i}">${item.name}</option>`).join("")}</select></label>
+        ${bt("cover", "返回扉页", "note", "btn", true)}
+      </div>`);
+      const select = $("#practiceOrder");
+      select.value = order;
+      select.onchange = () => setOrder(+select.value);
+      break;
+    }
     case "queue":
       showQueue();
       break;
-    case "lastDisc":
-    case "nextDisc":
-      openTrack((index + tracks.length + (key === "nextDisc" ? 1 : -1)) % tracks.length);
+    case "previewDiscs":
+      previewDiscs();
       break;
+    case "lastDisc":
+    case "nextDisc": {
+      const direction = key === "nextDisc" ? 1 : -1;
+      switchDisc((index + tracks.length + direction) % tracks.length, direction);
+      break;
+    }
+    case "pageUp":
+    case "pageDown": {
+      const next = adjacentPage(key === "pageUp" ? -1 : 1);
+      if (next) act(next, keyboard);
+      break;
+    }
     case "home":
+    case "feedback":
     case "library":
     case "studio":
     case "sing":
-    case "singToggle":
-      page = key === "singToggle" ? (page === "sing" ? "home" : "sing") : key;
-      paint();
+    case "singToggle": {
+      if (page !== "sing" && (key === "sing" || key === "singToggle")) singOrigin = page;
+      const target = key === "singToggle" ? (page === "sing" ? singOrigin : "sing") : key;
+      const render = () => {
+        page = target;
+        paint();
+      };
+      if (keyboard) {
+        // Keep the keyboard focus on the new view within the same event.
+        pageTransition?.skipTransition();
+        pageTransition = null;
+        document.documentElement.classList.remove("backwards");
+        render();
+      } else if (pageTransition || page === "studio" || target === "studio") {
+        transitionPage(render, target === "home");
+      } else render();
       break;
+    }
 
+    case "browseLines":
+      browseTo(browseLine === null ? wordPage : null);
+      if (browseLine !== null) say("上下浏览，点击句子跳转");
+      break;
     case "phrases":
-      pop(
-        "乐句列表",
-        Array.from(
-          { length: Math.ceil(track.len / 5) },
-          (_, i) =>
-            `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
-        ).join(""),
-      );
+      showPhrases();
+      break;
+    case "returnToSelection":
+      stop();
+      showQueueSelection("");
+      pos = a;
+      offset = (a + b - span()) / 2;
+      redraw();
+      sync();
+      $(".ruler [data-act=only]").focus({ preventScroll: true });
       break;
     case "rounds":
       if (rounds) {
@@ -2198,6 +2973,9 @@ function act(key) {
       reference = !reference;
       redraw();
       break;
+    case "focusRange":
+      focusSelection();
+      break;
     case "fit":
       zoomTo(10 / track.len);
       break;
@@ -2207,7 +2985,11 @@ function act(key) {
     case "less":
       zoomTo(zoom / 2);
       break;
+    case "undoMark":
+      undoRemoval();
+      break;
     case "marks":
+      if ($(".toast [data-act=undoMark]")) $(".toast").hidden = true;
       pop(
         "收藏片段",
         marks.length
@@ -2224,6 +3006,8 @@ function act(key) {
          <button id="cueBegin" class="btn" ${marks.length ? "" : "disabled"}>查找同类技巧</button>` +
           (marks.length < 2 ? "<p>至少收藏两段即可盲听。</p>" : ""),
       );
+      if (lastRemoved) modal().querySelector(".spread").insertAdjacentHTML(
+        "afterend", '<div class="undoRow" role="status">' + undoPrompt() + '</div>');
       $("#cueBegin").onclick = (e) => {
         e.stopPropagation();
         similarCues();
@@ -2238,13 +3022,19 @@ function act(key) {
         openLesson();
       };
       break;
+    case "undoSelection":
+    case "redoSelection":
+      restoreSelection(key === "undoSelection");
+      break;
     case "save": {
       let i = marked();
       if (i >= 0) {
-        marks.splice(i, 1);
-        say("已移出收藏");
+        removeMark(i);
       } else {
-        marks.push({ a, b, track, cues: currentCues });
+        if (lastRemoved && sameMark(lastRemoved.mark, { a, b, track })) {
+          marks.push(lastRemoved.mark);
+          lastRemoved = null;
+        } else marks.push({ a, b, track, cues: currentCues });
         say("已收藏至本次会话");
       }
       updateMarkCount();
@@ -2289,39 +3079,48 @@ document.addEventListener("click", (e) => {
   let btt = e.target.closest("button");
   if (!btt) return;
   let data = btt.dataset;
-  if (modal().open && data.act !== "pick" && data.del == null) modal().close();
-  if (data.review != null) {
-    const row = report?.reviews?.[+data.review];
-    if (row) start(row.start, row.end, "spot", a);
-    return;
-  }
+  if (data.move) return moveQueued(+data.item, data.move);
+  if (data.review != null) return hearReview(btt);
+  if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.high != null) {
     const row = report?.highs?.[+data.high];
     if (row) start(row.start, row.end, "spot", a);
     return;
   }
   if (data.queue != null) return playTrack(+data.queue);
-  if (data.act) act(data.act);
+  if (data.act) {
+    if (e.detail === 0) keyboardAction(data.act, btt);
+    else {
+      focusTrail.length = 0;
+      act(data.act);
+    }
+  }
   if (data.view) {
+    $(".chart .hover").hidden = true;
     view = data.view;
     redraw();
   }
   if (data.track != null) {
-    if (page === "library") page = "home";
-    openTrack(+data.track);
+    if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
+      return previewDiscs(+data.track);
+    if (page === "library") {
+      page = "home";
+      openTrack(+data.track);
+    } else switchDisc(+data.track);
   }
   if (data.line != null) {
     let t = +data.line * 5;
     choose(t, t + 5, true);
   }
-  if (data.mark != null) {
-    let m = marks[data.mark];
+  const markIndex = data.mark ?? data.overviewMark;
+  if (markIndex != null) {
+    let m = marks[markIndex];
     page = "studio";
     openTrack(tracks.indexOf(m.track));
     choose(m.a, m.b);
   }
   if (data.del != null) {
-    marks.splice(+data.del, 1);
+    removeMark(+data.del);
     act("marks");
     updateMarkCount();
     sync();
@@ -2334,6 +3133,11 @@ document.addEventListener("keydown", (e) => {
     (e.key === " " && e.target.matches("button") && e.target.matches(":focus-visible"))
   )
     return;
+  if (browseLine !== null && ["ArrowLeft", "ArrowRight", "Escape"].includes(e.key)) {
+    e.preventDefault();
+    browseTo(e.key === "Escape" ? null : browseLine + (e.key === "ArrowLeft" ? -1 : 1));
+    return;
+  }
   let k =
     {
       " ": "play",
@@ -2356,13 +3160,13 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (
-    e.key.toLowerCase() === "f" &&
+    e.key.toLowerCase() === "f" && !e.repeat && !e.altKey &&
     !modal().open && !$("#cover")?.open &&
     !e.ctrlKey &&
     !e.metaKey &&
     !e.target.matches("input,select")
   )
-    act("singToggle");
+    keyboardAction("singToggle", e.target);
 });
 window.addEventListener("resize", () =>
   requestAnimationFrame(() => {
@@ -2370,5 +3174,23 @@ window.addEventListener("resize", () =>
     drawWave();
   }),
 );
+window.addEventListener("popstate", () => {
+  const next = readView();
+  // Unrelated anchors in the same document do not navigate the player.
+  if (!next && location.hash && location.hash !== "#cover") return;
+  if (modal().open) modal().close();
+  const cover = $("#cover");
+  if (!next) {
+    if (!cover) showCover();
+    return;
+  }
+  if (cover) {
+    cover.close();
+    cover.remove();
+  }
+  if (next === "sing") singOrigin = practiceOrigin();
+  page = next;
+  paint();
+});
 openTrack(0);
-if (location.hash !== "#sing" && location.hash !== "#archive") showCover();
+if (!readView()) showCover();
