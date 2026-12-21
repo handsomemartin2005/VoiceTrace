@@ -399,7 +399,20 @@ function cabinet() {
  <div class="press"><b>VT / ${serial()}</b><span>${alias()}</span></div><span class="vertical">VOICETRACE</span><div class="barcode"></div><div class="latch"></div>
  <div class="glass"></div></div>
  </div>
- <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+ <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong><button data-act="previewDiscs" aria-haspopup="dialog" aria-label="预览后排唱片">预览</button></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
+}
+function previewDiscs(preferred) {
+  const choices = [1, 2].map(step => (index + step) % tracks.length);
+  if (preferred === choices[1]) choices.reverse();
+  pop("后排唱片", `<div class="discChoices">${choices.map(i =>
+    `<article>${image(tracks[i])}<div><small>VT–${serial(i)}</small>
+      <strong>${esc(tracks[i].name)}</strong></div>
+      <button class="btn" data-track="${i}" aria-label="切换到 ${esc(tracks[i].name)}">确认切换</button></article>`
+  ).join("")}</div>`);
+  const cancel = modal().querySelector("[data-act=close]");
+  cancel.className = "btn";
+  cancel.textContent = cancel.title = "取消";
+  cancel.setAttribute("aria-label", "取消");
 }
 function bindCase() {
   const box = $(".case");
@@ -2384,6 +2397,9 @@ function act(key) {
     case "queue":
       showQueue();
       break;
+    case "previewDiscs":
+      previewDiscs();
+      break;
     case "lastDisc":
     case "nextDisc": {
       const direction = key === "nextDisc" ? 1 : -1;
@@ -2596,6 +2612,8 @@ document.addEventListener("click", (e) => {
     redraw();
   }
   if (data.track != null) {
+    if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
+      return previewDiscs(+data.track);
     if (page === "library") {
       page = "home";
       openTrack(+data.track);
