@@ -2409,7 +2409,36 @@ function preferences() {
   motion.onchange = () => document.body.classList.toggle("quiet", motion.checked);
 }
 
+// paint() replaces the header and the current view. Keep only a route and
+// a selector for its trigger, never a detached button or any track data.
+const focusTrail = [];
+function keyboardAction(key, trigger) {
+  if (key === page) return;
+  const from = page;
+  const scope = ["header", ".tabs", ".albumtop", ".actions", ".lyTop", "footer"]
+    .find(s => trigger.closest(s));
+  const action = trigger.dataset.act;
+  const selector = action && (scope || "") + ' [data-act="' + action + '"]';
+  act(key, true);
+  if (page === from || modal().open || $("#cover")?.open) return;
+  const returning = focusTrail.findIndex(entry => entry.from === page);
+  let target;
+  if (returning < 0) focusTrail.push({ from, selector });
+  else {
+    const saved = focusTrail.splice(returning)[0].selector;
+    if (saved) target = $(saved);
+  }
+  if (!target?.getClientRects().length || target.disabled)
+    target = $(".tabs .picked, .albumtop h1, .feedback-page h1");
+  if (!target?.getClientRects().length) target = $(".lyTop b, #content h1");
+  if (!target) return;
+  if (!target.matches("button")) target.tabIndex = -1;
+  target.focus();
+
+}
+
 function act(key) {
+  const keyboard = arguments[1] === true;
   switch (key) {
     case "cover":
       pause();
@@ -2434,7 +2463,7 @@ function act(key) {
     case "pageUp":
     case "pageDown": {
       const next = adjacentPage(key === "pageUp" ? -1 : 1);
-      if (next) act(next);
+      if (next) act(next, keyboard);
       break;
     }
     case "home":
@@ -2449,7 +2478,13 @@ function act(key) {
         page = target;
         paint();
       };
-      if (pageTransition || page === "studio" || target === "studio") {
+      if (keyboard) {
+        // Keep the keyboard focus on the new view within the same event.
+        pageTransition?.skipTransition();
+        pageTransition = null;
+        document.documentElement.classList.remove("backwards");
+        render();
+      } else if (pageTransition || page === "studio" || target === "studio") {
         transitionPage(render, target === "home");
       } else render();
       break;
@@ -2630,7 +2665,13 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (data.queue != null) return playTrack(+data.queue);
-  if (data.act) act(data.act);
+  if (data.act) {
+    if (e.detail === 0) keyboardAction(data.act, btt);
+    else {
+      focusTrail.length = 0;
+      act(data.act);
+    }
+  }
   if (data.view) {
     $(".chart .hover").hidden = true;
     view = data.view;
@@ -2696,7 +2737,7 @@ document.addEventListener("keydown", (e) => {
     !e.metaKey &&
     !e.target.matches("input,select")
   )
-    act("singToggle");
+    keyboardAction("singToggle", e.target);
 });
 window.addEventListener("resize", () =>
   requestAnimationFrame(() => {

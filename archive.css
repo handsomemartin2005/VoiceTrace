@@ -1580,6 +1580,11 @@ select:focus-visible,
 input:focus-visible {
   outline-color: var(--focus);
 }
+#content :is(h1, .lyTop b)[tabindex="-1"]:focus-visible,
+#content .tabs .picked:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
 .btn,
 .albumtop .btn {
   border: 1px solid var(--border);
