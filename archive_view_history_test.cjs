@@ -1,0 +1,78 @@
+// Offline V3 browser regression. Run with Node, Playwright and Edge.
+'use strict';
+const assert = require('node:assert/strict');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+const url = pathToFileURL(__dirname + '/index.html').href;
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--mute-audio'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(30000);
+    await page.route(/^https?:/, r => r.abort());
+    await page.goto(url + '#archive');
+    await page.locator('.specs').waitFor();
+    const press = name => page.locator('[data-act=' + name + ']:visible').first().click();
+    const hashOf = p => new URL(p.url()).hash;
+    await press('next');
+    await press('save');
+    const interval = await page.locator('#interval').innerText();
+    const count = () => page.evaluate(() => history.length);
+    const start = await count();
+    await press('home');
+    assert.equal(await count(), start);
+    await press('studio');
+    assert.equal(hashOf(page), '#studio');
+    await press('sing');
+    assert.equal(hashOf(page), '#sing');
+    assert.deepEqual(await page.evaluate(() => history.state), { singOrigin: 'studio' });
+    assert.equal(await count(), start + 2);
+    const expect = async (route, hash = route) => {
+      await page.waitForFunction(name => document.body.dataset.screen === name, route);
+      assert.equal(hashOf(page), '#' + hash);
+      assert.equal(await page.locator('#fav').innerText(), '1');
+    };
+    await page.goBack();
+    await expect('studio');
+    await page.goBack();
+    await expect('home', 'archive');
+    assert.equal(await page.locator('#interval').innerText(), interval);
+    await page.goForward();
+    await expect('studio');
+    await page.goForward();
+    await expect('sing');
+    assert.equal(await count(), start + 2);
+    await page.keyboard.press('f');
+    await expect('studio');
+    await press('pageDown');
+    await expect('feedback');
+    await press('cover');
+    await page.locator('#enterArchive').click();
+    await expect('home', 'archive');
+    await page.goBack();
+    await page.locator('#cover').waitFor();
+    await page.goBack();
+    await expect('feedback');
+    assert.equal(await page.locator('#cover').count(), 0);
+    const popup = page.waitForEvent('popup');
+    await page.locator('a[href="#classic"]').click();
+    const classic = await popup;
+    assert.equal(hashOf(classic), '#classic');
+    await classic.close();
+    await expect('feedback');
+    const total = await count();
+    await page.reload();
+    await page.locator('.feedback-page').waitFor();
+    assert.equal(await count(), total);
+    await page.goto('about:blank');
+    await page.goto(url + '#sing');
+    await page.locator('.lyrics').waitFor();
+    await page.goBack();
+    assert.equal(page.url(), 'about:blank');
+    assert.deepEqual(errors, []);
+    console.log('PASS V3 browser history, selection and favorites, cover, direct links and classic.');
+  } finally { await browser.close() }
+})().catch(e => { console.error(e); process.exitCode = 1 });
