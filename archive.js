@@ -663,8 +663,13 @@ function studio() {
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div></div>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div> <div class="replaySelection" hidden>
+   <span>播放头 <time class="num"></time></span>
+   <span><b></b> · 收藏与导出按选区</span>
+   <button data-act="returnToSelection">回到选区</button>
+ </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
@@ -1106,6 +1111,10 @@ function update() {
     return;
   }
   if (!geo || !$(".chart .needle")) return;
+  if (queueSelection) {
+    const clock = $(".replaySelection time");
+    if (clock.textContent !== tm(pos)) clock.textContent = tm(pos);
+  }
   let h = $(".chart .needle"),
     m = $(".over .needle");
   h.style.left = geo.x(time) + "px";
@@ -1270,6 +1279,7 @@ function restoreSelection(back) {
 }
 function choose(l, r, audio = false, center = true, remember = true) {
   if (browseLine !== null) browseTo(null);
+  showQueueSelection("");
   stop();
   const left = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
   const right = clamp(Math.round(r * 16000) / 16000, left + 0.01, track.len);
@@ -1364,6 +1374,7 @@ function switchDisc(i, direction = 0) {
 }
 function openTrack(i, fromBeginning = false) {
   savedViewport = null;
+  showQueueSelection("");
   stop();
   if (i !== index) singOrigin = "home";
   track = tracks[i];
@@ -2384,8 +2395,20 @@ function nextInQueue() {
   }
   return index + 1 < tracks.length ? index + 1 : null;
 }
+let queueSelection = "";
+function showQueueSelection(message) {
+  queueSelection = message;
+  const row = $(".replaySelection");
+  if (!row) return;
+  row.hidden = !message;
+  row.querySelector("b").textContent = message;
+}
 function playTrack(i) {
-  if (i !== index) openTrack(i, true);
+  const replay = i === index;
+  if (!replay) openTrack(i, true);
+  showQueueSelection(replay ? "保留选区" : "新曲选区");
+  offset = 0;
+  redraw();
   start(0, track.len, "all", 0);
   if (modal().open && $(".queueList")) showQueue();
 }
@@ -2758,6 +2781,15 @@ function act(key) {
             `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
         ).join(""),
       );
+      break;
+    case "returnToSelection":
+      stop();
+      showQueueSelection("");
+      pos = a;
+      offset = (a + b - span()) / 2;
+      redraw();
+      sync();
+      $(".ruler [data-act=only]").focus({ preventScroll: true });
       break;
     case "only":
       start(a, b, "range", a);

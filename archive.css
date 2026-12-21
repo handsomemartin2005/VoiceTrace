@@ -523,6 +523,26 @@ header .ic {
 .ruler > .row:first-child {
   flex-wrap: wrap;
 }
+.replaySelection:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--hair);
+  color: var(--mid);
+  font-size: 13px;
+}
+.replaySelection button {
+  margin-left: auto;
+  color: var(--brand);
+  border: 1px solid currentColor;
+  min-height: 36px;
+  padding-inline: 12px;
+}
+@media (max-width: 650px) {
+  .replaySelection button { width: 100%; min-height: 44px }
+}
 .ruler .mini {
   font-size: 13px;
   color: var(--mid);
