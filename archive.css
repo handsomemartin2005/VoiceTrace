@@ -3115,6 +3115,20 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
   z-index: 1;
   pointer-events: none;
 }
+.undoRow, .toast:not([hidden]):has([data-act=undoMark]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+[data-act=undoMark] {
+  pointer-events: auto;
+  color: inherit;
+  border: 1px solid currentColor;
+  background: none;
+  min-height: 44px;
+}
 .toast {
   pointer-events: none;
   bottom: calc(var(--foot) + 80px);
