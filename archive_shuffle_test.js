@@ -14,7 +14,7 @@ function queue(size, random) {
   const tracks = Array.from({ length: size }, () => ({ len: 8 }));
   const p = {
     tracks, index: 0, Math: Object.assign(Object.create(Math), { random }),
-    track: tracks[0], redraw() {}, syncScope() {}, stop() {}, isDemo: () => false, span: () => 5, paint() {}, checkSelection() {},
+    dismissPhrases: null, track: tracks[0], redraw() {}, syncScope() {}, stop() {}, isDemo: () => false, span: () => 5, paint() {}, checkSelection() {},
     ic() {}, $: key => key === ".replaySelection" ? null : ({ setAttribute() {} }), start() {}, modal: () => ({ open: false })
   };
   vm.runInNewContext(block('function openTrack(', 'function brush(') +

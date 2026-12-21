@@ -1453,6 +1453,27 @@ dialog .reviewItem label {
 dialog .reviewItem select {
   min-height: 44px;
 }
+dialog .phraseList {
+  position: relative;
+  max-height: min(430px, max(76px, 85dvh - 168px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.phrasePanel button { min-width: 44px; min-height: 44px; padding: 5px }
+.phraseRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.phraseRow small { display: block; font-variant-numeric: tabular-nums }
+.phraseRow[aria-current=true] {
+  color: var(--brand);
+  box-shadow: inset 3px 0 0 currentColor;
+  background: var(--paper);
+}
 dialog .line {
   padding: 11px 0;
   gap: 10px;
@@ -15194,7 +15215,9 @@ function studio() {
   redraw();
 }
 const modal = () => $("#popup");
+let dismissPhrases;
 function pop(title, body) {
+  dismissPhrases?.();
   let d = modal();
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
@@ -15894,6 +15917,10 @@ function switchDisc(i, direction = 0) {
 function openTrack(i, fromBeginning = false) {
   savedViewport = null;
   showQueueSelection("");
+  if (dismissPhrases) {
+    dismissPhrases();
+    modal().close();
+  }
   stop();
   if (i !== index) singOrigin = "home";
   track = tracks[i];
@@ -16557,7 +16584,45 @@ function collectionAudition(panel, statusSelector) {
     player = node;
     status.textContent = `正在播放 ${label}`;
   }
-  return { play, stop, options };
+  return { play, stop, options, closeAudition };
+}
+
+function showPhrases() {
+  pause();
+  const current = Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
+  const rows = Array.from({ length: Math.ceil(track.len / 5) }, (_, i) => {
+    const start = i * 5, range = tm(start) + " – " + tm(Math.min(track.len, start + 5));
+    return `<div class="phraseRow" aria-current="${i === current}">
+      <div><b>${i === current ? "当前 · " : ""}${isDemo() ? esc(track.lines[i]) : "片段 " + (i + 1)}</b>
+        <small>${range}</small></div>
+      <button data-audition="${i}" aria-label="试听第 ${i + 1} 句">试听</button>
+      <button data-line="${i}" aria-label="定位第 ${i + 1} 句">定位</button>
+    </div>`;
+  });
+  pop("乐句列表", `<div class="phrasePanel">
+    <div class="spread"><small role="status">试听保留选区，定位更换选区</small><button data-stop>停止</button></div>
+    <div class="phraseList">${rows.join("")}</div>
+  </div>`);
+  const panel = $(".phrasePanel"), list = $(".phraseList");
+  const { play, stop, options, closeAudition } = collectionAudition(panel, "[role=status]");
+  dismissPhrases = closeAudition;
+  options.signal.addEventListener("abort", () => { dismissPhrases = null; }, { once: true });
+  const row = list.children[current];
+  list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  panel.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    event.stopPropagation();
+    const { line, audition } = button.dataset;
+    if (line != null) {
+      closeAudition();
+      modal().close();
+      choose(+line * 5, +line * 5 + 5);
+    } else if (audition != null) {
+      const first = +audition * 5 * 16000;
+      play(track.x, first, Math.min(5 * 16000, track.x.length - first), "第 " + (+audition + 1) + " 句");
+    } else stop();
+  }, options);
 }
 function similarCues() {
   const number = (m) => "VT-" + serial(tracks.indexOf(m.track));
@@ -17328,14 +17393,7 @@ function act(key) {
       if (browseLine !== null) say("上下浏览，点击句子跳转");
       break;
     case "phrases":
-      pop(
-        "乐句列表",
-        Array.from(
-          { length: Math.ceil(track.len / 5) },
-          (_, i) =>
-            `<div class="line"><button data-line="${i}">${ic("play")}<b>${isDemo() ? track.lines[i] : "片段 " + (i + 1)}</b></button><small>${tm(i * 5)} – ${tm(Math.min(track.len, i * 5 + 5))}</small></div>`,
-        ).join(""),
-      );
+      showPhrases();
       break;
     case "returnToSelection":
       stop();

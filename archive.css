@@ -866,6 +866,27 @@ dialog .reviewItem label {
 dialog .reviewItem select {
   min-height: 44px;
 }
+dialog .phraseList {
+  position: relative;
+  max-height: min(430px, max(76px, 85dvh - 168px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.phrasePanel button { min-width: 44px; min-height: 44px; padding: 5px }
+.phraseRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.phraseRow small { display: block; font-variant-numeric: tabular-nums }
+.phraseRow[aria-current=true] {
+  color: var(--brand);
+  box-shadow: inset 3px 0 0 currentColor;
+  background: var(--paper);
+}
 dialog .line {
   padding: 11px 0;
   gap: 10px;
