@@ -3593,6 +3593,37 @@ footer .middle { padding-bottom: 10px }
   body:not(.focus) .current .album { display: none }
   body:not(.focus) .volume [data-act=loop] { display: none }
 }
+/* One named disc, including the modal top layer. The waveform is shared
+   on narrow screens where the small studio cover is hidden. */
+#cover[open] .vinyl,
+body:not(:has(#cover[open])) :is(.case .disc, .albumtop .album, .feedback-take .album) {
+  view-transition-name: vt-record;
+}
+body:not(:has(#cover[open])) :is(.waveBox, .console .over) {
+  view-transition-name: vt-wave;
+}
+body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
+::view-transition { pointer-events: none }
+::view-transition-group(*) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(.22,.7,.22,1);
+}
+/* A single moving edge keeps labels and buttons legible instead of
+   superimposing the controls of the old and new screens. */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(.22,.7,.22,1);
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { animation-name: vt-hide }
+::view-transition-new(root) { animation-name: vt-show }
+.backwards::view-transition-old(root) { animation-name: vt-show; animation-direction: reverse }
+.backwards::view-transition-new(root) { animation-name: vt-hide; animation-direction: reverse }
+@keyframes vt-show { from { clip-path: inset(0 0 100%) } to { clip-path: inset(0) } }
+@keyframes vt-hide { from { clip-path: inset(0) } to { clip-path: inset(100% 0 0) } }
+::view-transition-old(vt-player) { animation: none; opacity: 0 }
+::view-transition-new(vt-player) { animation: none }
+::view-transition-image-pair(vt-record) { overflow: clip }
 .quiet *, .quiet *::before, .quiet *::after { animation: none !important; transition: none !important }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
