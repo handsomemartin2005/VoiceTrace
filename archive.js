@@ -684,6 +684,13 @@ function pop(title, body) {
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
   if (!d.open) d.showModal();
 }
+function phraseRange(i) {
+  const start = i * 5, end = Math.min(track.len, start + 5);
+  const precise = !Number.isInteger(end);
+  const from = tm(start, precise), to = tm(end, precise);
+  // A few samples after a five-second boundary can round back to its start.
+  return from === to ? from + " 起 · 不足 0.01 秒" : from + " – " + to;
+}
 function lineAtPlayhead(time = pos) {
   return Math.min(Math.floor(time / 5), Math.ceil(track.len / 5) - 1);
 }
@@ -725,7 +732,10 @@ function words(force = false, time = pos) {
         ? Array.from(track.lines[z])
             .map((c, i) => `<i data-syl="${i}">${c}</i>`)
             .join("")
-        : tm(z * 5) + " – " + tm(Math.min(z * 5 + 5, track.len));
+        : phraseRange(z);
+      // Extended timestamps need room for six extra characters in large type.
+      if (!isDemo() && z === Math.floor(track.len / 5) && !Number.isInteger(track.len))
+        lyric = `<span style="font-size:min(1em,8.6vw,10dvh);letter-spacing:normal;white-space:normal">${lyric}</span>`;
       out += `<button class="${z === pageN ? "lead" : ""}" data-line="${z}">${lyric}</button>`;
     }
     // Carry the last drag offset into the measured starting positions.
@@ -2110,7 +2120,7 @@ function showPhrases() {
   pause();
   const current = Math.min(Math.floor(pos / 5), Math.ceil(track.len / 5) - 1);
   const rows = Array.from({ length: Math.ceil(track.len / 5) }, (_, i) => {
-    const start = i * 5, range = tm(start) + " – " + tm(Math.min(track.len, start + 5));
+    const range = phraseRange(i);
     return `<div class="phraseRow" aria-current="${i === current}">
       <div><b>${i === current ? "当前 · " : ""}${isDemo() ? esc(track.lines[i]) : "片段 " + (i + 1)}</b>
         <small>${range}</small></div>
