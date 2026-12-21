@@ -436,14 +436,15 @@ let wheelTime = -999,
 function deck() {
   geo = null;
   $("#content").innerHTML = `<div class="spreadBody">${cabinet()}<section class="paper">
- <div class="tabs">${[
+ <div class="tabs" role="tablist" aria-label="横向视图，使用左右方向键切换" title="左右滑动，或聚焦页签后按 ← → 切换">${[
    ["home", "TRACK", "音轨档案"],
    ["sing", "LYRICS", isDemo() ? "同步练唱" : "分段练唱"],
    ["library", "LIBRARY", "音轨库"],
  ]
    .map(
      ([key, en, cn], i) =>
-       `<button data-act="${key}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
+       `<button role="tab" id="tab-${key}" data-act="${key}" aria-label="${cn}" aria-controls="deck-panel"
+         aria-selected="${page === key}" tabindex="${page === key ? 0 : -1}" class="${page === key ? "picked" : ""}"><sup>0${i + 1}</sup><span>${en}</span>${cn}</button>`,
    )
    .join("")}</div>
  ${
@@ -463,6 +464,10 @@ function deck() {
  }</section></div>`;
   if (index !== lastSleeve) $(".case").classList.add("swapped");
   lastSleeve = index;
+  const panel = $(".paper .sheet, .paper .lyrics");
+  panel.id = "deck-panel";
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", "tab-" + page);
   bindCase();
   if (page === "sing") words(true);
   bindNavigation();
@@ -1948,7 +1953,8 @@ function keyHelp() {
     "键盘快捷键",
     [
       ["播放 / 暂停", "Space"],
-      ["上一句 / 下一句", "←　→"],
+      ["切换视图（聚焦页签）", "←　→"],
+      ["上一句 / 下一句（页签外）", "←　→"],
       ["循环选区", "L"],
       ["听整个选区", "Enter"],
       ["缩放音轨", "+　−"],
@@ -2086,6 +2092,13 @@ function bindNavigation() {
     if (continuous) start(a, track.len, "all", 0);
     reveal(lyrics, "translateY(" + Math.sign(step) * 16 + "px)");
   }
+  $(".tabs").onkeydown = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation(); // Arrow keys elsewhere still select the adjacent phrase.
+    turn(e.key === "ArrowLeft" ? -1 : 1);
+    $(".tabs .picked").focus();
+  };
   bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
   paper.onpointerdown = e => {
     if (!e.isPrimary || e.button || e.target.closest(".waveBox,input,select,a,.tabs")) return;
