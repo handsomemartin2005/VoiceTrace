@@ -3673,6 +3673,18 @@ body:has(#cover[open]) { overflow: hidden }
   font-variant-numeric: tabular-nums;
   color: var(--brand);
 }
+.focus .lyTop .browseLines {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--brand);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.browseLines[aria-pressed=true] { background: var(--paper); box-shadow: inset 0 0 0 1px currentColor }
+@media (max-width: 380px) {
+  .focus .lyTop .browseLines { padding-inline: 5px }
+}
 @media (max-width: 900px) {
   .dragHint { display: none }
 }

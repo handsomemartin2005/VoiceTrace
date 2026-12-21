@@ -500,7 +500,7 @@ function deck() {
    .join("")}</div>
  ${
    page === "sing"
-     ? `<div class="spread lyTop"><b>${esc(track.name)}</b>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
+     ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
           <div class="trackFilters">
@@ -676,10 +676,20 @@ function pop(title, body) {
 function lineAtPlayhead(time = pos) {
   return Math.min(Math.floor(time / 5), Math.ceil(track.len / 5) - 1);
 }
-let wordPage = -1;
+let wordPage = -1, browseLine = null;
+function browseTo(line) {
+  browseLine = line === null ? null : clamp(line, 0, Math.ceil(track.len / 5) - 1);
+  const browsing = browseLine !== null;
+  const button = $(".browseLines");
+  button.textContent = browsing ? "回到正在唱的句子" : "浏览";
+  button.setAttribute("aria-pressed", browsing);
+  $(".dragHint").textContent = browsing ? "上下浏览 · 点句跳转" : "上下拖动换句";
+  $(".lyrics").title = browsing ? "上下浏览，点击句子跳转，Esc 返回" : "上下拖动或滚轮换句，左右滑动切换页面";
+  words(true);
+}
 function words(force = false, time = pos) {
   if (page !== "sing" || !$(".lyrics")) return;
-  const pageN = lineAtPlayhead(time);
+  const pageN = browseLine ?? lineAtPlayhead(time);
   if (force || wordPage !== pageN) {
     const lines = $(".lyrics");
     const center = row => {
@@ -729,7 +739,7 @@ function words(force = false, time = pos) {
       });
     }
   }
-  if (isDemo())
+  if (isDemo() && browseLine === null)
     all(".lead i").forEach((i) => {
       let n = track.notes[pageN * 7 + Number(i.dataset.syl)];
       i.classList.toggle("live", time >= n.start && time < n.end);
@@ -766,6 +776,7 @@ function feedbackSummary(d) {
          bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
 }
 function paint() {
+  browseLine = null;
   drag = null;
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
@@ -1256,6 +1267,7 @@ function restoreSelection(back) {
   choose(left, right, false, true, false);
 }
 function choose(l, r, audio = false, center = true, remember = true) {
+  if (browseLine !== null) browseTo(null);
   stop();
   const left = clamp(Math.round(l * 16000) / 16000, 0, track.len - 0.01);
   const right = clamp(Math.round(r * 16000) / 16000, left + 0.01, track.len);
@@ -2453,6 +2465,7 @@ function bindNavigation() {
   function moveLine(from, step) {
     const to = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
     if (to === from) return;
+    if (browseLine !== null) return browseTo(to);
     const continuous = playing && action === "all";
     choose(to * 5, (to + 1) * 5, playing && !continuous);
     if (continuous) start(a, track.len, "all", 0);
@@ -2464,12 +2477,12 @@ function bindNavigation() {
     turn(e.key === "ArrowLeft" ? -1 : 1);
     $(".tabs .picked").focus();
   };
-  bindDesk((lines, step) => lines ? moveLine(lineAtPlayhead(), step) : turn(step));
+  bindDesk((lines, step) => lines ? moveLine(browseLine ?? lineAtPlayhead(), step) : turn(step));
   paper.onpointerdown = e => {
     if (!e.isPrimary || e.button || e.target.closest(".waveBox,input,select,a,.tabs")) return;
     const lyric = !!e.target.closest(".lyrics");
     if (!lyric && e.target.closest("button") && e.pointerType === "mouse") return;
-    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: lineAtPlayhead() };
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, lyric, from: browseLine ?? lineAtPlayhead() };
   };
   paper.onpointermove = e => {
     if (pointer?.id !== e.pointerId) return;
@@ -2718,6 +2731,10 @@ function act(key) {
       break;
     }
 
+    case "browseLines":
+      browseTo(browseLine === null ? wordPage : null);
+      if (browseLine !== null) say("上下浏览，点击句子跳转");
+      break;
     case "phrases":
       pop(
         "乐句列表",
@@ -2942,6 +2959,11 @@ document.addEventListener("keydown", (e) => {
     (e.key === " " && e.target.matches("button") && e.target.matches(":focus-visible"))
   )
     return;
+  if (browseLine !== null && ["ArrowLeft", "ArrowRight", "Escape"].includes(e.key)) {
+    e.preventDefault();
+    browseTo(e.key === "Escape" ? null : browseLine + (e.key === "ArrowLeft" ? -1 : 1));
+    return;
+  }
   let k =
     {
       " ": "play",
