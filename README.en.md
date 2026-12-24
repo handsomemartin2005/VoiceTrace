@@ -24,7 +24,7 @@
 
 ## First practice · Listen to the last note
 
-**Extract the ZIP and open `index.html` in a browser.** The Record Archive opens with three synthesized exercises. You can try all three without Python, model downloads or microphone access. The interface is in Chinese, so the steps below include the exact labels to look for.
+**Extract the ZIP and open `index.html` in a browser.** Choose **导入我的录音** to import a recording and see feedback on the first segment, or **看 5 秒示范** for a five-second pitch example. For the steps below, open **唱片档案** (Record Archive). These exercises work without Python, model downloads or microphone access.
 
 1. **Listen first.** In *Dusk Route* (暮色航线), the first chorus (副歌 01) is already selected at `00:15–00:20`. Click **试听选区** to play it. Does the last long note dip as it ends?
 2. **Follow the trace.** Click **展开音轨分析** to expand the track. The orange line shows the demo pitch. Gray bars mark the reference notes. On the final *do* (哆), the line begins to fall below the bar around `00:19.3`.
@@ -36,7 +36,7 @@ The demo trace comes from the synthesis parameters. The local engine analyzes th
 
 **Archive shortcuts**　<kbd>Space</kbd> Play or pause · <kbd>Enter</kbd> Play selection · <kbd>L</kbd> Loop · <kbd>←</kbd> <kbd>→</kbd> Change phrase · <kbd>S</kbd> Bookmark
 
-**Want to record a take?** Click **经典版** (Classic) at the top right. In the new tab, open **分析台**, click **录音** and allow microphone access. Click **结束并分析** when you finish singing. If recording is unavailable, open the page through the [local server](#setup) and check your microphone permissions.
+**Want to record a take?** Use the recording option on the home screen or choose **经典版** (Classic) from the archive. In the Classic tab, open **分析台**, click **录音** and allow microphone access. Click **结束并分析** when you finish singing. If recording is unavailable, open the page through the [local server](#setup) and check your microphone permissions.
 
 ## Choose a workspace
 
