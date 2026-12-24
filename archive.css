@@ -846,15 +846,56 @@ dialog p {
   font-size: 14px;
   line-height: 1.8;
 }
-dialog .reviewItem {
+dialog .reviewItem,
+dialog .reviewHigh {
   border-block-start: 1px solid var(--hair);
   margin-top: 14px;
   padding: 14px 0 4px;
   overflow-wrap: anywhere;
 }
-dialog .reviewItem .hear {
+dialog .reviewItem h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+dialog .reviewItem p,
+dialog .reviewEvidence p {
+  margin: 6px 0 10px;
+  line-height: 1.65;
+}
+dialog .reviewActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+dialog .reviewItem .hear,
+dialog .reviewHigh .hear {
   min-height: 44px;
   margin: 0;
+  text-align: left;
+  white-space: normal;
+}
+dialog .reviewItem .hear {
+  background: var(--selected);
+  padding: 0 10px;
+}
+dialog .reviewEvidence {
+  overflow-wrap: anywhere;
+}
+dialog .reviewEvidence summary {
+  padding: 11px 0;
+  min-height: 44px;
+  color: var(--mid);
+}
+dialog .reviewEvidence summary:hover,
+dialog .reviewEvidence[open] summary {
+  color: var(--ink);
+}
+dialog .reviewEvidence summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 dialog .reviewItem label {
   display: flex;
@@ -865,6 +906,11 @@ dialog .reviewItem label {
 }
 dialog .reviewItem select {
   min-height: 44px;
+}
+@media (max-width: 470px) {
+  dialog .reviewActions > * {
+    width: 100%;
+  }
 }
 dialog .phraseList {
   position: relative;
