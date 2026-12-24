@@ -4640,6 +4640,157 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .feedback-copy .hear { margin: 0; padding: 6px 0; color: var(--brand) }
 .feedback-copy .labelBtn { font-size: 14px }
 .feedback-plan .row { margin-top: 20px; flex-wrap: wrap }
+
+/* Keep the imported take's selected phrase and next action together. */
+body:has(.local-result) {
+  background: radial-gradient(ellipse at 80% 30%, #422a29, transparent 60%), #15171c;
+}
+body:has(.local-result) header nav {
+  justify-content: flex-end;
+  gap: clamp(18px, 3vw, 44px);
+}
+body:has(.local-result) header nav :is([data-act=studio], [data-act=marks], a),
+body:has(.local-result:not(.show-tools)) footer,
+.local-result:not(.show-tools) #resultTools { display: none }
+body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
+.local-result.feedback-page {
+  display: block;
+  width: min(970px, 92vw);
+  margin: 0 auto 28px;
+}
+.result-source, .result-top, .result-nav, .result-actions, .result-more,
+.result-legend, .result-scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.result-source {
+  justify-content: space-between;
+  color: var(--mid);
+  margin-bottom: 16px;
+}
+.result-source > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.result-source .times { white-space: nowrap; color: var(--brand) }
+.result-card {
+  border-radius: 20px;
+  padding: 26px 34px 12px;
+  background: linear-gradient(130deg, #252730, #212229);
+  border: 1px solid var(--hair);
+  box-shadow: 0 22px 50px #0002;
+}
+.result-top { flex-direction: row-reverse; justify-content: space-between; align-items: flex-start }
+.result-top h1 { font-size: clamp(23px, 2.4vw, 34px); line-height: 1.3 }
+.result-top p { color: var(--mid); font-size: 16px; margin-top: 8px; line-height: 1.7 }
+.result-nav { color: var(--mid); white-space: nowrap; flex: none }
+.result-nav button { width: 44px; height: 44px; border: 1px solid var(--hair); border-radius: 50% }
+.result-nav button:disabled { opacity: .35 }
+.result-legend {
+  font-size: 13px;
+  color: var(--mid);
+  margin: 18px 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: space-between;
+}
+.result-legend span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 18px;
+  height: 3px;
+  border-radius: 4px;
+  background: var(--brand);
+  margin-right: 8px;
+}
+.result-legend strong { color: var(--brand) }
+.result-plot {
+  display: grid;
+  position: relative;
+  place-items: center;
+  height: clamp(120px, 19vh, 218px);
+  background: linear-gradient(#ffffff10 1px, transparent 1px) 0 0 / 100% 25%,
+    linear-gradient(90deg, #ffffff0c 1px, transparent 1px) 0 0 / 10% 100%;
+  border-bottom: 1px solid #ffffff10;
+  color: var(--brand);
+}
+.result-plot span { padding: 6px 12px; background: var(--paper); color: var(--sub) }
+.result-plot svg { width: 100%; height: 100%; position: absolute; inset: 0 }
+.result-plot i { position: absolute; inset-block: 0; width: 2px; background: var(--ink) }
+.result-scale { color: var(--sub); font-size: 12px; justify-content: space-between; margin-top: 8px }
+.result-actions, .result-more { flex-wrap: wrap; margin-top: 18px; gap: 12px }
+#resultTools { display: flex; gap: 8px 18px; justify-content: flex-end; flex-wrap: wrap }
+.result-actions button, .result-more button, #resultTools button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  margin: 0;
+}
+.result-actions .btn { min-height: 48px; padding: 10px 20px }
+.result-actions .btn:not(.solid) { border-color: var(--hair); background: #ffffff08 }
+.result-actions .btn:not(.solid):hover { border-color: var(--brand) }
+.result-actions [data-act=resultSpeed] { margin-left: auto }
+.result-more {
+  border-top: 1px solid var(--hair);
+  padding-top: 8px;
+  gap: 6px 20px;
+}
+.result-more button, #resultTools button { padding: 4px 0; font-size: 14px; color: var(--mid) }
+.result-more button:hover, #resultTools button:hover { color: var(--brand) }
+.result-more .result-evidence { margin-right: auto }
+@media (max-width: 900px) {
+  body:has(.local-result) header.spread {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    height: 70px;
+    padding-top: 0;
+  }
+  body:has(.local-result) header nav { width: auto }
+}
+@media (max-width: 740px) {
+  body:has(.local-result) header .page-route { display: none }
+  .result-card { padding: 14px 17px 12px; border-radius: 16px }
+  .result-top { flex-direction: column; gap: 14px }
+  .result-top p { font-size: 14px; line-height: 1.55 }
+  .result-nav { width: 100%; justify-content: space-between }
+  .result-source { font-size: 13px; margin-bottom: 12px }
+  .result-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .result-actions button, .result-actions .btn, .result-more button {
+    font-size: 14px;
+    padding: 6px 4px;
+    gap: 5px;
+  }
+  .result-actions [data-act=resultSpeed], .result-more .result-evidence { margin: 0 }
+  .result-actions [data-act=resultSpeed]:last-child { grid-column: 1 / -1 }
+  .result-more { margin-top: 6px; padding-top: 4px; gap: 0; justify-content: space-between }
+  .result-more button { font-size: 13px; padding-inline: 0 }
+  #resultTools { justify-content: space-around; gap: 0 6px }
+  #resultTools button { font-size: 13px; gap: 4px }
+  .result-plot { height: clamp(80px, 15vh, 144px) }
+  .result-legend { margin: 14px 0 10px; font-size: 12px }
+  .result-scale { font-size: 11px }
+}
+@media (max-width: 370px) {
+  body:has(.local-result) header nav { gap: 6px }
+  body:has(.local-result) .mast strong { font-size: 17px }
+  .result-more button { font-size: 12px; gap: 3px }
+  .result-more .ic { width: 15px }
+  .result-card { padding: 10px 12px }
+  .result-top { gap: 8px }
+  .result-top h1 { font-size: 20px }
+  .result-actions button, .result-actions .btn { font-size: 13px }
+}
+
 @media (max-width: 1060px) {
   .page-route span:last-of-type { display: none }
   .page-route { gap: 3px }
@@ -15377,8 +15528,145 @@ function words(force = false, time = pos) {
       i.classList.toggle("live", time >= n.start && time < n.end);
     });
 }
+// The practice view shows the active selection only. Rechecked frame timestamps
+// and review positions already use the recording clock, including after a jump.
+function practiceTrace(d) {
+  const frames = d.short ? track.frames : d.frames;
+  if (!frames) return "";
+  const points = [], x = t => (t - a) * 1000 / (b - a);
+  let low = Infinity, high = -Infinity;
+  for (const frame of frames) {
+    if (frame.t < a || frame.t >= b) continue;
+    // Match the full analysis desk: gaps and large jumps must stay disconnected.
+    const n = frame.f >= 45 && frame.f <= 1750 && frame.conf >= .35 ? midi(frame.f) : null;
+    points.push({ t: frame.t, n });
+    if (n != null) {
+      low = Math.min(low, n);
+      high = Math.max(high, n);
+    }
+  }
+  const middle = (low + high) / 2, extent = Math.max(10, high - low + 2);
+  let path = "", last = null;
+  for (const p of points) {
+    const connect = p.n != null && last != null && Math.abs(last - p.n) < 5;
+    if (p.n != null) {
+      path += (connect ? "L" : "M") + x(p.t).toFixed(1) + " " +
+        (80 - (p.n - middle) * 160 / extent).toFixed(1);
+    }
+    last = p.n;
+  }
+  const row = d.reviews?.[0];
+  const band = row ? `<rect x="${x(row.start)}" width="${x(row.end) - x(row.start)}" height="160" fill="currentColor" opacity=".15"/>` : "";
+  const curve = path.includes("L") ?
+    `<svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="当前片段音高曲线">
+      ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
+    </svg>` : "<span>暂时看不清连续音高</span>";
+  return `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : "音高曲线 · 线越高，唱的音越高"}</span>
+      ${row ? `<strong>重点听　${row.label}</strong>` : ""}</div>
+    <div class="result-plot">${curve}<i hidden></i></div>
+    <div class="result-scale num"><span>${tm(a, 1)}</span><span>${tm((a + b) / 2, 1)}</span><span>${tm(b, 1)}</span></div>`;
+}
+
+function practicePage() {
+  $("#content").innerHTML = `<section class="feedback-page local-result">
+    <div class="result-source"><span title="${esc(track.name)}">${esc(track.name)}</span><span class="times num"></span></div>
+    <div class="result-card">
+      <div class="result-top">
+        <div class="result-nav">${bt("prev", "上一段", "left")}<span></span>${bt("next", "下一段", "right")}</div>
+        <div aria-live="polite"><h1></h1><p></p></div>
+      </div>
+      <div class="result-trace"></div>
+      <div class="result-actions"></div>
+      <div class="result-more">
+        <span class="result-evidence"></span>
+        ${bt("studio", "完整分析", "studio", "labelBtn", true)}
+        <button class="labelBtn" data-act="resultMore" aria-expanded="false" aria-controls="resultTools">${ic("list")}更多操作</button>
+      </div>
+      <div id="resultTools">
+        ${bt("sing", "分段跟唱", "head", "labelBtn", true)}
+        <span class="result-context">${bt("context", "带前后听", "head", "labelBtn", true)}</span>
+        ${bt("marks", "收藏片段", "save", "labelBtn", true)}
+      </div>
+    </div>
+  </section>`;
+  readout();
+}
+
+function practiceSummary(d) {
+  const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
+  const standard = a === part * 5 && b === Math.min(a + 5, track.len);
+  $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
+  $(".result-nav span").textContent = !standard ? "自选片段" : "第 " + (part + 1) + " 段 / " + count;
+  $(".result-nav [data-act=prev]").disabled = part === 0;
+  $(".result-nav [data-act=next]").disabled = part + 1 >= count;
+  const title = d?.unavailable ? "这段听不清连续的人声" : d?.noIssue ? "这一段可以直接跟练" : d?.issue;
+  $(".result-top h1").textContent = title || "正在分析这一段…";
+  const retry = part + 1 < count ? "换下一段试试，也可以重新录一段清唱。" : "重新选一段，或录一段连续的清唱。";
+  $(".result-top p").textContent = d?.unavailable ? d.why + retry :
+    d?.noIssue ? "听一遍，试着跟唱，再对比起音和收尾。" : d?.how || "";
+  $(".result-trace").innerHTML = d ? practiceTrace(d) : "";
+  $(".result-context").hidden = !!d?.short;
+  $(".result-evidence").innerHTML = d ? bt("detail", "分析依据", "right", "labelBtn", true) : "";
+  const controls = $(".result-actions");
+  controls.replaceChildren();
+  if (!d) return;
+  const chooseAgain = d.unavailable || !d.spot;
+  const listen = bt("resultListen", practiceListenLabel(d), "play", chooseAgain ? "btn" : "btn solid", true);
+  let next;
+  if (d.short) {
+    next = track.len < 1 ? bt("import", "换一段录音", "plus", "btn", true)
+      : bt("resultExpand", "扩大选段", "expand", "btn", true);
+  } else if (chooseAgain) {
+    next = part + 1 < count ? bt("next", "换下一段", "right", "btn solid", true)
+      : bt("studio", "重新选段", "cut", "btn solid", true);
+  } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
+  controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
+  if (typeof startQuickRecording === "function") {
+    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}再唱一次</button>`);
+    $(".result-retry").onclick = e => {
+      e.stopPropagation();
+      pause();
+      startQuickRecording();
+    };
+  }
+  syncPracticeButtons();
+}
+
+function showResultTools(open) {
+  $(".local-result").classList.toggle("show-tools", open);
+  const button = $("[data-act=resultMore]");
+  button.setAttribute("aria-expanded", String(open));
+  button.innerHTML = ic("list") + (open ? "收起操作" : "更多操作");
+}
+
+function practiceListenLabel(d) {
+  return d.noIssue || d.unavailable ? "听这一段" : d.target || "回听片段";
+}
+
+function syncPracticeButtons() {
+  // Keyboard or queue playback can start outside the visible phrase. Keep its
+  // pause control reachable even when the full player was initially folded.
+  if (playing && $(".local-result:not(.show-tools)") &&
+      (action !== "spot" && !(action === "range" && loop && $("[data-act=resultLoop]"))))
+    showResultTools(true);
+  const listen = $(".local-result [data-act=resultListen]");
+  if (!listen || !report) return;
+  function toggle(button, active, label, icon) {
+    if (!button || button.getAttribute("aria-label") === label) return;
+    labelAction(button, label);
+    button.innerHTML = ic(active ? "pause" : icon) + `<span>${label}</span>`;
+  }
+  const hearing = playing && action === "spot", looping = playing && action === "range" && loop;
+  toggle(listen, hearing, hearing ? "暂停回听" : practiceListenLabel(report), "play");
+  toggle($("[data-act=resultLoop]"), looping, looping ? "暂停循环" : "循环练这句", "repeat");
+  const slow = $("[data-act=resultSpeed]");
+  toggle(slow, false, rate === 1 ? "慢放 0.75×" : "恢复原速", "sequence");
+  slow.title = "慢放会同时降低音高，曲线显示原始音高";
+}
+
 function feedbackPage() {
   geo = null;
+  if (!isDemo()) return practicePage();
   $("#content").innerHTML = `<section class="feedback-page">
     <div class="feedback-take">
       ${image(track)}
@@ -15395,6 +15683,7 @@ function feedbackPage() {
   readout();
 }
 function feedbackSummary(d) {
+  if ($(".local-result")) return practiceSummary(d);
   $(".feedback-page .times").textContent = tm(a, 1) + " – " + tm(b, 1);
   $(".feedback-copy").innerHTML = !d ? "<p>正在本机分析选区…</p>" :
     `<section><div class="spread"><b>01　${esc(d.issue)}</b>
@@ -15489,6 +15778,7 @@ function check(onResult) {
       // Voiced coverage alone cannot establish continuous support for coaching.
       if (out.eligibility.referenceRanges.length === 0) {
         report = {
+          frames: out.frames,
           title: "暂不判断",
           issue: "发声依据不足",
           status: "仅供回听",
@@ -15517,6 +15807,8 @@ function check(onResult) {
         ad = out.guidance.issues[0],
         reliable = out.metrics.voicedPct >= 35;
       report = {
+        frames: out.frames,
+        noIssue: reliable && !ad,
         title: reliable ? (highs ? "逐段查看" : m?.result || "无持续高音") : "暂不判断",
         note: highs ? highs.length + " 段" : h ? pitch(Math.round(midi(h.hz))) : "",
         highs,
@@ -15738,6 +16030,7 @@ function speed(r) {
   }
   rate = r;
   $("#rate").value = r;
+  if (page === "feedback") syncPracticeButtons();
 }
 function update() {
   let p = $("#progress");
@@ -15753,6 +16046,13 @@ function update() {
   p.style.setProperty("--pct", percent);
   $("#now").textContent = tm(time);
   if ($("#pin")) $("#pin").style.left = percent;
+  if (page === "feedback") {
+    const cursor = $(".result-plot i");
+    if (cursor) {
+      cursor.hidden = time < a || time > b || (!playing && !paused && seekPreview == null);
+      if (!cursor.hidden) cursor.style.left = (time - a) * 100 / (b - a) + "%";
+    }
+  }
   if (page === "sing") {
     words(false, time);
     return;
@@ -15788,6 +16088,7 @@ function sync() {
   update();
 }
 function syncScope() {
+  if (page === "feedback") syncPracticeButtons();
   const scope = playing || (paused && pos < until - .001) ? action : "all";
   const selection = scope === "range";
   const mode = orders[order].name;
@@ -17646,6 +17947,30 @@ function act(key) {
       break;
     case "sentence":
       choose(Math.floor((a + 0.001) / 5) * 5, Math.floor((a + 0.001) / 5) * 5 + 5);
+      break;
+    case "resultExpand": {
+      // Include a short tail even if it is the last partial five-second block.
+      const from = Math.max(0, Math.min(a, track.len - 5));
+      choose(from, Math.min(from + 5, track.len));
+      break;
+    }
+    case "resultListen":
+      if (playing && action === "spot") pause();
+      else act("spot");
+      break;
+    case "resultLoop":
+      if (playing && action === "range" && loop) pause();
+      else act("practice");
+      break;
+    case "resultSpeed":
+      speed(rate === 1 ? .75 : 1);
+      if (rate !== 1) say("慢放会降低回听音高，曲线仍为原始音高");
+      break;
+    case "resultMore":
+      if ($(".local-result.show-tools")) {
+        pause();
+        showResultTools(false);
+      } else showResultTools(true);
       break;
     case "practice":
       loop = true;
