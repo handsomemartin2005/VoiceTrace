@@ -56,7 +56,9 @@ async function exercise(p) {
   });
   await press('resultSpeed');
   assert.equal(await p.locator('#rate').inputValue(), '0.75');
+  assert(await result.locator('.result-rate').isVisible());
   await press('resultLoop');
+  assert(!await p.locator('.toast').isVisible(), 'loop hint must not obscure the pitch trace');
   assert.deepEqual(await p.evaluate(() => window.played), [5, 5, .75]);
   await result.getByRole('button', {name:'暂停循环'}).click();
   assert.equal(await p.locator('body.running').count(), 0);
@@ -64,6 +66,7 @@ async function exercise(p) {
   await press('resultMore');
   assert(await p.locator('footer').isVisible());
   await p.selectOption('#rate', '1');
+  assert(!await result.locator('.result-rate').isVisible());
   await press('resultMore');
   await result.locator('h1').click();
   await p.keyboard.press('Space');

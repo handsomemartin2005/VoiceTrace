@@ -4154,6 +4154,8 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 }
 .result-more button, #resultTools button { padding: 4px 0; font-size: 14px; color: var(--mid) }
 .result-more button:hover, #resultTools button:hover { color: var(--brand) }
+/* Keep hit targets stationary when a speed change moves a row under the pointer. */
+.local-result button:is(.btn, .labelBtn):not(:disabled):hover { translate: none }
 .result-more .result-evidence { margin-right: auto }
 @media (max-width: 900px) {
   body:has(.local-result) header.spread {

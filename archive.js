@@ -815,6 +815,7 @@ function practicePage() {
       </div>
       <div class="result-trace"></div>
       <div class="result-actions"></div>
+      <small class="result-rate" hidden>变速会改变回听音高，曲线显示原始音高。</small>
       <div class="result-more">
         <span class="result-evidence"></span>
         ${bt("studio", "完整分析", "studio", "labelBtn", true)}
@@ -900,6 +901,7 @@ function syncPracticeButtons() {
   const slow = $("[data-act=resultSpeed]");
   toggle(slow, false, rate === 1 ? "慢放 0.75×" : "恢复原速", "sequence");
   slow.title = "慢放会同时降低音高，曲线显示原始音高";
+  $(".result-rate").hidden = rate === 1;
 }
 
 function feedbackPage() {
@@ -3202,7 +3204,6 @@ function act(key) {
       break;
     case "resultSpeed":
       speed(rate === 1 ? .75 : 1);
-      if (rate !== 1) say("慢放会降低回听音高，曲线仍为原始音高");
       break;
     case "resultMore":
       if ($(".local-result.show-tools")) {
@@ -3213,7 +3214,7 @@ function act(key) {
     case "practice":
       loop = true;
       start(a, b, "range", a);
-      say("跟着这一句反复练习，按空格暂停");
+      if (!$(".local-result")) say("跟着这一句反复练习，按空格暂停");
       break;
     case "ref":
       reference = !reference;
