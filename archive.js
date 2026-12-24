@@ -665,7 +665,10 @@ function studio() {
  <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
  <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
  <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
- <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div> <div class="replaySelection" hidden>
+ <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row selectionActions">
+   ${bt("studioOnce", "听一遍", "play", "mini listen", true)}
+   ${bt("studioLoop", "循环练习", "repeat", "mini listen", true)}
+   ${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div> <div class="replaySelection" hidden>
    <span>播放头 <time class="num"></time></span>
    <span><b></b> · 收藏与导出按选区</span>
    <button data-act="returnToSelection">回到选区</button>
@@ -1163,7 +1166,7 @@ function sync() {
   const playButton = $("[data-act=play]");
   playButton.innerHTML = ic(playing ? "pause" : "play");
   const resume = paused && pos < until - 0.001;
-  const scope = { round: "逐句跟练", all: "整曲", range: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
+  const scope = { round: "逐句跟练", all: "整曲", range: "选区", once: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
   labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
   syncScope();
   all("[data-act=save]").forEach((e) => {
@@ -1182,13 +1185,18 @@ function syncScope() {
   const mode = orders[order].name;
   const descriptions = {
     round: "逐句跟练", word: "单音一次", spot: "片段一次", context: "带前后听一次",
-    range: loop ? "选区循环" : "选区播放", all: "整曲播放",
+    range: loop ? "选区循环" : "选区播放", once: "选区播放", all: "整曲播放",
   };
   $("#tracksub").textContent = playing ? descriptions[scope] : paused ? "已暂停" : stageTitle();
   const range = scope === "all" ? "整曲" : descriptions[scope];
   const status = playing ? "" : paused ? "暂停 · " : "下次播放 · ";
   const preference = loop && !selection ? " · 选区循环待用" : "";
-  const caption = status + range + " · " + (scope === "all" ? mode : "整曲模式 " + mode) + preference;
+  let caption = status + range + " · " + (scope === "all" ? mode : "整曲模式 " + mode) + preference;
+  if (page === "studio") {
+    if (!playing && !paused) caption = (pos >= track.len - .01 ? "从头听整首" : "从这里听到结尾") + " · " + mode;
+    else if (selection || scope === "once")
+      caption = status + (selection && loop ? "选区循环" : "听一遍") + " · " + tm(a, 1) + " – " + tm(b, 1);
+  }
   $("#playScope").textContent = caption;
   if ($("#prefScope")) $("#prefScope").textContent = caption;
   const toggle = $("[data-act=loop]");
@@ -1196,6 +1204,34 @@ function syncScope() {
   toggle.setAttribute("aria-pressed", loop);
   toggle.title = "选区循环偏好" + (loop ? "开启" : "关闭") + " · " + caption + " · L";
   toggle.setAttribute("aria-label", toggle.title);
+  if (page === "studio") syncStudioButtons();
+}
+// Match both the ruler and the analysis card to the clip that can actually resume.
+function studioPlayback(key) {
+  if (!playing && !(paused && pos < until - .001)) return;
+  if (key === "studioOnce" && (action === "once" || (action === "range" && !loop))) return "试听";
+  if ((key === "studioLoop" || key === "practice") && action === "range" && loop) return "循环";
+  if (key === "spot" && action === "spot") return "回听";
+  if (key === "context" && action === "context") return "对听";
+}
+const idlePlayback = new WeakMap();
+function syncStudioButtons() {
+  for (const button of all(".ruler .listen, .ruler [data-act=context], .digest [data-act=spot], .digest [data-act=practice]")) {
+    const mode = studioPlayback(button.dataset.act);
+    const idle = idlePlayback.get(button);
+    if (mode) {
+      if (!idle) idlePlayback.set(button, { nodes: [...button.childNodes], label: button.textContent });
+      const label = (playing ? "暂停" : "继续") + mode;
+      if (button.textContent === label) continue;
+      button.innerHTML = ic(playing ? "pause" : "play") + "<span>" + label + "</span>";
+      labelAction(button, label);
+    } else if (idle) {
+      button.replaceChildren(...idle.nodes);
+      labelAction(button, idle.label);
+      idlePlayback.delete(button);
+    }
+    button.classList.toggle("listening", !!mode);
+  }
 }
 // Keep the most recent distinct playback transitions in this session.
 const trackHistory = [];
@@ -1308,7 +1344,7 @@ function seek(t) {
     offset = pos - span() / 2;
     redraw();
   }
-  const inRange = action === "range" && pos >= a && pos < b;
+  const inRange = (action === "range" || action === "once") && pos >= a && pos < b;
   paused = resume && pos < track.len;
   if (paused && !inRange) {
     action = "all";
@@ -1317,7 +1353,7 @@ function seek(t) {
   }
   sync();
   if (pos >= track.len) return;
-  if (was && inRange) start(pos, b, "range", a);
+  if (was && inRange) start(pos, b, action, a);
   else if (was) play();
 }
 function span() {
@@ -1354,6 +1390,11 @@ function choose(l, r, audio = false, center = true, remember = true) {
   redraw();
   sync();
   if (audio) start(a, b, "range", a);
+}
+function extendSentence() {
+  // Keep both ends of the short selection, even across a five-second boundary.
+  const end = Math.min(track.len, Math.max(b, (Math.floor(a / 5) + 1) * 5));
+  choose(Math.max(0, end - 5), end);
 }
 function jump(step) {
   // Seeking moves the highlighted line independently of the analysis selection.
@@ -2888,6 +2929,7 @@ function keyboardAction(key, trigger) {
 
 function act(key) {
   const keyboard = arguments[1] === true;
+  if (page === "studio" && studioPlayback(key)) return play();
   switch (key) {
     case "cover":
       pause();
@@ -2965,7 +3007,7 @@ function act(key) {
       offset = (a + b - span()) / 2;
       redraw();
       sync();
-      $(".ruler [data-act=only]").focus({ preventScroll: true });
+      $(".ruler [data-act=studioOnce]").focus({ preventScroll: true });
       break;
     case "rounds":
       if (rounds) {
@@ -2986,11 +3028,20 @@ function act(key) {
     case "beginRounds":
       start(a, b, "round", a, { number: 1, count: +$("#roundCount").value, gap: +$("#roundGap").value });
       break;
+    case "studioOnce":
+      // A one-off audition never changes the preference used by Enter.
+      start(a, b, "once", a);
+      break;
+    case "studioLoop":
+      loop = true;
+      start(a, b, "range", a);
+      break;
     case "only":
       start(a, b, "range", a);
       break;
     case "loop": {
       loop = !loop;
+      if (action === "once") action = "range";
       const preview = action === "context" || action === "spot";
       if (loop && paused && preview) {
         // Keep paused, but discard both boundaries of the one-off audition.
@@ -3034,7 +3085,7 @@ function act(key) {
       } else start(a, b, "spot", a);
       break;
     case "sentence":
-      choose(Math.floor((a + 0.001) / 5) * 5, Math.floor((a + 0.001) / 5) * 5 + 5);
+      extendSentence();
       break;
     case "practice":
       loop = true;

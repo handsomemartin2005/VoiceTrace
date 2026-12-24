@@ -501,6 +501,7 @@ header .ic {
   border-top: 1px solid var(--hair);
   padding: 8px 15px;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .ruler .row {
@@ -544,10 +545,29 @@ header .ic {
   .replaySelection button { width: 100%; min-height: 44px }
 }
 .ruler .mini {
+  min-height: 44px;
+  min-width: 44px;
   font-size: 13px;
   color: var(--mid);
   padding: 6px 9px;
   line-height: 20px;
+}
+.ruler .selectionActions {
+  margin-left: auto;
+}
+.ruler .listen {
+  min-width: 102px;
+  background: #ffffff0b;
+  color: var(--ink);
+  gap: 5px;
+}
+.ruler [data-act=studioOnce] {
+  background: #ff896518;
+  color: var(--brand);
+}
+.ruler .listen:hover, .ruler .listening {
+  background: #ff89652b;
+  color: var(--brand);
 }
 .mini .ic {
   width: 16px;
@@ -1353,6 +1373,13 @@ dialog .drop {
   }
   .ruler {
     padding: 7px 9px;
+    gap: 6px;
+  }
+  .ruler .selectionActions {
+    width: 100%;
+  }
+  .ruler .listen {
+    flex: 1;
   }
   .ruler .row {
     gap: 4px;
@@ -1366,7 +1393,7 @@ dialog .drop {
   .ruler .times {
     font-size: 12px;
   }
-  .ruler .mini span {
+  .ruler .mini:not(.listen) span {
     display: none;
   }
   .ruler .saved {
