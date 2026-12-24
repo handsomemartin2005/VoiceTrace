@@ -1006,6 +1006,7 @@ header .ic {
 .over {
   height: 58px;
   position: relative;
+  touch-action: pan-y;
   background: #1a1b20;
   border-bottom: 1px solid var(--hair);
   cursor: crosshair;
@@ -3329,6 +3330,97 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
 .editor .albumtop h1 {
   font-size: 23px;
 }
+.editor .albumtop .text > .row {
+  display: flex;
+}
+.editor .albumtop .badge,
+.editor .albumtop .studio-actions {
+  flex: none;
+  white-space: nowrap;
+}
+.editor .albumtop .studio-actions {
+  gap: 8px;
+}
+.studio-actions [data-act=feedback] {
+  color: var(--gold);
+  border-color: currentColor;
+}
+.editor .tools .key,
+#chartGuide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  color: var(--mid);
+  font-size: clamp(12px, 1vw, 16px);
+  white-space: nowrap;
+}
+#chartGuide span + span {
+  border-left: 1px solid var(--hair);
+  padding-left: 14px;
+}
+@media (max-width: 1120px) {
+  .editor .console .tools {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    padding-block: 6px;
+  }
+  #chartGuide {
+    order: 2;
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 760px) {
+  .editor .tools .key {
+    order: 1;
+    width: 100%;
+    justify-content: center;
+  }
+  .editor .tools .key span {
+    font-size: 12px;
+  }
+  .editor .albumtop .studio-actions .btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .studio-actions .export span {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .editor .albumtop .studio-actions .btn:not(.export) span {
+    display: inline;
+  }
+  .editor .albumtop .meta span + span {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .editor .albumtop:has([data-act=feedback]) {
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: 8px;
+  }
+  .editor .albumtop:has([data-act=feedback]) .text {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .editor .albumtop .meta {
+    flex: none;
+  }
+  .editor .albumtop:has([data-act=feedback]) h1 {
+    max-width: none;
+  }
+  .editor .albumtop:has([data-act=feedback]) .studio-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+  }
+}
 @media (max-width: 1140px) {
   header nav {
     width: 49%;
@@ -3609,7 +3701,7 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
     font-size: 11px;
   }
   .editor .chart {
-    height: 260px;
+    height: clamp(170px, 22dvh, 220px);
   }
   .editor .albumtop {
     gap: 4px;
@@ -3781,17 +3873,17 @@ body:has(#popup[open] .blindAnonymous) > :is(main, footer, .toast) {
     padding-bottom: 14px;
   }
   .editor .chart {
-    height: clamp(180px, calc(100dvh - 590px), 540px);
+    height: clamp(180px, calc(100dvh - 618px), 540px);
   }
 }
 @media (min-width: 1550px) {
   .editor .chart {
-    height: clamp(180px, calc(100dvh - 628px), 540px);
+    height: clamp(180px, calc(100dvh - 656px), 540px);
   }
 }
 @media (min-width: 901px) and (max-height: 820px) {
   .editor .chart {
-    height: clamp(175px, calc(100dvh - 539px), 280px);
+    height: clamp(175px, calc(100dvh - 567px), 280px);
   }
 }
 header nav a {
@@ -15271,11 +15363,32 @@ function bottom() {
 }
 let seekPreview = null;
 function studio() {
+  const demo = isDemo();
   $("#content").innerHTML =
-    `<div class="albumtop"><div class="row">${image(track)}<div class="text"><div class="row" style="display:flex"><h1>${esc(track.name)}</h1><div class="badge">${isDemo() ? "合成示范" : "本地音频"}</div></div><div class="meta"><span>${tm(track.len)}</span><span>${isDemo() ? "96 BPM" : track.mode === "dry" ? "清唱" : "带伴奏"}</span><span>16 kHz</span><span>${isDemo() ? "合成练声" : "声迹 2.4"}</span></div></div></div><div class="row">${bt("export", "导出报告", "up", "btn export", true)}${bt("phrases", "乐句列表", "list", "btn optional", true)}${bt("sing", "沉浸练唱", "mic", "btn", true)}</div></div>
- <div class="console"><div class="tools"><div class="row"><div class="seg"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div><div class="key"><span><i></i><em id="actual">演唱音高</em></span><span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span></div></div><div class="row">${isDemo() ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div></div>
- <div class="over" title="点击波形定位，拖动可移动视窗"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
- <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，点击唱名回听单音"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
+    `<div class="albumtop">
+      <div class="row">${image(track)}<div class="text">
+        <div class="row"><h1 title="${esc(track.name)}">${esc(track.name)}</h1><div class="badge">${demo ? "合成示范" : "本地音频"}</div></div>
+        <div class="meta"><span>${tm(track.len)}</span><span>${demo ? "合成练声" : track.mode === "dry" ? "清唱" : "带伴奏"}</span></div>
+      </div></div>
+      <div class="row studio-actions">
+        ${demo ? "" : bt("feedback", "回到练习", "left", "btn", true)}
+        ${bt("sing", "跟着唱", "head", "btn", true)}
+        ${bt("phrases", "乐句列表", "list", "btn optional", true)}
+        ${bt("export", "导出报告", "up", "btn export", true)}
+      </div>
+    </div>
+ <div class="console"><div class="tools">
+   <div class="seg" role="group" aria-label="选择曲线"><button data-view="pitch">音高</button><button data-view="volume">响度</button></div>
+   <div class="key">
+     <span><i></i><em id="actual"></em></span>
+     <span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span>
+     ${demo ? "<span>点唱名听单音</span>" : ""}
+   </div>
+   <div id="chartGuide"><span>放大后，拖动上图找位置</span><span>在下图拖选一段</span></div>
+   <div class="row">${demo ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div>
+ </div>
+ <div class="over" title="点击波形定位，放大后拖动查看其他位置"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
+ <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围${demo ? "，点击唱名回听单音" : ""}" aria-describedby="actual chartGuide"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
  <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row">${bt("only", "听选区", "play", "mini", true)}${bt("context", "带前后听", "head", "mini optional", true)}<div class="divider"></div>${bt("save", "收藏", "save", "mini", true)}</div></div> <div class="replaySelection" hidden>
    <span>播放头 <time class="num"></time></span>
    <span><b></b> · 收藏与导出按选区</span>
@@ -16183,10 +16296,13 @@ function overview() {
 }
 function redraw() {
   if (!$(".chart")) return;
-  $(".seg button.on")?.classList.remove("on");
-  $('[data-view="' + view + '"]').classList.add("on");
+  for (const button of all(".seg [data-view]")) {
+    const active = button.dataset.view === view;
+    button.classList.toggle("on", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
   $("#legend").hidden = view !== "pitch" || !isDemo() || !reference;
-  $("#actual").textContent = view === "pitch" ? "演唱音高" : "人声电平";
+  $("#actual").textContent = view === "pitch" ? "曲线越高，音越高" : "曲线越高，声音越响";
   if ($("[data-act=ref]")) {
     $("[data-act=ref]").classList.toggle("on", reference);
     $("[data-act=ref]").disabled = view !== "pitch";
