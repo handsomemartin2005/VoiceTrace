@@ -74,8 +74,7 @@ async function exercise(browser, mobile) {
     for (let step = 1; step <= 8; step++)
       await touch('touchMove', [{ x: x + (end - x) * step / 8, y }]);
     await touch('touchEnd', []);
-    // Chromium can consume a tap immediately after a fast swipe to stop inertia.
-    await page.waitForTimeout(500);
+    // No cooldown or retry. The first tap after this swipe must open sing mode.
   } else {
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -88,6 +87,19 @@ async function exercise(browser, mobile) {
   await activate(sing);
   await activate(at('.lyTop [title="退出练唱"]'));
   assert.equal(await range(), selected);
+  if (mobile) {
+    const cdp = await page.context().newCDPSession(page);
+    const box = await at('.chart').boundingBox();
+    const swipe = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const x = box.x + box.width * .5, y = box.y + box.height * .8;
+    await swipe('touchStart', [{x, y}]);
+    for (let step = 1; step <= 6; step++)
+      await swipe('touchMove', [{ x, y: y - step * 15 }]);
+    await swipe('touchEnd', []);
+    await page.waitForFunction(() => scrollY > 0);
+    assert.equal(await range(), selected, 'vertical scrolling keeps the selection');
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
   await activate(back);
   assert.equal(await at('.feedback-page .times').innerText(), selected);
   assert.equal(await at('body.running').count(), 0);

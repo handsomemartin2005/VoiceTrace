@@ -1793,6 +1793,21 @@ function bindGraph() {
     over = $(".over"),
     hover = $(".hover"),
     px = (e) => e.clientX - chart.getBoundingClientRect().left;
+  // A horizontal swipe belongs to the plot. Without cancelling its native
+  // fling, Chromium can consume the very next button tap to stop scrolling.
+  // Leave vertical scrolling, simple taps and multi-touch to the browser.
+  for (const plot of [chart, over]) {
+    let origin;
+    plot.addEventListener("touchstart", (e) => {
+      origin = e.touches.length === 1 ? e.touches[0] : null;
+    }, { passive: true });
+    plot.addEventListener("touchmove", (e) => {
+      if (!origin || !e.cancelable || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const dx = Math.abs(touch.clientX - origin.clientX);
+      if (dx > Math.max(4, Math.abs(touch.clientY - origin.clientY))) e.preventDefault();
+    }, { passive: false });
+  }
   function boundary(xx) {
     const t = geo.time(xx + drag.shift);
     if (drag.edge === "a") return Math.min(t, b - 0.01);
