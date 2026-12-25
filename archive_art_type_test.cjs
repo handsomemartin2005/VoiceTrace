@@ -26,8 +26,8 @@ const { chromium } = require('playwright');
       await page.locator('#enterArchive').click();
       await page.waitForSelector('.identity h1');
       assert(await page.locator('.identity h1').evaluate(el =>
-        getComputedStyle(el).fontFamily.includes('VT Brush')));
-      assert(!await page.locator('#now').evaluate(el => getComputedStyle(el).fontFamily.includes('VT Brush')));
+        getComputedStyle(el).fontFamily.includes('STXingkai')));
+      assert(!await page.locator('#now').evaluate(el => getComputedStyle(el).fontFamily.includes('STXingkai')));
     }
     assert.deepEqual(errors, []);
     console.log('PASS', require('node:path').basename(__filename));
