@@ -1945,7 +1945,9 @@ function exportFile() {
   setTimeout(() => URL.revokeObjectURL(h.href), 3000);
 }
 let fileToken = 0,
-  importWorker;
+  importWorker,
+  discardCapture,
+  quickTakes = 0;
 const maxImportMinutes = 6;
 const maxImportMiB = 256;
 // Full-mix RMS in 24 equal bins, scaled per recording. The 15-second
@@ -2106,14 +2108,129 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  discardCapture?.();
+  discardCapture = null;
   importWorker?.terminate();
   importWorker = null;
+}
+function recordingError(message) {
+  pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
+    <button class="btn solid" data-act="quickRecord">重新录音</button>
+    <button class="btn" data-act="import">导入已有录音</button></div>`);
+  modal().querySelector("[data-act=quickRecord]").focus();
+}
+
+// A request, its stream and the later decode share the import dialog. Only
+// the current request may start capture, including after a late permission grant.
+async function startQuickRecording() {
+  retireImport();
+  pause();
+  const limit = 20;
+  pop("录一段清唱", `<section class="quickCapture">
+    <div class="quickMic">${ic("mic")}</div>
+    <time class="num">00:00</time>
+    <progress aria-label="麦克风输入电平" max="1" value="0"></progress>
+    <p id="upload" role="status">等待麦克风授权…</p>
+    <div class="quickActions">
+      <button class="btn solid" id="quickFinish" hidden>结束并分析</button>
+      <button class="btn" data-act="close">取消</button>
+    </div>
+    <small>仅在本机处理，关闭页面后清空录音。</small>
+  </section>`);
+  const capture = $(".quickCapture"), status = $("#upload"), finish = $("#quickFinish");
+  const clock = capture.querySelector("time"), meter = capture.querySelector("progress");
+  const token = fileToken, active = () => token === fileToken && modal().open && capture.isConnected;
+  const events = new AbortController(), options = { signal: events.signal };
+  let stream, recorder, input, interval, accepted = false;
+  const stopInput = () => {
+    clearInterval(interval);
+    input?.disconnect();
+    stream?.getTracks().forEach(track => track.stop());
+  };
+  discardCapture = () => {
+    events.abort();
+    if (recorder?.state === "recording") recorder.stop();
+    stopInput();
+  };
+  const cancel = () => {
+    if (!active()) return;
+    retireImport();
+    modal().close();
+  };
+  const fail = message => {
+    if (!active()) return;
+    retireImport();
+    recordingError(message);
+  };
+  modal().querySelectorAll("[data-act=close]").forEach(button => button.onclick = retireImport);
+  window.addEventListener("pagehide", cancel, options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, options);
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+    return fail("此页面无法录音。请用本机服务打开，或导入已有录音。");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false },
+    });
+    if (!active()) return stopInput();
+    const interrupted = () => fail("麦克风输入中断，请检查设备后重试。");
+    const mic = stream.getAudioTracks()[0];
+    if (!mic || mic.readyState !== "live") return interrupted();
+    mic.addEventListener("ended", interrupted, options);
+    const context = engine(), analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    input = context.createMediaStreamSource(stream);
+    input.connect(analyser); // No monitoring through the speakers.
+    const samples = new Float32Array(analyser.fftSize), chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.addEventListener("error", interrupted, options);
+    recorder.addEventListener("dataavailable", e => {
+      if (e.data.size) chunks.push(e.data);
+    }, options);
+    recorder.addEventListener("stop", () => {
+      if (!active()) return;
+      if (!accepted) return interrupted();
+      if (!chunks.length) return fail("录音太短，请再唱一遍。");
+      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true);
+    }, options);
+    const accept = () => {
+      if (!active() || recorder.state !== "recording") return;
+      accepted = true;
+      finish.hidden = true;
+      status.textContent = "录音已结束，正在准备分析…";
+      recorder.stop();
+      stopInput();
+    };
+    finish.onclick = e => {
+      e.stopPropagation();
+      accept();
+    };
+    recorder.start();
+    const started = performance.now();
+    status.textContent = `正在录音，唱完即可结束。${limit} 秒后自动分析。`;
+    finish.hidden = false;
+    finish.focus();
+    interval = setInterval(() => {
+      if (!active()) return;
+      const elapsed = (performance.now() - started) / 1000;
+      clock.textContent = tm(Math.floor(elapsed));
+      if (elapsed >= limit) return accept();
+      analyser.getFloatTimeDomainData(samples);
+      let peak = 0;
+      for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      meter.value = peak;
+    }, 100);
+  } catch (error) {
+    fail(error.name === "NotAllowedError"
+      ? "请允许浏览器使用麦克风，或导入已有录音。"
+      : "无法启动录音。请检查麦克风是否已连接或正被其他应用使用。");
+  }
 }
 function startImport() {
   retireImport();
   pop(
     "导入本地音频",
-    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
+    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>` +
+    `<button class="btn quickEntry" data-act="quickRecord">${ic("mic")}录一段清唱</button>`,
   );
   // A dialog's close event is queued. Invalidate before that event so a
   // completed Worker cannot commit between the user's click and cleanup.
@@ -2155,7 +2272,7 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file, exampleId = null) {
+async function importAudio(file, exampleId = null, fromMic = false) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -2164,10 +2281,11 @@ async function importAudio(file, exampleId = null) {
   const fail = (message) => {
     if (!current()) return;
     retireImport();
+    if (fromMic) return recordingError(message);
     upload.textContent = message;
   };
   try {
-    let kind = $("#kind").value;
+    const kind = fromMic ? "dry" : $("#kind").value;
     if (file.size > maxImportMiB * 1024 * 1024) throw Error(`请选择不超过 ${maxImportMiB} MiB 的音频。`);
     pause();
     upload.textContent = "正在解码…";
@@ -2195,7 +2313,7 @@ async function importAudio(file, exampleId = null) {
         return;
       }
       let t = {
-        name: file.name,
+        name: fromMic ? "清唱录音 " + ++quickTakes : file.name,
         kind: 3,
         mode: kind,
         len: x.length / 16000,
@@ -2208,7 +2326,7 @@ async function importAudio(file, exampleId = null) {
       if (exampleId !== null) exampleTracks.set(exampleId, t);
       retireImport();
       modal().close();
-      page = "home";
+      if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -2268,7 +2386,7 @@ function collectionAudition(panel, statusSelector) {
     if (document.hidden) stop();
   }, options);
 
-  function play(x, first, samples, label) {
+  function play(x, first, samples, label, repeat = false) {
     stop();
     const status = panel.querySelector(statusSelector);
     if (!status || !d.open || !panel.isConnected) return;
@@ -2279,6 +2397,7 @@ function collectionAudition(panel, statusSelector) {
     const ac = engine(), node = ac.createBufferSource();
     node.buffer = ac.createBuffer(1, samples, 16000);
     node.buffer.copyToChannel(x.subarray(first, first + samples), 0);
+    node.loop = repeat;
     node.connect(gain);
     node.onended = () => {
       if (node !== player) return;
@@ -2289,6 +2408,7 @@ function collectionAudition(panel, statusSelector) {
     node.start();
     player = node;
     status.textContent = `正在播放 ${label}`;
+    return node;
   }
   return { play, stop, options, closeAudition };
 }
@@ -3059,8 +3179,127 @@ function bindDesk(browse) {
   };
 }
 
+// Read the built-in demo's own frames. Silent gaps break the trace; no user
+// track, selection, scoring job or playback history is replaced by this lesson.
+function lessonPitchChart(demo, first, end) {
+  const frames = demo.frames.filter(f => f.t >= first && f.t < end);
+  const notes = frames.filter(f => f.f > 0).map(f => midi(f.f));
+  const low = Math.floor(Math.min(...notes)), high = Math.ceil(Math.max(...notes));
+  let path = "", move = true;
+  for (const f of frames) {
+    if (!f.f) {
+      move = true;
+      continue;
+    }
+    const x = 600 * (f.t - first) / (end - first);
+    const y = 12 + 100 * (high - midi(f.f)) / Math.max(1, high - low);
+    path += `${move ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    move = false;
+  }
+  return `<div class="lessonPlot" role="img" aria-label="示范音高曲线，线越高表示唱的音越高。最后一秒已标出。">
+    <svg viewBox="0 0 600 124" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 20H600 M0 48H600 M0 76H600 M0 104H600" stroke="currentColor" stroke-dasharray="3 4" opacity=".2"/>
+      <rect x="480" y="0" width="120" height="124" fill="currentColor" opacity=".08" rx="5"/>
+      <path d="M480 0V124" stroke="currentColor" stroke-dasharray="4 4" opacity=".7"/>
+      <path d="${path}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    </svg><i hidden></i></div>
+    <div class="lessonTimes">${Array.from({ length: 6 }, (_, i) =>
+      `<span style="left:${i * 20}%">${tm(first + i)}</span>`).join("")}</div>`;
+}
+
+function startPitchLesson() {
+  const demo = tracks[0], first = 15, end = 20;
+  buildDemo(demo);
+  const steps = [
+    ["听一句", "听听最后一个音", "曲线越高，唱的音越高。听这五秒，留意最后一秒的声音。", "听这 5 秒"],
+    ["看变化", "最后一个音往下滑了", "看右侧高亮处，约 00:19.3 开始下滑。这是示范里的收尾方式。", "听最后一秒"],
+    ["跟着练", "换你来唱", "跟着唱一遍，再试着把尾音唱平。比较两种收尾，挑你喜欢的。这里不录音。", "循环练这句"],
+  ];
+  pop("五秒入门练习", `<section id="pitchLesson">
+    <div class="lessonSteps" role="group" aria-label="练习步骤">
+    ${steps.map(([label], i) => `<button data-step="${i}"><small>0${i+1}</small>${label}</button>`).join("")}
+    </div>
+    <div class="lessonContent">
+      <div class="lessonSource">${image(demo)}${esc(demo.name)} · 合成示范</div>
+      <h3 aria-live="polite"></h3><p></p>
+      ${lessonPitchChart(demo, first, end)}
+      <div class="row"><button class="btn solid" data-listen></button><button class="btn" data-advance></button></div>
+      <div role="status"></div>
+    </div>
+  </section>`);
+  const panel = $("#pitchLesson"), status = panel.querySelector("[role=status]");
+  const listen = panel.querySelector("[data-listen]"), advance = panel.querySelector("[data-advance]");
+  const cursor = panel.querySelector(".lessonPlot i");
+  const { play, stop, options, closeAudition } = collectionAudition(panel, "[role=status]");
+  let step, active, frame;
+  function reset() {
+    active = null;
+    cancelAnimationFrame(frame);
+    cursor.hidden = true;
+    listen.innerHTML = ic(step === 2 ? "repeat" : "play") + steps[step][3];
+  }
+  function show(next) {
+    stop();
+    step = next;
+    reset();
+    panel.querySelectorAll("[data-step]").forEach((button, i) => {
+      button.setAttribute("aria-current", i === step ? "step" : "false");
+    });
+    panel.querySelector("h3").textContent = steps[step][1];
+    panel.querySelector("p").textContent = steps[step][2];
+    advance.textContent = step === 2 ? "重新开始" : "下一步";
+    status.textContent = "";
+    modal().scrollTop = 0;
+    listen.focus({ preventScroll: true });
+  }
+  function hear() {
+    if (active) {
+      stop();
+      reset();
+      return;
+    }
+    const from = step === 1 ? end - 1 : first, looped = step === 2;
+    const label = looped ? "循环练习" : step === 1 ? "最后一秒" : "示范";
+    const node = play(demo.x, from * 16000, (end - from) * 16000, label, looped);
+    if (!node) return;
+    active = node;
+    listen.innerHTML = ic("pause") + (looped ? "停止循环" : "停止播放");
+    node.addEventListener("ended", () => {
+      if (active !== node || !panel.isConnected || !modal().open) return;
+      if (step < 2) show(step + 1);
+      else reset();
+    }, { once: true, ...options });
+    if (lessMotion()) return;
+    const started = node.context.currentTime;
+    cursor.hidden = false;
+    function tick() {
+      const elapsed = node.context.currentTime - started;
+      const time = looped ? first + elapsed % (end - first) : Math.min(end, from + elapsed);
+      cursor.style.left = 100 * (time - first) / (end - first) + "%";
+      frame = requestAnimationFrame(tick);
+    }
+    tick();
+  }
+  panel.addEventListener("click", event => {
+    event.stopPropagation();
+    const button = event.target.closest("button");
+    if (button === listen) hear();
+    else if (button === advance) show((step + 1) % steps.length);
+    else if (button?.dataset.step != null) show(+button.dataset.step);
+  }, options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); }, options);
+  window.addEventListener("pagehide", () => { stop(); reset(); }, options);
+  dismissPhrases = closeAudition;
+  options.signal.addEventListener("abort", () => {
+    reset();
+    if (dismissPhrases === closeAudition) dismissPhrases = null;
+  }, { once: true });
+  show(0);
+}
+
 function preferences() {
   pop("偏好设置", `<div class="prefs">
+    <button class="btn" id="tryLesson">${ic("head")} 五秒入门练习</button>
     <p id="prefScope" role="status"></p>
     <label>整曲播放<select id="prefOrder">${orders.map((o,i) =>
       `<option value="${i}">${o.name}</option>`).join("")}</select></label>
@@ -3078,6 +3317,10 @@ function preferences() {
     <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
     <p>示范显示唱名，本地音频按五秒分段。音频仅在本机处理，设置和收藏仅在本页有效。</p>
     <button class="btn" data-act="keys">${ic("key")} 键盘快捷键</button></div>`);
+  $("#tryLesson").onclick = event => {
+    event.stopPropagation();
+    startPitchLesson();
+  };
   const bind = (selector, value, change) => {
     const field = $(selector);
     field.value = value;
@@ -3371,6 +3614,9 @@ function act(key) {
       break;
     case "import":
       startImport();
+      break;
+    case "quickRecord":
+      startQuickRecording();
       break;
     case "pick":
       $("#choose").click();

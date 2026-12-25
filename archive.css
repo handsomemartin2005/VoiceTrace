@@ -2557,6 +2557,53 @@ dialog .drop.dragging {
 dialog .drop.dragging .dropHint {
   color: var(--warn);
 }
+.quickEntry {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+}
+.quickCapture {
+  text-align: center;
+  margin-top: 14px;
+}
+.quickMic {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin: 20px auto 12px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--base);
+  box-shadow: 0 0 0 6px var(--selected), 0 0 0 7px var(--hair);
+}
+.quickMic .ic {
+  width: 28px;
+  height: 28px;
+}
+.quickCapture time {
+  display: block;
+  font-size: 44px;
+  line-height: 1.4;
+}
+.quickCapture progress {
+  width: min(210px, 100%);
+  accent-color: var(--brand);
+}
+.quickCapture small {
+  color: var(--sub);
+  display: block;
+  margin-top: 16px;
+}
+.quickActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quickActions .btn {
+  min-height: 44px;
+  flex: 1;
+}
 dialog::backdrop {
   background: #070b12bd;
   backdrop-filter: blur(6px);
@@ -3978,6 +4025,90 @@ footer .middle { padding-bottom: 10px }
 .sleeveTitle { min-width: 0; max-width: 100% }
 @media (max-width: 900px) {
   .focus .volume [data-act=loop]::after { position: static }
+}
+
+.prefs #tryLesson { margin: 8px 0 4px; min-height: 44px }
+#popup:has(#pitchLesson) {
+  padding: 0;
+  width: min(880px, 94vw);
+  max-height: 94dvh;
+  color: #f3f7f5;
+  background: #1a2a2f;
+  border-radius: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#popup:has(#pitchLesson) > .spread {
+  padding: 10px 20px 10px 26px;
+  border-bottom: 1px solid var(--hair);
+  background: #142226;
+}
+#popup:has(#pitchLesson) h2 { font-size: 17px }
+#popup:has(#pitchLesson) button { min-height: 44px; min-width: 44px; border-radius: 10px }
+#pitchLesson { display: grid; grid-template-columns: 170px 1fr }
+.lessonSteps { padding: 28px 15px; background: #142226 }
+.lessonSteps button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 12px;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--mid);
+  font-size: 15px;
+}
+.lessonSteps small { font: 13px var(--num) }
+.lessonSteps [aria-current=step] { color: var(--mint); background: #85ecc123; font-weight: 600 }
+.lessonSteps [aria-current=step] small { color: inherit }
+.lessonContent { padding: 30px 36px 20px; min-width: 0 }
+.lessonSource { display: flex; align-items: center; gap: 10px; color: var(--mid) }
+.lessonSource .album { width: 32px; height: 32px; border-radius: 6px }
+.lessonContent h3 { margin: 18px 0 4px; font-size: clamp(23px, 2.3vw, 34px) }
+.lessonContent p { margin: 0; font-size: 15px; min-height: 3.6em }
+.lessonPlot { height: clamp(110px, 19dvh, 194px); position: relative; color: var(--mint) }
+.lessonPlot svg { height: 100%; width: 100% }
+.lessonPlot i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink) }
+.lessonPlot i::before {
+  content: "";
+  position: absolute; top: -3px; left: -4px;
+  border: 5px solid transparent; border-top-color: var(--ink);
+}
+.lessonTimes { position: relative; height: 20px; margin: 8px 0 18px; color: var(--mid); font: 12px var(--num) }
+.lessonTimes span { position: absolute; transform: translateX(-50%) }
+.lessonTimes span:first-child { transform: none }
+.lessonTimes span:last-child { transform: translateX(-100%); color: var(--mint) }
+#pitchLesson .solid { background: var(--mint); padding-inline: 22px }
+#pitchLesson .solid:hover { background: #b5f9e6 }
+#pitchLesson [role=status] { min-height: 21px; margin-top: 10px; color: var(--mid); font-size: 13px }
+@media (max-width: 700px) {
+  #popup:has(#pitchLesson) > .spread { padding: 5px 8px 5px 16px }
+  #pitchLesson { display: block }
+  .lessonSteps { display: flex; gap: 2px; padding: 7px 9px }
+  .lessonSteps button { flex: 1; padding: 4px; gap: 6px; font-size: 14px; justify-content: center; margin: 0 }
+  .lessonContent { padding: 16px 18px 10px }
+  .lessonContent h3 { margin-top: 12px }
+  .lessonContent p { font-size: 14px; margin-bottom: 8px; line-height: 1.6; min-height: 3.2em }
+  .lessonTimes { font-size: 11px }
+  #pitchLesson .row { gap: 8px }
+  #pitchLesson .btn { padding-inline: 10px; flex: 1 }
+}
+@media (max-width: 370px) {
+  .lessonSteps small, .lessonTimes span:nth-child(2), .lessonTimes span:nth-child(5) { display: none }
+  .lessonContent h3 { font-size: 20px }
+  #pitchLesson .solid { padding-inline: 6px }
+}
+@media (min-width: 490px) and (max-height: 490px) {
+  #popup:has(#pitchLesson) { max-height: 98dvh; max-width: 98vw; width: min(880px, 98vw) }
+  #popup:has(#pitchLesson) > .spread { padding: 0 8px 0 16px }
+  #pitchLesson { display: grid; grid-template-columns: 118px minmax(0, 1fr) }
+  .lessonSteps { display: block; padding: 10px 8px }
+  .lessonSteps button { justify-content: center; padding: 4px; gap: 6px; font-size: 14px }
+  .lessonContent { padding: 6px 14px }
+  .lessonSource .album { width: 22px; height: 22px }
+  .lessonContent h3 { font-size: 19px; margin: 4px 0 0 }
+  .lessonContent p { font-size: 13px; line-height: 1.4; min-height: 2.8em; margin-bottom: 4px }
+  .lessonPlot { height: 18dvh }
+  .lessonTimes { margin: 3px 0 5px; height: 15px }
+  #pitchLesson [role=status] { margin-top: 3px }
 }
 
 .prefs label, .queueList button {
