@@ -411,7 +411,7 @@ function verticalNav() {
 }
 function head() {
   $("header").innerHTML =
-    `<button data-act="cover" class="mast" title="返回唱片扉页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
+    `<button data-act="cover" class="mast" title="返回练习首页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -1438,6 +1438,13 @@ function libraryStatus(t) {
   return saved ? "继续练习 · " + tm(saved.pos) : t.lines ? "合成示范" : "本地音频";
 }
 function openTrack(i, fromBeginning = false, previous = null) {
+  // File selection and direct recording keep the home dialog underneath until success.
+  const landing = $("#cover");
+  if (landing?.open && !tracks[i].lines) {
+    landing.close();
+    landing.remove();
+    page = "feedback";
+  }
   if (track.frames) practicePositions.set(track, practicePosition());
   savedViewport = null;
   showQueueSelection("");
@@ -2791,36 +2798,105 @@ function reveal(node, transform) {
   if (!lessMotion()) node.animate([{ opacity: 0, transform }, { opacity: 1, transform: "none" }],
     { duration: 420, easing: "cubic-bezier(.19,.72,.23,1)" });
 }
+// Preview the built-in first lesson only. Never apply its caption to the active recording.
+function homePitchPreview(demo) {
+  const from = 15, until = 20;
+  let pen = "M", path = "";
+  for (const { t, f } of demo.frames) {
+    if (t < from) continue;
+    if (t >= until) break;
+    if (!f) {
+      pen = "M";
+      continue;
+    }
+    const x = 600 * (t - from) / (until - from);
+    const y = 20 + 14 * (72 - midi(f));
+    path += pen + x.toFixed(1) + " " + y.toFixed(1);
+    pen = "L";
+  }
+  return `<span class="sampleGraph">
+    <span>尾音下滑</span>
+    <svg viewBox="0 0 600 114" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 20H600 M0 55H600 M0 90H600" stroke="#ffffff28" stroke-dasharray="4 5"/>
+      <rect x="516" width="84" height="114" rx="5" fill="#ffb07a20"/>
+      <path d="M516 0v114" stroke="currentColor" stroke-dasharray="4 4"/>
+      <path d="${path}" vector-effect="non-scaling-stroke" stroke-width="3" stroke-linejoin="round"
+        stroke-linecap="round" stroke="currentColor" fill="none"/>
+    </svg>
+    <span class="sampleTimes">${Array.from({length: 6}, (_, j) => `<time>${tm(from + j)}</time>`).join("")}</span>
+  </span>`;
+}
 function showCover() {
   pause();
-  const cover = document.createElement("dialog");
+  const cover = document.createElement("dialog"), demo = tracks[0];
   cover.id = "cover";
-  cover.setAttribute("aria-label", "VoiceTrace 唱片扉页");
-  // Scatter dust along two arcs cut by the record edge.
-  const dust = Array.from({length: 280}, (_, i) => {
-    const angle = i * 2.4, r = 292 + 168 * Math.pow(Math.sin(i * 18.2), 6);
-    return `<circle cx="${(500 + r * Math.cos(angle)).toFixed(1)}" cy="${(500 + r * sin(angle)).toFixed(1)}"
-      r="${i % 11 === 0 ? 2.8 : 1.3}" opacity="${(i % 9 + 1) / 10}"/>`;
-  }).join("");
-  cover.innerHTML = `<div class="jacket">
-    <div class="sleeveTitle"><span>声迹　/　唱片档案</span><strong>VoiceTrace</strong>
-    <div class="coverTrack"><b>VT–${serial()}</b><span>${esc(track.name)}</span></div></div>
-    <button id="enterArchive" aria-label="点击唱片进入音轨档案">
-      <svg class="dust" aria-hidden="true" viewBox="0 0 1000 1000">${dust}</svg>
-      <span class="vinyl"><span class="stamp">${image(track,"centerArt")}<i></i></span></span>
-      <span class="enterText">${ic("play")} 点击唱片进入</span>
-    </button></div>`;
+  cover.setAttribute("aria-label", "声迹练习首页");
+  // The archive also ships independently of the in-page recorder and the guided lesson.
+  const quick = typeof startQuickRecording === "function";
+  cover.innerHTML = `<div class="startBar">
+      <div class="sleeveTitle">${ic("studio")}<strong>VoiceTrace</strong><b>声迹</b></div>
+      <div class="startTools">
+        <button id="enterArchive"><span class="enterText">唱片档案</span></button>
+        <button id="startLibrary">${ic("list")}音轨库</button>
+        <button id="startHelp" aria-label="使用帮助">${ic("warn")}<span>使用帮助</span></button>
+      </div>
+    </div>
+    <div class="jacket">
+      <div class="startIntro">
+        <h1>分析我的演唱</h1>
+        <p>看音高变化，反复听想练的那一句。</p>
+        <div class="startChoices">
+          <button id="startImport" autofocus>${ic("up")}导入我的录音</button>
+          ${quick ? `<button id="startRecord">${ic("mic")}录一段清唱</button>` :
+            `<a href="#classic" target="_blank" rel="noopener">${ic("mic")}录清唱 · 经典版 ↗</a>`}
+        </div>
+        <small>${ic("ok")}声音只在这台设备上处理</small>
+      </div>
+      <div class="startSample">
+        <span class="vinyl" aria-hidden="true"><span class="stamp">${image(demo,"centerArt")}<i></i></span></span>
+        <button id="startDemo" aria-label="看 5 秒示范，${esc(demo.name)}">
+          <span class="sampleHead">${image(demo,"sampleArt")}
+            <span class="coverTrack"><b>${esc(demo.name)}</b><span>合成练声示范</span></span>
+            <span class="sampleLabel">音高曲线</span>
+          </span>
+          ${homePitchPreview(demo)}
+          <span class="sampleFoot">最后一个音往下滑了<strong>看 5 秒示范 ${ic("right")}</strong></span>
+        </button>
+      </div>
+    </div>`;
   document.body.append(cover);
-  cover.oncancel = e => e.preventDefault();
+  cover.oncancel = e => {
+    e.preventDefault();
+    $("#enterArchive").click();
+  };
   cover.showModal();
-  if (!pageTransition) reveal(cover, "scale(1.035)");
-  $("#enterArchive").onclick = e => transitionPage(() => {
-    cover.close();
-    cover.remove();
-    page = "home";
-    paint();
-    if (!e.detail) $(".mast").focus({preventScroll: true});
-  });
+  if (!pageTransition) reveal(cover, "scale(1.015)");
+  cover.onclick = e => {
+    // The document handler dismisses open popups. A home action can open one itself.
+    e.stopPropagation();
+    const id = e.target.closest("button")?.id;
+    if (!id) return;
+    if (id === "startImport") return startImport();
+    if (id === "startRecord") return startQuickRecording();
+    if (id === "startHelp") return pop("怎么练一句？",
+      `<p>1　导入已有的录音，或选择录清唱。还没有录音，可以先看五秒示范。</p>
+       <p>2　线越高，唱的音越高。先听一处，再循环整句，试试另一种唱法。</p>
+       <p>3　在唱片档案中打开完整分析。音轨库可以切换本次打开的录音，关闭页面后会清空。</p>`);
+    if (id === "startDemo" && typeof startPitchLesson === "function") return startPitchLesson();
+    transitionPage(() => {
+      if (!cover.open) return;
+      cover.close();
+      cover.remove();
+      if (id === "startDemo") {
+        page = "studio";
+        openTrack(0);
+      } else {
+        page = id === "startLibrary" ? "library" : "home";
+        paint();
+      }
+      if (!e.detail) ($("#trackQuery") || $(".mast")).focus({ preventScroll: true });
+    });
+  };
 }
 
 function bindNavigation() {
@@ -3185,7 +3261,7 @@ function act(key) {
         ${bt("queue", "播放队列", "list", "btn", true)}
         <label>整曲播放<select id="practiceOrder">${orders.map((item, i) =>
           `<option value="${i}">${item.name}</option>`).join("")}</select></label>
-        ${bt("cover", "返回扉页", "note", "btn", true)}
+        ${bt("cover", "返回首页", "note", "btn", true)}
       </div>`);
       const select = $("#practiceOrder");
       select.value = order;
