@@ -659,6 +659,79 @@ function bottom() {
   sync();
 }
 let seekPreview = null;
+// The whole-song job is separate from selection analysis. Results never enter favorites.
+let mixJob = null, mixRows = null, mixSource = null;
+function clearMixMap() {
+  mixJob?.terminate();
+  mixJob = mixRows = null;
+}
+function mixSegments(highs, duration) {
+  const registers = new Set(["reg.mix", "reg.head_mix", "reg.chest_mix"]);
+  return highs.filter(row => registers.has(row.mix?.reg) &&
+    Number.isFinite(row.start) && Number.isFinite(row.end) &&
+    row.start >= 0 && row.end <= duration + .000001 && row.end > row.start)
+    .sort((l, r) => l.start - r.start);
+}
+function updateMixButton() {
+  const button = $('[data-act="mixMap"]');
+  if (!button) return;
+  button.textContent = mixJob ? "取消扫描" : mixRows?.length ? "混声 · " + mixRows.length : "标记混声";
+  button.title = mixJob ? "取消整曲扫描" : mixRows?.length ? "查看整曲混声候选" : "标记整首歌的混声候选";
+}
+function showMixMap() {
+  pop("整曲混声候选", `<section class="mixMap">
+    <p>${isDemo() ? "合成示范仅供体验。" : track.mode === "mix" ? "伴奏或和声可能干扰判断。" : ""}
+    ${mixRows.length ? "绿色标记为整曲候选。点击片段定位并回听，选区会单独复算。" :
+      "未找到依据充分的混声片段。请尝试人声更清晰的录音。"}</p>
+    ${mixRows.length ? '<button class="btn" data-act="clearMix">清除标记</button>' : ""}
+    <div class="mixList">${mixRows.map(({start, end, mix}, i) =>
+      `<button data-mix-row="${i}"><b>${tm(start, 2)} – ${tm(end, 2)}</b>
+        <span>${esc(mix.strength || "强弱待定")} · ${esc(mix.color || "暂不细分")}</span>
+        <small>${esc(mix.evidence || "")}</small></button>`).join("")}</div>
+  </section>`);
+}
+function markWholeSong() {
+  if (mixJob) {
+    clearMixMap();
+    updateMixButton();
+    return;
+  }
+  if (mixRows) return showMixMap();
+  const source = track;
+  let job;
+  const current = () => source === track && job === mixJob;
+  const fail = () => {
+    if (job && !current()) return;
+    clearMixMap();
+    updateMixButton();
+    say("整曲扫描失败，请重试");
+  };
+  try {
+    job = mixJob = makeWorker();
+    updateMixButton();
+    job.onerror = job.onmessageerror = fail;
+    job.onmessage = ({data}) => {
+      if (!current()) return;
+      if (data.p != null) {
+        const button = $('[data-act="mixMap"]');
+        if (button) button.textContent = "取消 " + Math.round(data.p * 100) + "%";
+        return;
+      }
+      if (!Array.isArray(data.out?.highs)) return fail();
+      mixRows = mixSegments(data.out.highs, source.len);
+      job.terminate();
+      mixJob = null;
+      updateMixButton();
+      if (page === "studio") {
+        redraw();
+        if (!modal().open && !$("#cover")?.open) showMixMap();
+      }
+    };
+    // Copy on postMessage. Transferring the original would detach the player buffer.
+    job.postMessage({ recheck: true, first: 0, x: source.x, mode: source.mode || "dry",
+      entryNote: 67, ctx: {source: "take-" + index, bpm: source.bpm}, words: [], score: [] });
+  } catch { fail(); }
+}
 function studio() {
   const demo = isDemo();
   $("#content").innerHTML =
@@ -695,6 +768,9 @@ function studio() {
    <button data-act="returnToSelection">回到选区</button>
  </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  $(".albumtop > .row:last-child").insertAdjacentHTML("afterbegin",
+    '<button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>');
+  updateMixButton();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
@@ -965,6 +1041,11 @@ function paint() {
   browseLine = null;
   if (rounds && page !== "sing") stop();
   drag = null;
+  if (mixSource !== track) {
+    clearMixMap();
+    mixSource = track;
+    if (modal().open && $(".mixMap")) modal().close();
+  }
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
   if (previous && location.hash !== viewHashes[page])
@@ -1904,6 +1985,8 @@ function overview() {
       1,
     );
   }
+  for (const row of mixRows || [])
+    rect(row.start * w / track.len, h - 6, Math.max(2, (row.end - row.start) * w / track.len), 5, "#6cdbbf", 2);
 }
 function redraw() {
   if (!$(".chart")) return;
@@ -2025,6 +2108,12 @@ function redraw() {
   if (isDemo()) {
     rect(L, H, W, h - H, "#222328");
     ln(L, H, w, H, "#ffffff19");
+  }
+  for (const row of mixRows || []) {
+    if (row.end <= lo || row.start >= hi) continue;
+    const width = Math.max(2, x(row.end) - x(row.start));
+    rect(x(row.start), T, width, H - T, "#6cdbbf1c");
+    rect(x(row.start), T, width, 4, "#6cdbbf");
   }
   rect(left, 0, right - left, h, "#ff89650d");
   rect(left, 0, right - left, T, "#ff89651a");
@@ -4016,6 +4105,14 @@ function act(key) {
         input.onchange = () => setFeedback(row, input.value);
       });
       break;
+    case "mixMap":
+      markWholeSong();
+      break;
+    case "clearMix":
+      clearMixMap();
+      updateMixButton();
+      redraw();
+      break;
     case "settings":
       preferences();
       break;
@@ -4028,6 +4125,11 @@ document.addEventListener("click", (e) => {
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
+  if (data.mixRow != null) {
+    const row = mixRows?.[+data.mixRow];
+    if (row && mixSource === track) choose(row.start, row.end, true);
+    return;
+  }
   if (data.high != null) {
     const row = report?.highs?.[+data.high];
     if (row) start(row.start, row.end, "spot", a);
