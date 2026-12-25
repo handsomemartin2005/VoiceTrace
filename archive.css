@@ -2578,6 +2578,53 @@ dialog .drop.dragging {
 dialog .drop.dragging .dropHint {
   color: var(--warn);
 }
+.quickEntry {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+}
+.quickCapture {
+  text-align: center;
+  margin-top: 14px;
+}
+.quickMic {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin: 20px auto 12px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--base);
+  box-shadow: 0 0 0 6px var(--selected), 0 0 0 7px var(--hair);
+}
+.quickMic .ic {
+  width: 28px;
+  height: 28px;
+}
+.quickCapture time {
+  display: block;
+  font-size: 44px;
+  line-height: 1.4;
+}
+.quickCapture progress {
+  width: min(210px, 100%);
+  accent-color: var(--brand);
+}
+.quickCapture small {
+  color: var(--sub);
+  display: block;
+  margin-top: 16px;
+}
+.quickActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quickActions .btn {
+  min-height: 44px;
+  flex: 1;
+}
 dialog::backdrop {
   background: #070b12bd;
   backdrop-filter: blur(6px);
