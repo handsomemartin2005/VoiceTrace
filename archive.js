@@ -1130,6 +1130,27 @@ function setFeedback(row, value) {
   if (!feedbackByTrack.has(track)) feedbackByTrack.set(track, new Map());
   feedbackByTrack.get(track).set(row.key, value);
 }
+// Keep the listening prompt separate from the original finding and its feedback key.
+function reviewPrompt(issue) {
+  const tip = typeof starterTip === "function" && starterTip(issue);
+  if (tip) return tip;
+  const prompt = {
+    sync: ["先对一下时间", "听听参考旋律和录音是不是从不同的地方开始了。"],
+    tune: ["先对一下调", "听听整句是不是都比参考旋律高一点或低一点。"],
+    pitch: ["这个音唱得一样高吗？", "听听这个音唱稳以后，和参考旋律差多少。"],
+    timing: ["这个音什么时候开始？", "跟着节拍点点头，听听这个音进得早还是晚。"],
+    drift: ["长音的高低变了吗？", "听听开头和结尾是不是一样高。故意滑过去也会这样。"],
+    power: ["听听唱得响的地方", "这里加重是你想要的吗？再听听下一个字能不能顺着接上。"],
+    air: ["听听有没有气声", "这个音里有没有轻轻的呼气声？也可能是录音里的杂音。"],
+    accent: ["这个字突然变响了吗？", "听听前后两个字的音量。也可能是你想突出的重音。"],
+    transition: ["声音突然变了吗？", "听听前后两个音，声音有没有突然变亮或变闷？换字也可能这样。"],
+    breath: ["长音忽大忽小吗？", "听听同一个音中间，声音有没有变轻又变响。"],
+    pressed: ["声音突然变重了吗？", "听听同一个音里，有没有一小段更响、听起来更硬。"],
+  }[issue.kind];
+  const [title, listen] = Array.isArray(prompt) ? prompt :
+    ["这里听起来怎么样？", "回听这小段，看看和你想唱的效果是否一样。"];
+  return { title, listen };
+}
 function reviewRows(issues, x1, x2) {
   return issues.map((issue) => {
     const start = Math.max(a, issue.start), end = Math.min(b, issue.end);
@@ -1141,7 +1162,7 @@ function reviewRows(issues, x1, x2) {
       ["复验", issue.check],
     ].filter(([, value]) => value).map(([name, value]) => name + " · " + value);
     const key = JSON.stringify([x1, x2, start, end, issue.kind, issue.title, issue.evidence]);
-    return { key, start, end, label, title: issue.title, lines };
+    return { key, start, end, label, title: issue.title, lines, prompt: reviewPrompt(issue) };
   }).filter((row) => row.end > row.start);
 }
 let currentReview = null;
@@ -1183,14 +1204,20 @@ function hearReview(button) {
 }
 function reviewDetails(rows) {
   if (!rows?.length) return "";
-  return `<h3>逐条复听 · ${rows.length} 处</h3><p>反馈仅保留在本页，随报告导出。选“未标记”可撤销。</p>
+  return `<h3>听一听这 ${rows.length} 处</h3><p>反馈只在本页保留，随报告导出。选“未标记”可撤销。</p>
     ${rows.map((row, i) => `<section class="reviewItem">
-      <h4>${i + 1} · ${esc(row.title)}</h4>
-      <button class="hear" aria-pressed="false" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}${row.label}</button>
-      <p>${row.lines.map(esc).join("<br>")}</p>
-      <label>我的反馈<select data-feedback="${i}" aria-label="第 ${i + 1} 处反馈">
-        ${["", ...feedbackChoices].map((v) => `<option value="${v}"${getFeedback(row) === v ? " selected" : ""}>${v || "未标记"}</option>`).join("")}
-      </select></label>
+      <h4>${i + 1} · ${esc(row.prompt.title)}</h4>
+      <p>${esc(row.prompt.listen)}</p>
+      <div class="reviewActions">
+        <button class="hear" aria-pressed="false" data-review="${i}" aria-label="回听第 ${i + 1} 处 ${row.label}">${ic("play")}回听 ${row.label}</button>
+        <label>我的反馈<select data-feedback="${i}" aria-label="第 ${i + 1} 处反馈">
+          ${["", ...feedbackChoices].map((v) => `<option value="${v}"${getFeedback(row) === v ? " selected" : ""}>${v || "未标记"}</option>`).join("")}
+        </select></label>
+      </div>
+      <details class="reviewEvidence"><summary>查看依据和练法</summary>
+        <strong>${esc(row.title)}</strong>
+        ${row.lines.map(line => `<p>${esc(line)}</p>`).join("")}
+      </details>
     </section>`).join("")}`;
 }
 function reviewText(rows) {
@@ -3970,12 +3997,19 @@ function act(key) {
             <div class="attrs"><span>${esc(report.note)}</span><span>力度 ${esc(report.strength || "暂不判断")}</span>
               <span>音色 ${esc(report.color || "暂不判断")}</span></div>
           </details>` : report.highs ? "" : `<h3>${esc(report.title)}</h3>`}
-          ${reviewDetails(report.reviews)}
+          ${reviewDetails(report.reviews) || `<p>${esc(report.issue)}。 ${esc(report.how)}</p>`}
+          ${report.highs?.length ? "<h3>逐段听高音</h3>" : ""}
           ${(report.highs || []).map((row, i) =>
-            `<section><div class="line"><button class="hear" data-high="${i}" aria-label="回听${esc(row.label)}">${ic("play")}${esc(row.label)}</button></div>
-            <p><strong>${esc(row.description)}</strong><br>${esc(row.evidence)}</p></section>`
+            `<section class="reviewHigh"><button class="hear" data-high="${i}" aria-label="回听${esc(row.label)}">${ic("play")}${esc(row.label)}</button>
+            <details class="reviewEvidence"><summary>查看这段高音的依据</summary>
+              <strong>${esc(row.description)}</strong><p>${esc(row.evidence)}</p>
+            </details></section>`
           ).join("")}
-          <p>${esc(report.info || (report.reviews?.length ? "" : report.why))}</p><p>独立短选区只保留回听。较长片段使用 VoiceTrace 2.4 引擎。 力度和音色独立判断，偏头不代表力度弱。</p>`,
+          ${!report.reviews?.length && !report.info ? `<p>${esc(report.why)}</p>` : ""}
+          ${report.info ? `<details class="reviewEvidence"><summary>查看整段的分析说明</summary>
+            <p>${esc(report.info)}</p>
+            <p>不足一秒的选段只保留回听。较长片段使用 VoiceTrace 2.4 引擎。力度和音色分开判断，偏头不代表力度弱。</p>
+          </details>` : ""}`,
         );
       all("dialog[open] [data-feedback]").forEach((input) => {
         const row = report.reviews[+input.dataset.feedback];
