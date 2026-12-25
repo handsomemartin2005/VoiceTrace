@@ -4180,6 +4180,37 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   .focus .lyTop .rounds { padding-inline: 3px }
 }
 
+.editor .albumtop [data-act=mixMap] {
+  color: var(--mint); background: #6cdbbf12; white-space: nowrap; padding-inline: 10px;
+}
+.mixMap p { font-size: 14px; color: var(--mid); line-height: 1.6 }
+.mixList { max-height: 50dvh; overflow: auto; margin-top: 12px }
+.mixList button {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 14px 6px; width: 100%;
+  text-align: left; align-items: baseline; border-top: 1px solid var(--line);
+}
+.mixList button:hover { background: var(--hair) }
+.mixList button:focus-visible { outline-offset: -2px }
+.mixList b { color: var(--mint); font: 600 15px var(--num) }
+.mixList small { width: 100%; color: var(--mid); line-height: 1.55; font-size: 13px }
+@media (max-width: 680px) {
+  .editor .albumtop { flex-wrap: wrap }
+  .editor .albumtop > .row:last-child { margin-left: auto }
+  .editor .albumtop [data-act=mixMap] { font-size: 13px }
+}
+
+@media (max-width: 440px) {
+  .editor .albumtop:has([data-act=feedback]) > .row:last-child {
+    width: 100%;
+    margin-inline: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .editor .albumtop:has([data-act=feedback]) > .row:last-child .btn {
+    padding-inline: 4px;
+    justify-content: center;
+  }
+}
 /* Keep numbers and punctuation in their UI faces. No network requests. */
 @font-face {
   font-family: "VoiceTrace Latin";
