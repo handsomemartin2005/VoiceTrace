@@ -23,6 +23,7 @@ const url = pathToFileURL(__dirname + '/index.html').href;
     await close();
     assert.equal(await screen(), 'home');
     await press('studio');
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     await press('more');
     const title = await page.locator('.albumtop h1').innerText();
     const start = await position();

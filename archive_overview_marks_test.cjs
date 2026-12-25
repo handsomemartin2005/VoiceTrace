@@ -24,6 +24,7 @@ const { chromium } = require("playwright");
     const control = key => page.locator('[data-act="' + key + '"]').first();
     await open();
     await control("studio").click();
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     await page.waitForSelector(".digest [data-act=detail]");
     const times = () => page.locator(".times").textContent();
     const save = page.locator(".ruler [data-act=save]"), ranges = [];

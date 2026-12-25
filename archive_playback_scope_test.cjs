@@ -21,6 +21,7 @@ const { chromium } = require('playwright');
     const playingAt = t => page.waitForFunction(t => document.body.classList.contains('running') &&
       Number(document.querySelector('#progress').value) > t, t);
     await act('studio');
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     await act('queue');
     await el('[data-queue="1"]').click();
     await playingAt(5.1);

@@ -70,6 +70,7 @@ async function exercise(browser, width, height) {
     return style.outlineStyle !== 'none' && style.outlineColor !== style.backgroundColor;
   }), 'keyboard focus on the primary control');
   await act('studio');
+  await page.getByRole('button', { name: '专业', exact: true }).click();
   await page.waitForSelector('.digest h2');
   await check('studio', 'body', ['.albumtop h1', '.digest h2', '.digest p', '.hear']);
   await act('home');

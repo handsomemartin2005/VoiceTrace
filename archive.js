@@ -671,10 +671,60 @@ function studio() {
    <button data-act="returnToSelection">回到选区</button>
  </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  bindStudioMode();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
+}
+
+// Keep the same chart, playback source and analysis job in both layouts.
+function bindStudioMode() {
+  const top = $(".albumtop"), actions = top.lastElementChild;
+  top.firstElementChild.insertAdjacentHTML("beforeend", `<div class="studio-mode" role="group" aria-label="工作台模式">
+    <button data-layout="beginner" title="只看练习常用的功能">新手</button>
+    <button data-layout="pro" title="显示缩放、乐句、导出等完整工具">专业</button>
+  </div>`);
+  const choices = all(".studio-mode button");
+  const guide = $("#chartGuide span"), proGuide = guide?.textContent;
+  const overview = $(".over"), proTitle = overview.title;
+  function select(layout) {
+    document.body.dataset.studioMode = layout;
+    for (const choice of choices) choice.setAttribute("aria-pressed", String(choice.dataset.layout === layout));
+    overview.title = layout === "beginner" ? "点击上图找位置" : proTitle;
+    if (guide) guide.textContent = layout === "beginner" ? overview.title : proGuide;
+  }
+  select(document.body.dataset.studioMode || "beginner");
+  for (const choice of choices) choice.onclick = () => {
+    if (choice.dataset.layout === document.body.dataset.studioMode) return;
+    select(choice.dataset.layout);
+    redraw();
+  };
+
+  // Reuse the full navigation and listening controls when the studio supplies them.
+  if (!actions.querySelector("[data-act=feedback]"))
+    actions.insertAdjacentHTML("afterbegin", bt("feedback", "回到练习", "left", "btn basic-only", true));
+  if (!$("#chartGuide")) {
+    actions.querySelector("[data-act=sing]").outerHTML = bt("sing", "跟着唱", "head", "btn", true);
+    $(".tools").insertAdjacentHTML("beforeend", `<div class="basic-only studio-guide">
+      <span>曲线越高，音越高</span><span>曲线越高，声音越响</span>
+      <span>点击上图找位置，下图拖选一句</span>
+    </div>`);
+  }
+  const listen = $(".ruler > .row:last-child");
+  if (!listen.querySelector("[data-act=studioLoop]")) {
+    listen.insertAdjacentHTML("afterbegin", `
+      <button class="mini basic-only" data-listen="once">${ic("play")}听一遍</button>
+      <button class="mini basic-only" data-listen="loop">${ic("repeat")}循环练习</button>`);
+    listen.querySelector("[data-listen=once]").onclick = () => {
+      if (playing && action === "spot") pause();
+      else start(a, b, "spot", a);
+    };
+    listen.querySelector("[data-listen=loop]").onclick = () => {
+      if (playing && action === "range" && loop) pause();
+      else act("practice");
+    };
+  }
 }
 const modal = () => $("#popup");
 let dismissPhrases;
@@ -2894,9 +2944,18 @@ const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches 
 // The browser keeps a snapshot of the outgoing page. Only the current request
 // may replace the DOM, even when a second gesture arrives before capture.
 let pageTransition = null;
-function transitionPage(update, reverse = false) {
-  pageTransition?.skipTransition();
+function skipPageTransition() {
+  if (!pageTransition) return;
+  // Skipping before the animation starts rejects ready, even if the DOM
+  // update succeeds. Only the deliberate cancellation is expected here.
+  pageTransition.ready.catch(error => {
+    if (error.name !== "AbortError") throw error;
+  });
+  pageTransition.skipTransition();
   pageTransition = null;
+}
+function transitionPage(update, reverse = false) {
+  skipPageTransition();
   document.documentElement.classList.toggle("backwards", reverse);
   if (lessMotion() || !document.startViewTransition) {
     document.documentElement.classList.remove("backwards");
@@ -3418,8 +3477,7 @@ function act(key) {
       };
       if (keyboard) {
         // Keep the keyboard focus on the new view within the same event.
-        pageTransition?.skipTransition();
-        pageTransition = null;
+        skipPageTransition();
         document.documentElement.classList.remove("backwards");
         render();
       } else if (pageTransition || page === "studio" || target === "studio") {
