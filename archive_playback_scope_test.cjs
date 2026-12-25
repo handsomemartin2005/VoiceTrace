@@ -27,7 +27,7 @@ const { chromium } = require('playwright');
     assert.match(await status(), /整曲 · 顺序播放 · 选区循环待用/);
     assert.equal(await loop.getAttribute('aria-pressed'), 'true');
     assert(!await active());
-    await act('only');
+    await act('studioLoop');
     await playingAt(0.1);
     assert(await active());
     assert.match(await status(), /^选区循环/);
@@ -48,7 +48,8 @@ const { chromium } = require('playwright');
     assert.match(await status(), /^片段一次/);
     assert(!await active());
     await page.waitForSelector('body:not(.running)');
-    assert.match(await status(), /^下次播放 · 整曲 · 单曲循环/);
+    assert.equal(await status(), '从这里听到结尾 · 单曲循环');
+    assert.equal(await el('footer .play').getAttribute('aria-label'), '播放整曲');
     assert.match(await el('.albumtop h1').textContent(), /蓝色回声/);
     for (const width of [320, 390, 768]) {
       await page.setViewportSize({ width, height: 568 });
