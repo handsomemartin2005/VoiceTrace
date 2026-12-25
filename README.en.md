@@ -46,7 +46,7 @@ The demo trace comes from the synthesis parameters. The local engine analyzes th
 | Record, replay syllables, compare a score, take notes | Click **经典版** (Classic) at the top right · [Preview](docs/ui/archive-before.png) | Practice history, `.vtrace` projects, HTML feedback and LRC lyrics |
 | Decode video, isolate vocals or transcribe Chinese lyrics | **Windows launcher** or [local server](#setup) · Choose processing options in Classic | Optional models download on first use and run locally |
 
-- **Record Archive** accepts browser-decodable audio at least 0.1 seconds long, up to 64 MiB. Check **导入音频** for the maximum duration in your version. Demos show synchronized solfège. Imported tracks use five-second phrases without automatic lyrics. Standalone selections shorter than one second offer playback only.
+- **Record Archive** accepts browser-decodable audio at least 0.1 seconds long, up to 256 MiB and six minutes. Open **音轨库 → 示例歌单** for 32 volume profiles. Match local files or a folder by song name and choose **分析** to analyze a track. Recordings are not bundled. Matches last for this session only. Demos show synchronized solfège. Imported tracks use five-second phrases without automatic lyrics. Standalone selections shorter than one second offer playback only.
 - **Classic** opens in a separate tab. Import the track again there. The local service accepts up to 200 MiB and 10 minutes per file.
 - **On Windows**, run `VoiceTrace.exe` after extraction. Choose an installation folder, then select the components you need. The executable currently in the repository embeds Classic. Open `index.html` from the extracted folder to use the Record Archive shown above.
 
