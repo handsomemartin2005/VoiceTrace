@@ -58,7 +58,7 @@ const { chromium } = require('playwright');
     await act('marks');
     assert.equal(await el('[data-mark="0"] small').textContent(), next.replaceAll(' ', ''));
     await act('close');
-    await act('only');
+    await act('studioLoop');
     assert.equal(await el('#tracksub').textContent(), '选区循环');
     assert(await playhead() < 5);
     assert.deepEqual(errors, []);
