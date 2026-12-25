@@ -2924,6 +2924,23 @@ nav .ic {
 .library {
   padding-top: var(--gap);
 }
+#popup:has(.localSources) { width: min(590px, 94vw); padding: clamp(15px, 3vw, 26px) }
+.localSources p { font-size: 14px; color: var(--mid); margin: 12px 0 }
+.localSources .row { flex-wrap: wrap }
+.localSources .spread[hidden] { display: none }
+.localSources .spread { margin-top: 10px }
+.localSources .trackFilters { margin-top: 16px }
+.sourceList { max-height: 39dvh; overflow: auto; overscroll-behavior: contain }
+.sourceList button {
+  display: flex; align-items: center; gap: 16px; justify-content: space-between;
+  width: 100%; padding: 12px 6px; border-top: 1px solid var(--line); text-align: left;
+}
+.sourceList button:focus-visible { outline-offset: -2px }
+.sourceList button:hover { background: var(--hair) }
+.sourceList span { min-width: 0; overflow-wrap: anywhere }
+.sourceList small { display: block; color: var(--mid); margin-top: 3px }
+.sourceList em { flex: none; color: var(--mint); font: inherit }
+
 .libraryHint {
   display: flex;
   flex-wrap: wrap;
@@ -15278,7 +15295,7 @@ function deck() {
      ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button><button class="rounds" data-act="rounds" aria-pressed="false">跟练</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
-          <div class="libraryHint"><button data-act="examples">示例歌单 · ${exampleSongs.length} 首</button><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
+          <div class="libraryHint"><button data-act="sources">检索本地文件夹</button><button data-act="examples">示例歌单 · ${exampleSongs.length} 首</button><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
           <div class="trackFilters">
             <input type="search" aria-label="搜索名称或编号" placeholder="音轨名称或编号" id="trackQuery">
             <select id="trackSource" aria-label="音轨来源"><option value="">全部来源</option><option value="demo">合成示范</option><option value="local">本地音频</option></select>
@@ -16787,6 +16804,97 @@ function openExample(id) {
   $("#kind").value = "mix";
   return importAudio(file, id);
 }
+// Keep only the browser's session file handles. Decode one chosen recording at a time.
+let localSources = [], localSummary = "";
+const openedSources = new WeakMap();
+function scanLocalSources(files) {
+  let skipped = 0;
+  localSources = [];
+  for (const file of files) {
+    if (!/\.(flac|mp3|wav|m4a|ogg|aac|opus|webm|weba|oga)$/i.test(file.name)) continue;
+    if (!file.size || file.size > maxImportMiB * 1024 * 1024) {
+      skipped++;
+      continue;
+    }
+    const path = file.webkitRelativePath || file.name;
+    localSources.push({ file, path, key: exampleKey(path) });
+  }
+  const order = new Intl.Collator("zh-CN", { numeric: true });
+  localSources.sort((a, b) => order.compare(a.path, b.path));
+  localSummary = (localSources.length ? "找到 " + localSources.length + " 个音源" : "没有找到可用音频") +
+    (skipped ? " · 跳过 " + skipped + " 个空文件或超限文件" : "");
+}
+function browseLocalSources() {
+  pop("本地音源", `<section class="localSources">
+    <p>包含子文件夹，点选后才解码。音频留在本机，每个文件不超过 ${maxImportMiB} MiB。</p>
+    <div class="row"><button class="btn solid" data-folder="open">选择文件夹</button>
+      <button class="btn" data-folder="clear">清空列表</button>
+      <input type="file" id="localFolder" webkitdirectory multiple hidden></div>
+    <div class="trackFilters"><input type="search" aria-label="搜索本地音源" placeholder="按文件名或子目录搜索">
+      <select aria-label="音源类型"><option value="mix">带伴奏</option><option value="dry">清唱</option></select></div>
+    <p role="status"></p><div class="sourceList"></div>
+    <div class="spread"><button class="btn" data-folder="back">上一页</button>
+      <small></small><button class="btn" data-folder="forward">下一页</button></div>
+  </section>`);
+  const panel = $(".localSources"), picker = $("#localFolder"), search = panel.querySelector('[type="search"]');
+  const list = panel.querySelector(".sourceList"), pager = panel.querySelector(".spread");
+  const limit = 50;
+  let offset = 0, matches;
+  function render() {
+    const key = exampleKey(search.value);
+    matches = key ? localSources.filter(row => row.key.includes(key)) : localSources;
+    panel.querySelector('[role="status"]').textContent = (localSummary || "选择文件夹，检索本地音频") +
+      (key ? " · 匹配 " + matches.length + " 个" : "");
+    panel.querySelector('[data-folder="clear"]').disabled = !localSummary;
+    list.innerHTML = matches.slice(offset, offset + limit).map(({file, path}, i) =>
+      `<button data-source="${i + offset}"><span><b>${esc(file.name)}</b>
+       <small>${esc(path.slice(0, -file.name.length))} · ${(file.size / 1048576).toFixed(2)} MiB</small></span>
+       <em>${openedSources.has(file) ? "回到音轨" : "导入"}</em></button>`).join("");
+    list.scrollTop = 0;
+    pager.hidden = matches.length <= limit;
+    pager.querySelector("small").textContent = (offset / limit + 1) + " / " + Math.ceil(matches.length / limit);
+    pager.firstElementChild.disabled = !offset;
+    pager.lastElementChild.disabled = offset + limit >= matches.length;
+  }
+  function replace(files) {
+    scanLocalSources(files);
+    picker.value = search.value = "";
+    offset = 0;
+    render();
+  }
+  picker.onchange = () => { if (picker.files.length) replace(picker.files); };
+  search.oninput = () => { offset = 0; render(); };
+  panel.onclick = e => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    e.stopPropagation();
+    const action = button.dataset.folder;
+    if (action === "open") return picker.click();
+    if (action === "clear") {
+      replace([]);
+      localSummary = "";
+      return render();
+    }
+    if (action) {
+      offset += action === "back" ? -limit : limit;
+      return render();
+    }
+    const { file } = matches[+button.dataset.source];
+    const saved = openedSources.get(file);
+    if (saved && tracks.includes(saved)) {
+      modal().close();
+      page = "home";
+      return openTrack(tracks.indexOf(saved), false,
+        saved === track ? practicePosition() : practicePositions.get(saved));
+    }
+    const kind = panel.querySelector("select").value;
+    startImport();
+    $("#kind").value = kind;
+    importAudio(file);
+  };
+  render();
+}
+
 function showExamples() {
   pop("示例歌单", `<section class="examples">
     <p>柱高表示每首歌的相对音量，标出平均能量最高的 15 秒，包含伴奏。不同版本的时间可能有偏差。</p>
@@ -16967,6 +17075,7 @@ async function importAudio(file, exampleId = null) {
       makeWave(t);
       tracks.push(t);
       if (exampleId !== null) exampleTracks.set(exampleId, t);
+      if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
       page = "home";
@@ -18126,6 +18235,9 @@ function act(key) {
       break;
     case "export":
       exportFile();
+      break;
+    case "sources":
+      browseLocalSources();
       break;
     case "examples":
       showExamples();
