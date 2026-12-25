@@ -504,7 +504,7 @@ function deck() {
      ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button><button class="rounds" data-act="rounds" aria-pressed="false">跟练</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
-          <div class="libraryHint"><button data-act="examples">示例歌单 · ${exampleSongs.length} 首</button><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
+          <div class="libraryHint"><button data-act="sources">检索本地文件夹</button><button data-act="examples">示例歌单 · ${exampleSongs.length} 首</button><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
           <div class="trackFilters">
             <input type="search" aria-label="搜索名称或编号" placeholder="音轨名称或编号" id="trackQuery">
             <select id="trackSource" aria-label="音轨来源"><option value="">全部来源</option><option value="demo">合成示范</option><option value="local">本地音频</option></select>
@@ -659,6 +659,79 @@ function bottom() {
   sync();
 }
 let seekPreview = null;
+// The whole-song job is separate from selection analysis. Results never enter favorites.
+let mixJob = null, mixRows = null, mixSource = null;
+function clearMixMap() {
+  mixJob?.terminate();
+  mixJob = mixRows = null;
+}
+function mixSegments(highs, duration) {
+  const registers = new Set(["reg.mix", "reg.head_mix", "reg.chest_mix"]);
+  return highs.filter(row => registers.has(row.mix?.reg) &&
+    Number.isFinite(row.start) && Number.isFinite(row.end) &&
+    row.start >= 0 && row.end <= duration + .000001 && row.end > row.start)
+    .sort((l, r) => l.start - r.start);
+}
+function updateMixButton() {
+  const button = $('[data-act="mixMap"]');
+  if (!button) return;
+  button.textContent = mixJob ? "取消扫描" : mixRows?.length ? "混声 · " + mixRows.length : "标记混声";
+  button.title = mixJob ? "取消整曲扫描" : mixRows?.length ? "查看整曲混声候选" : "标记整首歌的混声候选";
+}
+function showMixMap() {
+  pop("整曲混声候选", `<section class="mixMap">
+    <p>${isDemo() ? "合成示范仅供体验。" : track.mode === "mix" ? "伴奏或和声可能干扰判断。" : ""}
+    ${mixRows.length ? "绿色标记为整曲候选。点击片段定位并回听，选区会单独复算。" :
+      "未找到依据充分的混声片段。请尝试人声更清晰的录音。"}</p>
+    ${mixRows.length ? '<button class="btn" data-act="clearMix">清除标记</button>' : ""}
+    <div class="mixList">${mixRows.map(({start, end, mix}, i) =>
+      `<button data-mix-row="${i}"><b>${tm(start, 2)} – ${tm(end, 2)}</b>
+        <span>${esc(mix.strength || "强弱待定")} · ${esc(mix.color || "暂不细分")}</span>
+        <small>${esc(mix.evidence || "")}</small></button>`).join("")}</div>
+  </section>`);
+}
+function markWholeSong() {
+  if (mixJob) {
+    clearMixMap();
+    updateMixButton();
+    return;
+  }
+  if (mixRows) return showMixMap();
+  const source = track;
+  let job;
+  const current = () => source === track && job === mixJob;
+  const fail = () => {
+    if (job && !current()) return;
+    clearMixMap();
+    updateMixButton();
+    say("整曲扫描失败，请重试");
+  };
+  try {
+    job = mixJob = makeWorker();
+    updateMixButton();
+    job.onerror = job.onmessageerror = fail;
+    job.onmessage = ({data}) => {
+      if (!current()) return;
+      if (data.p != null) {
+        const button = $('[data-act="mixMap"]');
+        if (button) button.textContent = "取消 " + Math.round(data.p * 100) + "%";
+        return;
+      }
+      if (!Array.isArray(data.out?.highs)) return fail();
+      mixRows = mixSegments(data.out.highs, source.len);
+      job.terminate();
+      mixJob = null;
+      updateMixButton();
+      if (page === "studio") {
+        redraw();
+        if (!modal().open && !$("#cover")?.open) showMixMap();
+      }
+    };
+    // Copy on postMessage. Transferring the original would detach the player buffer.
+    job.postMessage({ recheck: true, first: 0, x: source.x, mode: source.mode || "dry",
+      entryNote: 67, ctx: {source: "take-" + index, bpm: source.bpm}, words: [], score: [] });
+  } catch { fail(); }
+}
 function studio() {
   const demo = isDemo();
   $("#content").innerHTML =
@@ -695,6 +768,9 @@ function studio() {
    <button data-act="returnToSelection">回到选区</button>
  </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  $(".albumtop > .row:last-child").insertAdjacentHTML("afterbegin",
+    '<button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>');
+  updateMixButton();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
@@ -965,6 +1041,11 @@ function paint() {
   browseLine = null;
   if (rounds && page !== "sing") stop();
   drag = null;
+  if (mixSource !== track) {
+    clearMixMap();
+    mixSource = track;
+    if (modal().open && $(".mixMap")) modal().close();
+  }
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
   if (previous && location.hash !== viewHashes[page])
@@ -1917,6 +1998,8 @@ function overview() {
       1,
     );
   }
+  for (const row of mixRows || [])
+    rect(row.start * w / track.len, h - 6, Math.max(2, (row.end - row.start) * w / track.len), 5, "#6cdbbf", 2);
 }
 function redraw() {
   if (!$(".chart")) return;
@@ -2038,6 +2121,12 @@ function redraw() {
   if (isDemo()) {
     rect(L, H, W, h - H, "#222328");
     ln(L, H, w, H, "#ffffff19");
+  }
+  for (const row of mixRows || []) {
+    if (row.end <= lo || row.start >= hi) continue;
+    const width = Math.max(2, x(row.end) - x(row.start));
+    rect(x(row.start), T, width, H - T, "#6cdbbf1c");
+    rect(x(row.start), T, width, 4, "#6cdbbf");
   }
   rect(left, 0, right - left, h, "#ff89650d");
   rect(left, 0, right - left, T, "#ff89651a");
@@ -2374,6 +2463,97 @@ function openExample(id) {
   $("#kind").value = "mix";
   return importAudio(file, id);
 }
+// Keep only the browser's session file handles. Decode one chosen recording at a time.
+let localSources = [], localSummary = "";
+const openedSources = new WeakMap();
+function scanLocalSources(files) {
+  let skipped = 0;
+  localSources = [];
+  for (const file of files) {
+    if (!/\.(flac|mp3|wav|m4a|ogg|aac|opus|webm|weba|oga)$/i.test(file.name)) continue;
+    if (!file.size || file.size > maxImportMiB * 1024 * 1024) {
+      skipped++;
+      continue;
+    }
+    const path = file.webkitRelativePath || file.name;
+    localSources.push({ file, path, key: exampleKey(path) });
+  }
+  const order = new Intl.Collator("zh-CN", { numeric: true });
+  localSources.sort((a, b) => order.compare(a.path, b.path));
+  localSummary = (localSources.length ? "找到 " + localSources.length + " 个音源" : "没有找到可用音频") +
+    (skipped ? " · 跳过 " + skipped + " 个空文件或超限文件" : "");
+}
+function browseLocalSources() {
+  pop("本地音源", `<section class="localSources">
+    <p>包含子文件夹，点选后才解码。音频留在本机，每个文件不超过 ${maxImportMiB} MiB。</p>
+    <div class="row"><button class="btn solid" data-folder="open">选择文件夹</button>
+      <button class="btn" data-folder="clear">清空列表</button>
+      <input type="file" id="localFolder" webkitdirectory multiple hidden></div>
+    <div class="trackFilters"><input type="search" aria-label="搜索本地音源" placeholder="按文件名或子目录搜索">
+      <select aria-label="音源类型"><option value="mix">带伴奏</option><option value="dry">清唱</option></select></div>
+    <p role="status"></p><div class="sourceList"></div>
+    <div class="spread"><button class="btn" data-folder="back">上一页</button>
+      <small></small><button class="btn" data-folder="forward">下一页</button></div>
+  </section>`);
+  const panel = $(".localSources"), picker = $("#localFolder"), search = panel.querySelector('[type="search"]');
+  const list = panel.querySelector(".sourceList"), pager = panel.querySelector(".spread");
+  const limit = 50;
+  let offset = 0, matches;
+  function render() {
+    const key = exampleKey(search.value);
+    matches = key ? localSources.filter(row => row.key.includes(key)) : localSources;
+    panel.querySelector('[role="status"]').textContent = (localSummary || "选择文件夹，检索本地音频") +
+      (key ? " · 匹配 " + matches.length + " 个" : "");
+    panel.querySelector('[data-folder="clear"]').disabled = !localSummary;
+    list.innerHTML = matches.slice(offset, offset + limit).map(({file, path}, i) =>
+      `<button data-source="${i + offset}"><span><b>${esc(file.name)}</b>
+       <small>${esc(path.slice(0, -file.name.length))} · ${(file.size / 1048576).toFixed(2)} MiB</small></span>
+       <em>${openedSources.has(file) ? "回到音轨" : "导入"}</em></button>`).join("");
+    list.scrollTop = 0;
+    pager.hidden = matches.length <= limit;
+    pager.querySelector("small").textContent = (offset / limit + 1) + " / " + Math.ceil(matches.length / limit);
+    pager.firstElementChild.disabled = !offset;
+    pager.lastElementChild.disabled = offset + limit >= matches.length;
+  }
+  function replace(files) {
+    scanLocalSources(files);
+    picker.value = search.value = "";
+    offset = 0;
+    render();
+  }
+  picker.onchange = () => { if (picker.files.length) replace(picker.files); };
+  search.oninput = () => { offset = 0; render(); };
+  panel.onclick = e => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    e.stopPropagation();
+    const action = button.dataset.folder;
+    if (action === "open") return picker.click();
+    if (action === "clear") {
+      replace([]);
+      localSummary = "";
+      return render();
+    }
+    if (action) {
+      offset += action === "back" ? -limit : limit;
+      return render();
+    }
+    const { file } = matches[+button.dataset.source];
+    const saved = openedSources.get(file);
+    if (saved && tracks.includes(saved)) {
+      modal().close();
+      page = "home";
+      return openTrack(tracks.indexOf(saved), false,
+        saved === track ? practicePosition() : practicePositions.get(saved));
+    }
+    const kind = panel.querySelector("select").value;
+    startImport();
+    $("#kind").value = kind;
+    importAudio(file);
+  };
+  render();
+}
+
 function showExamples() {
   pop("示例歌单", `<section class="examples">
     <p>柱高表示每首歌的相对音量，标出平均能量最高的 15 秒，包含伴奏。不同版本的时间可能有偏差。</p>
@@ -2670,6 +2850,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
       makeWave(t);
       tracks.push(t);
       if (exampleId !== null) exampleTracks.set(exampleId, t);
+      if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
       if (!fromMic || page !== "feedback") page = "home";
@@ -3988,6 +4169,9 @@ function act(key) {
     case "export":
       exportFile();
       break;
+    case "sources":
+      browseLocalSources();
+      break;
     case "examples":
       showExamples();
       break;
@@ -4029,6 +4213,14 @@ function act(key) {
         input.onchange = () => setFeedback(row, input.value);
       });
       break;
+    case "mixMap":
+      markWholeSong();
+      break;
+    case "clearMix":
+      clearMixMap();
+      updateMixButton();
+      redraw();
+      break;
     case "settings":
       preferences();
       break;
@@ -4041,6 +4233,11 @@ document.addEventListener("click", (e) => {
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
+  if (data.mixRow != null) {
+    const row = mixRows?.[+data.mixRow];
+    if (row && mixSource === track) choose(row.start, row.end, true);
+    return;
+  }
   if (data.high != null) {
     const row = report?.highs?.[+data.high];
     if (row) start(row.start, row.end, "spot", a);
