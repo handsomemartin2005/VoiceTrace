@@ -16,6 +16,7 @@ const { chromium } = require('playwright');
     const act = key => el('[data-act="' + key + '"]:visible').first().click();
     await page.waitForSelector('.specs');
     await act('studio');
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     const times = () => el('.times').textContent();
     const playhead = () => el('#progress').inputValue().then(Number);
     const chart = await el('.chart').boundingBox();

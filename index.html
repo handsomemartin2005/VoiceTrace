@@ -4984,6 +4984,144 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   .exampleActions button { padding: 0 4px }
   .exampleList { max-height: 40dvh }
 }
+
+/* The mode belongs to this page session. Other screens keep their own navigation. */
+.editor .studio-mode {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--base);
+}
+.editor .studio-mode button {
+  min-height: 36px;
+  min-width: 60px;
+  border-radius: 7px;
+  color: var(--mid);
+  font-size: 14px;
+}
+.editor .studio-mode [aria-pressed=true] {
+  background: var(--gold);
+  color: var(--base);
+  font-weight: 650;
+}
+.editor .albumtop > .row:first-child { flex: 1; min-width: 0 }
+.editor .albumtop > .row:last-child { flex: none }
+.editor[data-studio-mode=pro] .basic-only { display: none }
+.editor[data-studio-mode=beginner] :is(
+  header .page-route, .mast small, header nav a, header [data-act=marks],
+  .albumtop .album, .albumtop .badge, .albumtop .meta span:not(:first-child),
+  .albumtop .export, .albumtop [data-act=phrases],
+  .tools .zoom, .tools .divider, .tools [data-act=ref], .tools [data-act=focusRange],
+  .ruler [data-act=only], .ruler [data-act=context], .ruler [data-act=save], .ruler .divider,
+  .ruler .dur, footer .trackNav, footer .volume .divider,
+  footer [data-act=order], footer [data-act=singToggle], footer [data-act=queue]
+) { display: none }
+.editor[data-studio-mode=beginner] header.spread {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+  padding-block: 0;
+}
+.editor[data-studio-mode=beginner] header nav { width: auto; gap: clamp(12px, 3vw, 48px) }
+.editor[data-studio-mode=beginner] .albumtop .text { flex: 1; min-width: 0 }
+.editor[data-studio-mode=beginner] .albumtop .btn { min-height: 44px; padding-inline: 12px }
+.editor[data-studio-mode=beginner] .albumtop .btn span { display: inline }
+.editor[data-studio-mode=beginner] .albumtop [data-act=feedback] { color: var(--gold) }
+.editor[data-studio-mode=beginner] .tools [data-act=fit] {
+  width: auto;
+  padding: 0 9px;
+  gap: 5px;
+  color: var(--ink);
+}
+.editor[data-studio-mode=beginner] .tools [data-act=fit]::after { content: "看全曲"; font-size: 13px }
+.studio-guide { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--mid) }
+.tools:has([data-view=pitch].on) .studio-guide span:nth-child(2),
+.tools:has([data-view=volume].on) .studio-guide span:first-child,
+.editor[data-studio-mode=beginner] .selectionHistory:not(:has(button:enabled)),
+.editor[data-studio-mode=beginner] footer .current .text::before,
+.editor[data-studio-mode=beginner]:has([data-listen]) footer :is(#playScope, [data-act=loop]) {
+  display: none;
+}
+.editor[data-studio-mode=beginner] .tools:has(.studio-guide) > .row:nth-child(2) { order: 1 }
+.editor[data-studio-mode=beginner] .tools:has(.studio-guide) .key { display: none }
+.editor[data-studio-mode=beginner] .ruler :is([data-listen], .listen) {
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.editor[data-studio-mode=beginner] .ruler :is([data-listen=once], [data-act=studioOnce]) {
+  background: var(--brand);
+  color: var(--base);
+  border-color: var(--brand);
+}
+/* Only the three-column report has a separate classification and raw measurements.
+   Keep the compact report's plain-language evidence and practice tips intact. */
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) {
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 20px;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:first-child {
+  order: 3;
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:first-child .cap {
+  font-size: 0;
+  gap: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:nth-child(2) {
+  border: none;
+  padding-left: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) :is(
+  section:first-child > :not(.cap), section:first-child .cap > .ic,
+  section:nth-child(2) > p, [data-act=practice]
+) { display: none }
+@media (max-width: 900px) {
+  .editor .albumtop:has(.studio-mode) {
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: 8px;
+  }
+  .editor .studio-mode button { min-width: 48px; min-height: 44px }
+  .editor .albumtop:has(.studio-mode) > .row:first-child { flex: auto; gap: 8px }
+  .editor .albumtop:has(.studio-mode) > .row:last-child { justify-content: flex-end }
+  .editor[data-studio-mode=beginner] .albumtop > .row:last-child { display: flex }
+  .editor[data-studio-mode=beginner] .albumtop .btn { flex: 1 }
+  .editor[data-studio-mode=beginner] .tools:has(.studio-guide) {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 6px;
+    gap: 6px;
+  }
+  .studio-guide { order: 2; width: 100%; justify-content: center; font-size: 12px }
+  .editor[data-studio-mode=beginner] .ruler { flex-wrap: wrap }
+  .editor[data-studio-mode=beginner] .ruler > .row:last-child { flex: 1; justify-content: end }
+  .editor[data-studio-mode=beginner] .chart { height: clamp(170px, 22dvh, 220px) }
+}
+@media (max-width: 650px) {
+  .editor[data-studio-mode=beginner] header .mast strong { font-size: 16px }
+  .editor[data-studio-mode=beginner] header.spread { height: 50px; gap: 6px }
+  .editor[data-studio-mode=beginner] header nav { gap: 8px }
+  .editor[data-studio-mode=beginner] header nav button { font-size: 12px; padding-inline: 2px }
+  .editor[data-studio-mode=beginner] header nav i { display: none }
+  .editor[data-studio-mode=beginner] .ruler > .row:last-child { flex-basis: 100% }
+  .editor[data-studio-mode=beginner] .ruler :is([data-listen], .listen) { flex: 1; padding-inline: 4px }
+  .editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) {
+    grid-template-columns: 1fr;
+    padding-top: 14px;
+  }
+}
 </style>
 <main>
   <header class="spread"></header>
@@ -15576,10 +15714,60 @@ function studio() {
    <button data-act="returnToSelection">回到选区</button>
  </div></div>
  <div class="digest" aria-live="polite"></div>`;
+  bindStudioMode();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
+}
+
+// Keep the same chart, playback source and analysis job in both layouts.
+function bindStudioMode() {
+  const top = $(".albumtop"), actions = top.lastElementChild;
+  top.firstElementChild.insertAdjacentHTML("beforeend", `<div class="studio-mode" role="group" aria-label="工作台模式">
+    <button data-layout="beginner" title="只看练习常用的功能">新手</button>
+    <button data-layout="pro" title="显示缩放、乐句、导出等完整工具">专业</button>
+  </div>`);
+  const choices = all(".studio-mode button");
+  const guide = $("#chartGuide span"), proGuide = guide?.textContent;
+  const overview = $(".over"), proTitle = overview.title;
+  function select(layout) {
+    document.body.dataset.studioMode = layout;
+    for (const choice of choices) choice.setAttribute("aria-pressed", String(choice.dataset.layout === layout));
+    overview.title = layout === "beginner" ? "点击上图找位置" : proTitle;
+    if (guide) guide.textContent = layout === "beginner" ? overview.title : proGuide;
+  }
+  select(document.body.dataset.studioMode || "beginner");
+  for (const choice of choices) choice.onclick = () => {
+    if (choice.dataset.layout === document.body.dataset.studioMode) return;
+    select(choice.dataset.layout);
+    redraw();
+  };
+
+  // Reuse the full navigation and listening controls when the studio supplies them.
+  if (!actions.querySelector("[data-act=feedback]"))
+    actions.insertAdjacentHTML("afterbegin", bt("feedback", "回到练习", "left", "btn basic-only", true));
+  if (!$("#chartGuide")) {
+    actions.querySelector("[data-act=sing]").outerHTML = bt("sing", "跟着唱", "head", "btn", true);
+    $(".tools").insertAdjacentHTML("beforeend", `<div class="basic-only studio-guide">
+      <span>曲线越高，音越高</span><span>曲线越高，声音越响</span>
+      <span>点击上图找位置，下图拖选一句</span>
+    </div>`);
+  }
+  const listen = $(".ruler > .row:last-child");
+  if (!listen.querySelector("[data-act=studioLoop]")) {
+    listen.insertAdjacentHTML("afterbegin", `
+      <button class="mini basic-only" data-listen="once">${ic("play")}听一遍</button>
+      <button class="mini basic-only" data-listen="loop">${ic("repeat")}循环练习</button>`);
+    listen.querySelector("[data-listen=once]").onclick = () => {
+      if (playing && action === "spot") pause();
+      else start(a, b, "spot", a);
+    };
+    listen.querySelector("[data-listen=loop]").onclick = () => {
+      if (playing && action === "range" && loop) pause();
+      else act("practice");
+    };
+  }
 }
 const modal = () => $("#popup");
 let dismissPhrases;
@@ -17799,9 +17987,18 @@ const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches 
 // The browser keeps a snapshot of the outgoing page. Only the current request
 // may replace the DOM, even when a second gesture arrives before capture.
 let pageTransition = null;
-function transitionPage(update, reverse = false) {
-  pageTransition?.skipTransition();
+function skipPageTransition() {
+  if (!pageTransition) return;
+  // Skipping before the animation starts rejects ready, even if the DOM
+  // update succeeds. Only the deliberate cancellation is expected here.
+  pageTransition.ready.catch(error => {
+    if (error.name !== "AbortError") throw error;
+  });
+  pageTransition.skipTransition();
   pageTransition = null;
+}
+function transitionPage(update, reverse = false) {
+  skipPageTransition();
   document.documentElement.classList.toggle("backwards", reverse);
   if (lessMotion() || !document.startViewTransition) {
     document.documentElement.classList.remove("backwards");
@@ -18323,8 +18520,7 @@ function act(key) {
       };
       if (keyboard) {
         // Keep the keyboard focus on the new view within the same event.
-        pageTransition?.skipTransition();
-        pageTransition = null;
+        skipPageTransition();
         document.documentElement.classList.remove("backwards");
         render();
       } else if (pageTransition || page === "studio" || target === "studio") {

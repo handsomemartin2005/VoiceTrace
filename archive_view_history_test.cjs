@@ -25,6 +25,7 @@ const url = pathToFileURL(__dirname + '/index.html').href;
     await press('home');
     assert.equal(await count(), start);
     await press('studio');
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     assert.equal(hashOf(page), '#studio');
     await press('sing');
     assert.equal(hashOf(page), '#sing');

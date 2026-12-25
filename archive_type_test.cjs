@@ -68,6 +68,7 @@ async function exercise(browser, width, height, scale = 1) {
   await page.waitForSelector('.specs');
   await check('home', '.identity h1', '.mast,header nav button,.actions button,.tabs button,.specs b,#interval,.catalog .skip');
   await act('studio');
+  await page.getByRole('button', { name: '专业', exact: true }).click();
   await page.waitForSelector('.digest h2');
   assert(await page.evaluate(() => window.hasTimeLabels), 'time scale visible');
   await check('studio', '.albumtop h1', '.albumtop button,.meta span:first-child,.tools button,.times');
