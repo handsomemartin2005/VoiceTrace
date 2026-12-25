@@ -590,7 +590,7 @@ function brief() {
   $("#sectionName").textContent =
     stageTitle() + (isDemo() && stageTitle() !== "自选片段" ? "　/　" + track.lines[part()] : "");
   $("#interval").textContent = tm(a, 1) + " – " + tm(b, 1);
-  const d = report;
+  const d = practiceView(report);
   $("#notes").innerHTML = d
     ? `<div class="specs">${[
         [d.highs ? "HIGHS" : "PITCH", d.highs ? "高音段" : "主高音", d.note || "—"],
@@ -932,7 +932,8 @@ function feedbackSummary(d) {
        ${bt("spot", d.target || "回听选区", "play", "hear", true)}</section>
      <section><b>02　${d.short ? "听完整句" : d.unavailable ? "重新选段" : "下一遍怎么唱"}</b>
        <p>${esc(d.how)}</p>
-       ${d.short ? bt("sentence", "选整句", "cut", "hear", true) :
+       ${d.short && track.len < 1 ? bt("import", "换一段录音", "plus", "hear", true) :
+         d.short ? bt("sentence", "选整句", "cut", "hear", true) :
          d.unavailable || !d.spot ? bt("studio", "返回工作台选段", "studio", "hear", true) :
          bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
 }
@@ -1054,6 +1055,8 @@ function check(onResult) {
         highs,
         reviews: reviewRows(out.guidance.issues, x1, x2),
         strength: m?.strength,
+        tip: starterTip(ad),
+        limited: !ad && !reliable,
         color: m?.color,
         issue: ad?.title || (reliable ? "暂无明确复听点" : "有效人声较少"),
         status: ad ? "建议复听" : "选区观察",
@@ -1174,9 +1177,74 @@ function reviewText(rows) {
   });
 }
 const selections = new WeakMap();
+// Describe a listening experiment, not a verdict. Keep the original evidence
+// and advice on report for the detail view, corrections and text export.
+function starterTip(issue) {
+  const tip = (title, listen, practice) => ({ title, listen, practice });
+  switch (issue?.kind) {
+    case "transition":
+      return tip("这里的声音突然变了吗？",
+        "听听前后两个音，有没有突然变亮或变闷？换字也可能这样。",
+        "照着原来的旋律，把这两个音都唱成“啊”。再换回原词，听哪一遍接得更顺。");
+    case "pressed":
+      return tip("这个音中间突然变重了吗？",
+        "听听声音变响的那一下，有没有听起来更硬。",
+        "想唱得更柔和，就把那一下唱轻一点，听听前后是否更顺。不舒服就先停下。");
+    case "breath":
+      return tip("长音中间有没有忽强忽弱？",
+        "从开头听到结尾，留意声音有没有变小、断开或晃动。",
+        "用舒服的音量把这个音唱短一点。听听结尾稳不稳，再慢慢唱长。");
+    case "power":
+      return tip("高音和下一声接得顺吗？",
+        "听听高音有多响，再听后面一个音。想突出高音也可以保留。",
+        "保持和麦克风的距离，只把高音唱轻一点。对比两遍，听听音高有没有变。");
+    case "accent":
+      return tip("这里突然变响了吗？",
+        "听听是哪个字变响了，也可能是鼓点或麦克风靠近了。",
+        "如果不想强调这个字，保持和麦克风的距离，唱轻一点，再听它和前一个字的音量。");
+    case "air":
+      return tip("声音里有轻轻的气声吗？",
+        "听这个音的中间，有没有像吹风的声音。录音里的杂音也会有这种效果。",
+        "如果想唱得清楚些，用同样的音量再唱一遍，听听中间的风声有没有变小。");
+    case "drift":
+      return tip("这个音越唱越高，还是越唱越低？",
+        "比较长音的中间和结尾。如果本来就想滑上去或滑下来，可以保留。",
+        "想唱平稳，就用“啊”唱住这个音，再听结尾和中间是不是一样高。");
+    case "pitch":
+      return tip("这个音和参考音一样高吗？",
+        "先听参考音，再听唱稳之后的声音，暂时忽略刚开口的时候。",
+        "跟着参考音轻轻哼一遍，再唱原词，听听这个音是不是更接近了。");
+    case "timing":
+      return tip("这个字唱早了，还是唱晚了？",
+        "对照示范，听听这个字在拍子前面还是后面。",
+        "先跟着拍子念一遍，再唱一遍，听听两次开口的时间是否一样。");
+    case "sync":
+      return tip("示范和录音对齐了吗？",
+        "连续几个字都像是早了或晚了，可能是两段录音没有同时开始。",
+        "先对齐第一声，再比较中间和结尾，暂时不用改变唱法。");
+    case "tune":
+      return tip("示范和伴奏一样高吗？",
+        "如果好几个音都比示范高或低，可能是伴奏换了调。",
+        "先核对伴奏的版本，再听第一句。别急着把整首歌唱高或唱低。");
+    default:
+      return null;
+  }
+}
+function practiceView(d) {
+  if (!d) return null;
+  if (d.short) return { ...d, how: track.len < 1 ? "换一段长一点的录音，至少留一秒连续的歌声。" : d.how };
+  if (!d.spot) return { ...d, issue: "这次没能分析", how: "选一段短一点的清唱再试。" };
+  if (d.unavailable) return { ...d, issue: "没听到足够连续的人声", how: "在有歌声的地方拖选一句，至少留一秒连续的声音。" };
+  if (d.tip) return { ...d, issue: d.tip.title, why: d.tip.listen, how: d.tip.practice };
+  if (d.limited) return { ...d, why: "这段能听清的歌声比较短。", how: "换到人声更清楚的地方，再选一句听听。" };
+  if (d.reviews?.length) return { ...d, issue: "听听这里和前后有什么不同", why: "先听这一小段，再打开依据核对原始提示。", how: "照常唱一遍，和刚才这一句对比。" };
+  return { ...d, issue: "这段没有特别要提醒的地方",
+    why: "可以从头听到尾，留意开头和收尾是否顺畅。",
+    how: d.highs ? "打开依据，分别听听这几个高音，比较哪一个更轻松。" : "再唱一遍，听听开头和收尾是否更自然。" };
+}
 function readout() {
   if (!$(".digest")) {
-    if ($(".feedback-page")) feedbackSummary(report);
+    if ($(".feedback-page")) feedbackSummary(practiceView(report));
     else brief();
     return;
   }
@@ -1195,12 +1263,31 @@ function readout() {
   const history = selections.get(track);
   $("[data-act=undoSelection]").disabled = !history?.past.length;
   $("[data-act=redoSelection]").disabled = !history?.future.length;
-  let d = report;
-  $(".digest").innerHTML = !d
-    ? "<section><h2>正在分析选区…</h2><p>在本机提取音高与声音特征</p></section>"
-    : `<section><div class="cap">${ic("studio")}选区判断<button data-act="detail" class="hint">${d.reviews?.length ? "依据与反馈" : d.highs ? "逐段依据" : "依据"} ${ic("right")}</button></div><h2>${esc(d.title)}<small>${esc(d.note || "")}</small></h2>${d.strength ? `<div class="attrs"><span><em>力度</em>${esc(d.strength)}</span><span><em>音色</em>${esc(d.color)}</span></div>` : `<p>${sec(b - a)} · ${isDemo() ? "合成示范" : "本地音频"}</p>`}</section>
- <section><div class="cap ${d.good ? "good" : d.status === "建议复听" ? "warn" : ""}">${ic(d.good ? "ok" : d.status === "建议复听" ? "flag" : "head")}${d.status}</div><h2>${esc(d.issue)}</h2><p>${esc(d.why)}</p><button class="hear" data-act="spot">${ic("head")}${d.target || "回听片段"}　${tm(d.spot?.[0] ?? a, 1)}</button></section>
- <section><div class="cap">${ic("target")}${d.unavailable ? "如何重新选段" : d.short ? "听完整句" : "下一遍怎么唱"}</div><p style="margin-top:9px">${esc(d.how)}</p>${d.unavailable ? "" : `<button class="hear" data-act="${d.short ? "sentence" : "practice"}">${ic(d.short ? "cut" : "repeat")}${d.short ? "选整句" : "循环练这一句"}</button>`}</section>`;
+  const d = practiceView(report);
+  if (!d) {
+    $(".digest").innerHTML = "<section><h2>正在分析选区…</h2><p>正在本机听这一段</p></section>";
+    return;
+  }
+  const tooShort = d.short && track.len < 1;
+  const next = tooShort ? bt("import", "换一段录音", "plus", "hear", true)
+    : d.short ? bt("sentence", "选整句", "cut", "hear", true)
+    : d.unavailable || !d.spot || all(".ruler [data-act=studioLoop]").length ? "" : bt("practice", "循环练这一句", "repeat", "hear", true);
+  // The clip includes some lead-in. Label the actual event, as in the detail view.
+  const at = d.reviews?.[0]?.start ?? a;
+  const detail = d.highs ? "查看依据 · " + d.note + "高音" : d.reviews?.length ? "查看依据与反馈" : "查看分析依据";
+  const more = `<button data-act="detail" class="hint">${esc(detail)}${ic("right")}</button>`;
+  $(".digest").innerHTML = `<section>
+    <div class="cap">${ic("head")}先听这里
+      <button class="hear" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
+    </div>
+    <h2>${esc(d.issue)}</h2><p>${esc(d.why)}${track.mode === "mix" && d.tip ? " 伴奏也可能影响判断。" : ""}</p>
+  </section>
+  <section>
+    <div class="cap">${ic("target")}${d.unavailable || !d.spot || tooShort ? "接下来" : d.short ? "听完整句" : "下一遍试试"}${next || more}</div>
+    <p>${esc(d.how)}</p>
+    ${next ? more : ""}
+  </section>`;
+  if (typeof syncStudioButtons === "function") syncStudioButtons();
 }
 function makeWorker() {
   let u = URL.createObjectURL(new Blob([$("#worker").textContent], { type: "text/javascript" }));
@@ -3787,7 +3874,12 @@ function act(key) {
       if (report)
         pop(
           "判断依据",
-          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p><h3>${esc(report.title)}</h3>
+          `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p>
+          ${report.note && !report.highs ? `<details class="voiceInfo"><summary>查看高音、力度和音色</summary>
+            <h3>${esc(report.title)}</h3>
+            <div class="attrs"><span>${esc(report.note)}</span><span>力度 ${esc(report.strength || "暂不判断")}</span>
+              <span>音色 ${esc(report.color || "暂不判断")}</span></div>
+          </details>` : report.highs ? "" : `<h3>${esc(report.title)}</h3>`}
           ${reviewDetails(report.reviews)}
           ${(report.highs || []).map((row, i) =>
             `<section><div class="line"><button class="hear" data-high="${i}" aria-label="回听${esc(row.label)}">${ic("play")}${esc(row.label)}</button></div>

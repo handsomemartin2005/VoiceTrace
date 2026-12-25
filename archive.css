@@ -589,7 +589,7 @@ header .ic {
 }
 .digest {
   display: grid;
-  grid-template-columns: 29% 37% 34%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 22px 0 6px;
 }
 .digest section {
@@ -618,16 +618,38 @@ header .ic {
   height: 17px;
   width: 17px;
 }
-.cap .hint {
-  margin-left: auto;
-  display: flex;
-  font-size: 12px;
-  gap: 2px;
-  color: var(--sub);
-  padding: 1px 3px;
+.digest .cap {
+  flex-wrap: wrap;
+  min-height: 38px;
 }
-.cap .hint .ic {
-  width: 13px;
+.digest .cap .hear {
+  margin: 0 0 0 auto;
+  padding: 8px 12px;
+  min-height: 36px;
+  border: 1px solid currentColor;
+  font-weight: 600;
+}
+.digest .cap [data-act=spot] {
+  background: var(--brand);
+  color: #21150f;
+  border-color: transparent;
+}
+.digest .cap [data-act=spot]:hover {
+  background: #ffbe98;
+}
+.digest .hint {
+  display: inline-flex;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sub);
+  margin-top: 4px;
+  padding: 6px 0;
+}
+.digest .hint .ic {
+  width: 14px;
+}
+.digest section + section p {
+  margin-top: 9px;
 }
 .digest h2 {
   font-size: 20px;
@@ -638,12 +660,18 @@ header .ic {
   font-size: 23px;
   letter-spacing: -0.25px;
 }
-.digest h2 small {
-  display: inline-block;
-  font-size: 13px;
-  font-weight: 400;
+
+.digest .cap .hint {
+  margin: 0 0 0 auto;
+  font-size: 14px;
+}
+.voiceInfo summary {
+  cursor: pointer;
+  padding: 10px 0;
   color: var(--mid);
-  margin-left: 10px;
+}
+.voiceInfo {
+  margin-bottom: 10px;
 }
 .attrs {
   display: flex;
@@ -665,9 +693,9 @@ header .ic {
   font-size: 12px;
 }
 .digest p {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--mid);
-  line-height: 1.74;
+  line-height: 1.55;
 }
 .warn {
   color: var(--warn);
@@ -951,7 +979,7 @@ dialog .drop {
     padding-top: 32px;
   }
   .digest p {
-    font-size: 15px;
+    font-size: 17px;
   }
   .digest h2 {
     font-size: 22px;
@@ -1048,9 +1076,7 @@ dialog .drop {
   .brandMark {
     width: 29px;
   }
-  .digest {
-    grid-template-columns: 30% 37% 33%;
-  }
+
   .digest section {
     padding-inline: 15px;
   }
@@ -1219,7 +1245,7 @@ dialog .drop {
     height: 49px;
   }
   .digest {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 15px;
   }
   .digest section + section {
@@ -1231,9 +1257,7 @@ dialog .drop {
     border: 0;
     border-top: 1px solid var(--hair);
   }
-  .digest .cap .hint {
-    margin-left: 10px;
-  }
+
   .volume input,
   .volume .divider,
   .volume button[data-act="mute"],
@@ -1398,11 +1422,8 @@ dialog .drop {
   .digest section:first-child h2 {
     font-size: 21px;
   }
-  .digest .cap .hint {
-    margin-left: auto;
-  }
-  .digest .hear {
-    margin-top: 7px;
+  .digest .cap .hear, .digest .hint {
+    min-height: 44px;
   }
   .attrs {
     gap: 10px;
@@ -1415,7 +1436,7 @@ dialog .drop {
     gap: 7px;
   }
   .digest p {
-    font-size: 14px;
+    font-size: 15px;
   }
   .digest .cap {
     font-size: 13px;
