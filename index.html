@@ -4643,6 +4643,90 @@ footer .middle { padding-bottom: 10px }
   .focus .volume [data-act=loop]::after { position: static }
 }
 
+.prefs #tryLesson { margin: 8px 0 4px; min-height: 44px }
+#popup:has(#pitchLesson) {
+  padding: 0;
+  width: min(880px, 94vw);
+  max-height: 94dvh;
+  color: #f3f7f5;
+  background: #1a2a2f;
+  border-radius: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#popup:has(#pitchLesson) > .spread {
+  padding: 10px 20px 10px 26px;
+  border-bottom: 1px solid var(--hair);
+  background: #142226;
+}
+#popup:has(#pitchLesson) h2 { font-size: 17px }
+#popup:has(#pitchLesson) button { min-height: 44px; min-width: 44px; border-radius: 10px }
+#pitchLesson { display: grid; grid-template-columns: 170px 1fr }
+.lessonSteps { padding: 28px 15px; background: #142226 }
+.lessonSteps button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 12px;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--mid);
+  font-size: 15px;
+}
+.lessonSteps small { font: 13px var(--num) }
+.lessonSteps [aria-current=step] { color: var(--mint); background: #85ecc123; font-weight: 600 }
+.lessonSteps [aria-current=step] small { color: inherit }
+.lessonContent { padding: 30px 36px 20px; min-width: 0 }
+.lessonSource { display: flex; align-items: center; gap: 10px; color: var(--mid) }
+.lessonSource .album { width: 32px; height: 32px; border-radius: 6px }
+.lessonContent h3 { margin: 18px 0 4px; font-size: clamp(23px, 2.3vw, 34px) }
+.lessonContent p { margin: 0; font-size: 15px; min-height: 3.6em }
+.lessonPlot { height: clamp(110px, 19dvh, 194px); position: relative; color: var(--mint) }
+.lessonPlot svg { height: 100%; width: 100% }
+.lessonPlot i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink) }
+.lessonPlot i::before {
+  content: "";
+  position: absolute; top: -3px; left: -4px;
+  border: 5px solid transparent; border-top-color: var(--ink);
+}
+.lessonTimes { position: relative; height: 20px; margin: 8px 0 18px; color: var(--mid); font: 12px var(--num) }
+.lessonTimes span { position: absolute; transform: translateX(-50%) }
+.lessonTimes span:first-child { transform: none }
+.lessonTimes span:last-child { transform: translateX(-100%); color: var(--mint) }
+#pitchLesson .solid { background: var(--mint); padding-inline: 22px }
+#pitchLesson .solid:hover { background: #b5f9e6 }
+#pitchLesson [role=status] { min-height: 21px; margin-top: 10px; color: var(--mid); font-size: 13px }
+@media (max-width: 700px) {
+  #popup:has(#pitchLesson) > .spread { padding: 5px 8px 5px 16px }
+  #pitchLesson { display: block }
+  .lessonSteps { display: flex; gap: 2px; padding: 7px 9px }
+  .lessonSteps button { flex: 1; padding: 4px; gap: 6px; font-size: 14px; justify-content: center; margin: 0 }
+  .lessonContent { padding: 16px 18px 10px }
+  .lessonContent h3 { margin-top: 12px }
+  .lessonContent p { font-size: 14px; margin-bottom: 8px; line-height: 1.6; min-height: 3.2em }
+  .lessonTimes { font-size: 11px }
+  #pitchLesson .row { gap: 8px }
+  #pitchLesson .btn { padding-inline: 10px; flex: 1 }
+}
+@media (max-width: 370px) {
+  .lessonSteps small, .lessonTimes span:nth-child(2), .lessonTimes span:nth-child(5) { display: none }
+  .lessonContent h3 { font-size: 20px }
+  #pitchLesson .solid { padding-inline: 6px }
+}
+@media (min-width: 490px) and (max-height: 490px) {
+  #popup:has(#pitchLesson) { max-height: 98dvh; max-width: 98vw; width: min(880px, 98vw) }
+  #popup:has(#pitchLesson) > .spread { padding: 0 8px 0 16px }
+  #pitchLesson { display: grid; grid-template-columns: 118px minmax(0, 1fr) }
+  .lessonSteps { display: block; padding: 10px 8px }
+  .lessonSteps button { justify-content: center; padding: 4px; gap: 6px; font-size: 14px }
+  .lessonContent { padding: 6px 14px }
+  .lessonSource .album { width: 22px; height: 22px }
+  .lessonContent h3 { font-size: 19px; margin: 4px 0 0 }
+  .lessonContent p { font-size: 13px; line-height: 1.4; min-height: 2.8em; margin-bottom: 4px }
+  .lessonPlot { height: 18dvh }
+  .lessonTimes { margin: 3px 0 5px; height: 15px }
+  #pitchLesson [role=status] { margin-top: 3px }
+}
+
 .prefs label, .queueList button {
   display: flex;
   width: 100%;
@@ -17302,7 +17386,7 @@ function collectionAudition(panel, statusSelector) {
     if (document.hidden) stop();
   }, options);
 
-  function play(x, first, samples, label) {
+  function play(x, first, samples, label, repeat = false) {
     stop();
     const status = panel.querySelector(statusSelector);
     if (!status || !d.open || !panel.isConnected) return;
@@ -17313,6 +17397,7 @@ function collectionAudition(panel, statusSelector) {
     const ac = engine(), node = ac.createBufferSource();
     node.buffer = ac.createBuffer(1, samples, 16000);
     node.buffer.copyToChannel(x.subarray(first, first + samples), 0);
+    node.loop = repeat;
     node.connect(gain);
     node.onended = () => {
       if (node !== player) return;
@@ -17323,6 +17408,7 @@ function collectionAudition(panel, statusSelector) {
     node.start();
     player = node;
     status.textContent = `正在播放 ${label}`;
+    return node;
   }
   return { play, stop, options, closeAudition };
 }
@@ -18093,8 +18179,127 @@ function bindDesk(browse) {
   };
 }
 
+// Read the built-in demo's own frames. Silent gaps break the trace; no user
+// track, selection, scoring job or playback history is replaced by this lesson.
+function lessonPitchChart(demo, first, end) {
+  const frames = demo.frames.filter(f => f.t >= first && f.t < end);
+  const notes = frames.filter(f => f.f > 0).map(f => midi(f.f));
+  const low = Math.floor(Math.min(...notes)), high = Math.ceil(Math.max(...notes));
+  let path = "", move = true;
+  for (const f of frames) {
+    if (!f.f) {
+      move = true;
+      continue;
+    }
+    const x = 600 * (f.t - first) / (end - first);
+    const y = 12 + 100 * (high - midi(f.f)) / Math.max(1, high - low);
+    path += `${move ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    move = false;
+  }
+  return `<div class="lessonPlot" role="img" aria-label="示范音高曲线，线越高表示唱的音越高。最后一秒已标出。">
+    <svg viewBox="0 0 600 124" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 20H600 M0 48H600 M0 76H600 M0 104H600" stroke="currentColor" stroke-dasharray="3 4" opacity=".2"/>
+      <rect x="480" y="0" width="120" height="124" fill="currentColor" opacity=".08" rx="5"/>
+      <path d="M480 0V124" stroke="currentColor" stroke-dasharray="4 4" opacity=".7"/>
+      <path d="${path}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    </svg><i hidden></i></div>
+    <div class="lessonTimes">${Array.from({ length: 6 }, (_, i) =>
+      `<span style="left:${i * 20}%">${tm(first + i)}</span>`).join("")}</div>`;
+}
+
+function startPitchLesson() {
+  const demo = tracks[0], first = 15, end = 20;
+  buildDemo(demo);
+  const steps = [
+    ["听一句", "听听最后一个音", "曲线越高，唱的音越高。听这五秒，留意最后一秒的声音。", "听这 5 秒"],
+    ["看变化", "最后一个音往下滑了", "看右侧高亮处，约 00:19.3 开始下滑。这是示范里的收尾方式。", "听最后一秒"],
+    ["跟着练", "换你来唱", "跟着唱一遍，再试着把尾音唱平。比较两种收尾，挑你喜欢的。这里不录音。", "循环练这句"],
+  ];
+  pop("五秒入门练习", `<section id="pitchLesson">
+    <div class="lessonSteps" role="group" aria-label="练习步骤">
+    ${steps.map(([label], i) => `<button data-step="${i}"><small>0${i+1}</small>${label}</button>`).join("")}
+    </div>
+    <div class="lessonContent">
+      <div class="lessonSource">${image(demo)}${esc(demo.name)} · 合成示范</div>
+      <h3 aria-live="polite"></h3><p></p>
+      ${lessonPitchChart(demo, first, end)}
+      <div class="row"><button class="btn solid" data-listen></button><button class="btn" data-advance></button></div>
+      <div role="status"></div>
+    </div>
+  </section>`);
+  const panel = $("#pitchLesson"), status = panel.querySelector("[role=status]");
+  const listen = panel.querySelector("[data-listen]"), advance = panel.querySelector("[data-advance]");
+  const cursor = panel.querySelector(".lessonPlot i");
+  const { play, stop, options, closeAudition } = collectionAudition(panel, "[role=status]");
+  let step, active, frame;
+  function reset() {
+    active = null;
+    cancelAnimationFrame(frame);
+    cursor.hidden = true;
+    listen.innerHTML = ic(step === 2 ? "repeat" : "play") + steps[step][3];
+  }
+  function show(next) {
+    stop();
+    step = next;
+    reset();
+    panel.querySelectorAll("[data-step]").forEach((button, i) => {
+      button.setAttribute("aria-current", i === step ? "step" : "false");
+    });
+    panel.querySelector("h3").textContent = steps[step][1];
+    panel.querySelector("p").textContent = steps[step][2];
+    advance.textContent = step === 2 ? "重新开始" : "下一步";
+    status.textContent = "";
+    modal().scrollTop = 0;
+    listen.focus({ preventScroll: true });
+  }
+  function hear() {
+    if (active) {
+      stop();
+      reset();
+      return;
+    }
+    const from = step === 1 ? end - 1 : first, looped = step === 2;
+    const label = looped ? "循环练习" : step === 1 ? "最后一秒" : "示范";
+    const node = play(demo.x, from * 16000, (end - from) * 16000, label, looped);
+    if (!node) return;
+    active = node;
+    listen.innerHTML = ic("pause") + (looped ? "停止循环" : "停止播放");
+    node.addEventListener("ended", () => {
+      if (active !== node || !panel.isConnected || !modal().open) return;
+      if (step < 2) show(step + 1);
+      else reset();
+    }, { once: true, ...options });
+    if (lessMotion()) return;
+    const started = node.context.currentTime;
+    cursor.hidden = false;
+    function tick() {
+      const elapsed = node.context.currentTime - started;
+      const time = looped ? first + elapsed % (end - first) : Math.min(end, from + elapsed);
+      cursor.style.left = 100 * (time - first) / (end - first) + "%";
+      frame = requestAnimationFrame(tick);
+    }
+    tick();
+  }
+  panel.addEventListener("click", event => {
+    event.stopPropagation();
+    const button = event.target.closest("button");
+    if (button === listen) hear();
+    else if (button === advance) show((step + 1) % steps.length);
+    else if (button?.dataset.step != null) show(+button.dataset.step);
+  }, options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); }, options);
+  window.addEventListener("pagehide", () => { stop(); reset(); }, options);
+  dismissPhrases = closeAudition;
+  options.signal.addEventListener("abort", () => {
+    reset();
+    if (dismissPhrases === closeAudition) dismissPhrases = null;
+  }, { once: true });
+  show(0);
+}
+
 function preferences() {
   pop("偏好设置", `<div class="prefs">
+    <button class="btn" id="tryLesson">${ic("head")} 五秒入门练习</button>
     <p id="prefScope" role="status"></p>
     <label>整曲播放<select id="prefOrder">${orders.map((o,i) =>
       `<option value="${i}">${o.name}</option>`).join("")}</select></label>
@@ -18112,6 +18317,10 @@ function preferences() {
     <p>左右滑动切换档案、练唱和音轨库，上下拖动练唱文字换句。档案滑到底再向上划，打开分析工作台。</p>
     <p>示范显示唱名，本地音频按五秒分段。音频仅在本机处理，设置和收藏仅在本页有效。</p>
     <button class="btn" data-act="keys">${ic("key")} 键盘快捷键</button></div>`);
+  $("#tryLesson").onclick = event => {
+    event.stopPropagation();
+    startPitchLesson();
+  };
   const bind = (selector, value, change) => {
     const field = $(selector);
     field.value = value;
