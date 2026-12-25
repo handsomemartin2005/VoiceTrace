@@ -31,7 +31,7 @@ async function check(browser, keyboard, mode) {
     await page.click("header [data-act=studio]");
     await page.keyboard.press("s");
     if (mode !== "loop" && (await snapshot(page)).loop === "true") await page.keyboard.press("l");
-    await page.click(mode === "loop" ? "[data-act=practice]" : "[data-act=only]");
+    await page.click(mode === "loop" ? "[data-act=studioLoop]" : "[data-act=studioOnce]");
     const advanced = from => document.body.classList.contains("running") &&
       Number(document.querySelector("#progress").value) > from + .1;
     await page.waitForFunction(advanced, 15);
