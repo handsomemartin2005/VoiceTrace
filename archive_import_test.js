@@ -145,7 +145,7 @@ const close = esc => {
   assert(selected === tracks[1]);
   assert(retry.stopped && !popup.open);
   queued.shift()();
-  const maxBytes = 64 * 1024 * 1024;
+  const maxBytes = 256 * 1024 * 1024;
   box.startImport();
   const before = workers.length;
   for (const duration of [0.099, 360 + 1 / 16000, NaN, Infinity]) {
@@ -153,7 +153,7 @@ const close = esc => {
     assert.match(upload.textContent, /0\.1 秒至 6 分钟/);
   }
   await choose('oversize.wav', undefined, maxBytes + 1);
-  assert.match(upload.textContent, /64 MiB/);
+  assert.match(upload.textContent, /256 MiB/);
   assert.equal(workers.length, before);
   assert.equal(selected, tracks[1]);
   for (const duration of [0.1, 180, 359, 360]) {
