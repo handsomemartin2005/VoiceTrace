@@ -2424,6 +2424,23 @@ nav .ic {
 .library {
   padding-top: var(--gap);
 }
+#popup:has(.localSources) { width: min(590px, 94vw); padding: clamp(15px, 3vw, 26px) }
+.localSources p { font-size: 14px; color: var(--mid); margin: 12px 0 }
+.localSources .row { flex-wrap: wrap }
+.localSources .spread[hidden] { display: none }
+.localSources .spread { margin-top: 10px }
+.localSources .trackFilters { margin-top: 16px }
+.sourceList { max-height: 39dvh; overflow: auto; overscroll-behavior: contain }
+.sourceList button {
+  display: flex; align-items: center; gap: 16px; justify-content: space-between;
+  width: 100%; padding: 12px 6px; border-top: 1px solid var(--line); text-align: left;
+}
+.sourceList button:focus-visible { outline-offset: -2px }
+.sourceList button:hover { background: var(--hair) }
+.sourceList span { min-width: 0; overflow-wrap: anywhere }
+.sourceList small { display: block; color: var(--mid); margin-top: 3px }
+.sourceList em { flex: none; color: var(--mint); font: inherit }
+
 .libraryHint {
   display: flex;
   flex-wrap: wrap;
