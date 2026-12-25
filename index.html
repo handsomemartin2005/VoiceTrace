@@ -3198,6 +3198,53 @@ dialog .drop.dragging {
 dialog .drop.dragging .dropHint {
   color: var(--warn);
 }
+.quickEntry {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+}
+.quickCapture {
+  text-align: center;
+  margin-top: 14px;
+}
+.quickMic {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin: 20px auto 12px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--base);
+  box-shadow: 0 0 0 6px var(--selected), 0 0 0 7px var(--hair);
+}
+.quickMic .ic {
+  width: 28px;
+  height: 28px;
+}
+.quickCapture time {
+  display: block;
+  font-size: 44px;
+  line-height: 1.4;
+}
+.quickCapture progress {
+  width: min(210px, 100%);
+  accent-color: var(--brand);
+}
+.quickCapture small {
+  color: var(--sub);
+  display: block;
+  margin-top: 16px;
+}
+.quickActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quickActions .btn {
+  min-height: 44px;
+  flex: 1;
+}
 dialog::backdrop {
   background: #070b12bd;
   backdrop-filter: blur(6px);
@@ -16779,7 +16826,9 @@ function exportFile() {
   setTimeout(() => URL.revokeObjectURL(h.href), 3000);
 }
 let fileToken = 0,
-  importWorker;
+  importWorker,
+  discardCapture,
+  quickTakes = 0;
 const maxImportMinutes = 6;
 const maxImportMiB = 256;
 // Full-mix RMS in 24 equal bins, scaled per recording. The 15-second
@@ -16940,14 +16989,129 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  discardCapture?.();
+  discardCapture = null;
   importWorker?.terminate();
   importWorker = null;
+}
+function recordingError(message) {
+  pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
+    <button class="btn solid" data-act="quickRecord">重新录音</button>
+    <button class="btn" data-act="import">导入已有录音</button></div>`);
+  modal().querySelector("[data-act=quickRecord]").focus();
+}
+
+// A request, its stream and the later decode share the import dialog. Only
+// the current request may start capture, including after a late permission grant.
+async function startQuickRecording() {
+  retireImport();
+  pause();
+  const limit = 20;
+  pop("录一段清唱", `<section class="quickCapture">
+    <div class="quickMic">${ic("mic")}</div>
+    <time class="num">00:00</time>
+    <progress aria-label="麦克风输入电平" max="1" value="0"></progress>
+    <p id="upload" role="status">等待麦克风授权…</p>
+    <div class="quickActions">
+      <button class="btn solid" id="quickFinish" hidden>结束并分析</button>
+      <button class="btn" data-act="close">取消</button>
+    </div>
+    <small>仅在本机处理，关闭页面后清空录音。</small>
+  </section>`);
+  const capture = $(".quickCapture"), status = $("#upload"), finish = $("#quickFinish");
+  const clock = capture.querySelector("time"), meter = capture.querySelector("progress");
+  const token = fileToken, active = () => token === fileToken && modal().open && capture.isConnected;
+  const events = new AbortController(), options = { signal: events.signal };
+  let stream, recorder, input, interval, accepted = false;
+  const stopInput = () => {
+    clearInterval(interval);
+    input?.disconnect();
+    stream?.getTracks().forEach(track => track.stop());
+  };
+  discardCapture = () => {
+    events.abort();
+    if (recorder?.state === "recording") recorder.stop();
+    stopInput();
+  };
+  const cancel = () => {
+    if (!active()) return;
+    retireImport();
+    modal().close();
+  };
+  const fail = message => {
+    if (!active()) return;
+    retireImport();
+    recordingError(message);
+  };
+  modal().querySelectorAll("[data-act=close]").forEach(button => button.onclick = retireImport);
+  window.addEventListener("pagehide", cancel, options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, options);
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+    return fail("此页面无法录音。请用本机服务打开，或导入已有录音。");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false },
+    });
+    if (!active()) return stopInput();
+    const interrupted = () => fail("麦克风输入中断，请检查设备后重试。");
+    const mic = stream.getAudioTracks()[0];
+    if (!mic || mic.readyState !== "live") return interrupted();
+    mic.addEventListener("ended", interrupted, options);
+    const context = engine(), analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    input = context.createMediaStreamSource(stream);
+    input.connect(analyser); // No monitoring through the speakers.
+    const samples = new Float32Array(analyser.fftSize), chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.addEventListener("error", interrupted, options);
+    recorder.addEventListener("dataavailable", e => {
+      if (e.data.size) chunks.push(e.data);
+    }, options);
+    recorder.addEventListener("stop", () => {
+      if (!active()) return;
+      if (!accepted) return interrupted();
+      if (!chunks.length) return fail("录音太短，请再唱一遍。");
+      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true);
+    }, options);
+    const accept = () => {
+      if (!active() || recorder.state !== "recording") return;
+      accepted = true;
+      finish.hidden = true;
+      status.textContent = "录音已结束，正在准备分析…";
+      recorder.stop();
+      stopInput();
+    };
+    finish.onclick = e => {
+      e.stopPropagation();
+      accept();
+    };
+    recorder.start();
+    const started = performance.now();
+    status.textContent = `正在录音，唱完即可结束。${limit} 秒后自动分析。`;
+    finish.hidden = false;
+    finish.focus();
+    interval = setInterval(() => {
+      if (!active()) return;
+      const elapsed = (performance.now() - started) / 1000;
+      clock.textContent = tm(Math.floor(elapsed));
+      if (elapsed >= limit) return accept();
+      analyser.getFloatTimeDomainData(samples);
+      let peak = 0;
+      for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      meter.value = peak;
+    }, 100);
+  } catch (error) {
+    fail(error.name === "NotAllowedError"
+      ? "请允许浏览器使用麦克风，或导入已有录音。"
+      : "无法启动录音。请检查麦克风是否已连接或正被其他应用使用。");
+  }
 }
 function startImport() {
   retireImport();
   pop(
     "导入本地音频",
-    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
+    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>` +
+    `<button class="btn quickEntry" data-act="quickRecord">${ic("mic")}录一段清唱</button>`,
   );
   // A dialog's close event is queued. Invalidate before that event so a
   // completed Worker cannot commit between the user's click and cleanup.
@@ -16989,7 +17153,7 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file, exampleId = null) {
+async function importAudio(file, exampleId = null, fromMic = false) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -16998,10 +17162,11 @@ async function importAudio(file, exampleId = null) {
   const fail = (message) => {
     if (!current()) return;
     retireImport();
+    if (fromMic) return recordingError(message);
     upload.textContent = message;
   };
   try {
-    let kind = $("#kind").value;
+    const kind = fromMic ? "dry" : $("#kind").value;
     if (file.size > maxImportMiB * 1024 * 1024) throw Error(`请选择不超过 ${maxImportMiB} MiB 的音频。`);
     pause();
     upload.textContent = "正在解码…";
@@ -17029,7 +17194,7 @@ async function importAudio(file, exampleId = null) {
         return;
       }
       let t = {
-        name: file.name,
+        name: fromMic ? "清唱录音 " + ++quickTakes : file.name,
         kind: 3,
         mode: kind,
         len: x.length / 16000,
@@ -17042,7 +17207,7 @@ async function importAudio(file, exampleId = null) {
       if (exampleId !== null) exampleTracks.set(exampleId, t);
       retireImport();
       modal().close();
-      page = "home";
+      if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -18205,6 +18370,9 @@ function act(key) {
       break;
     case "import":
       startImport();
+      break;
+    case "quickRecord":
+      startQuickRecording();
       break;
     case "pick":
       $("#choose").click();
