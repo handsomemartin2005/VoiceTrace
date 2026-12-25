@@ -17311,9 +17311,10 @@ function marked() {
   return marks.findIndex((m) => m.track === track && m.a === a && m.b === b);
 }
 let savedViewport = null;
-function switchDisc(i, direction = 0) {
+function switchDisc(i, direction = 0, fromBeginning = false, previous = null) {
   const outgoing = $(".case");
-  if (!outgoing?.offsetWidth || i === index || lessMotion()) return openTrack(i);
+  if (!outgoing?.offsetWidth || i === index || lessMotion())
+    return openTrack(i, fromBeginning, previous);
   // Measure the stationary spine before paint replaces the cabinet. A preview can
   // still be moving, so use the position of its actual artwork when visible.
   const spine = direction ? null : $('.spine[data-track="' + i + '"]');
@@ -17322,8 +17323,10 @@ function switchDisc(i, direction = 0) {
     ? preview.querySelector("img").getBoundingClientRect() : spine?.getBoundingClientRect();
   const oldTray = getComputedStyle(outgoing).getPropertyValue("--tray");
   for (const motion of outgoing.getAnimations()) motion.cancel();
-  openTrack(i);
+  for (const motion of outgoing.querySelector(".disc").getAnimations()) motion.cancel();
+  openTrack(i, fromBeginning, previous);
   const incoming = $(".case"), unit = $(".unit");
+  if (!incoming || !unit) return;
   const box = unit.getBoundingClientRect();
   const dx = from ? from.left + from.width / 2 - (box.left + box.width / 2) : direction * box.width * .36;
   const dy = from ? from.top + from.height / 2 - (box.top + box.height / 2) : box.height * .08;
@@ -17335,10 +17338,20 @@ function switchDisc(i, direction = 0) {
   outgoing.querySelector("defs").remove();
   outgoing.style.setProperty("--tray", oldTray);
   unit.append(outgoing);
+  // Move the disc independently of the sleeve. Keep playback rotation on .print.
+  outgoing.querySelector(".disc").animate([
+    { translate: "none", rotate: "0deg" },
+    { translate: (-sign * 31) + "% -7%", rotate: (-sign * 46) + "deg" },
+  ], { duration: 320, easing: "ease-in", fill: "forwards" });
+  incoming.querySelector(".disc").animate([
+    { translate: (sign * 42) + "% 9%", rotate: (sign * 82) + "deg", opacity: .25 },
+    { translate: (sign * 14) + "% 1%", rotate: (sign * 26) + "deg", opacity: 1, offset: .53 },
+    { translate: "none", rotate: "0deg", opacity: 1 },
+  ], { duration: 640, easing: "cubic-bezier(.23,.68,.26,1)" });
   const exit = outgoing.animate([
     { opacity: 1, translate: "none" },
     { opacity: 0, translate: (-sign * 35) + "% -6%", scale: .84 },
-  ], { duration: 260, easing: "ease-out" });
+  ], { duration: 320, easing: "ease-out" });
   exit.onfinish = exit.oncancel = () => outgoing.remove();
   incoming.animate([
     { translate: dx + "px " + dy + "px", scale: from ? .32 : .84, opacity: .55 },
@@ -17950,7 +17963,7 @@ function openExample(id) {
   if (saved && tracks.includes(saved)) {
     modal().close();
     page = "home";
-    return openTrack(tracks.indexOf(saved), false,
+    return switchDisc(tracks.indexOf(saved), 1, false,
       saved === track ? practicePosition() : practicePositions.get(saved));
   }
   const file = exampleFiles.get(id);
@@ -18855,7 +18868,7 @@ function showQueueSelection(message) {
 }
 function playTrack(i) {
   const replay = i === index;
-  if (!replay) openTrack(i, true);
+  if (!replay) switchDisc(i, 1, true);
   showQueueSelection(replay ? "保留选区" : "新曲选区");
   offset = 0;
   redraw();
@@ -18876,7 +18889,7 @@ function changeTrack(step, resume) {
     if (next == null) return say("已是队列最后一首");
   }
   if (resume ?? playing) return playTrack(next);
-  openTrack(next, true);
+  switchDisc(next, step, true);
   paused = true;
   action = "all";
   until = track.len;
@@ -19759,7 +19772,7 @@ document.addEventListener("click", (e) => {
       const i = +data.track;
       const previous = i === index ? practicePosition() : practicePositions.get(tracks[i]);
       page = "home";
-      return openTrack(i, false, previous);
+      return switchDisc(i, i > index ? 1 : -1, false, previous);
     }
     switchDisc(+data.track);
   }
