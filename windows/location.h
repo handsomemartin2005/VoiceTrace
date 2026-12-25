@@ -4,15 +4,17 @@
 #define ENTRY L"VoiceTrace.exe"
 #define MARKER L"VoiceTrace.install"
 #define ROOT_LIMIT 175
-#define CURRENT 24
+#define CURRENT 25
+#define OLD24 24
 #define OLD23 23
 #define OLD22 22
 #define OLD21 21
-static const B signature[]="VoiceTrace/2.4\r\n";
+static const B signature[]="VoiceTrace/2.5\r\n";
+static const B signature24[]="VoiceTrace/2.4\r\n";
 static const B signature23[]="VoiceTrace/2.3\r\n";
 static const B signature22[]="VoiceTrace/2.2\r\n";
 static const B signature21[]="VoiceTrace/2.1\r\n";
-_Static_assert(sizeof(signature21)==sizeof(signature)&&sizeof(signature22)==sizeof(signature)&&sizeof(signature23)==sizeof(signature),"Marker length");
+_Static_assert(sizeof(signature24)==sizeof(signature)&&sizeof(signature21)==sizeof(signature)&&sizeof(signature22)==sizeof(signature)&&sizeof(signature23)==sizeof(signature),"Marker length");
 static W moduleName[1024],chosen[512],previous[512],auxPath[768],diskText[280],pickerPath[512];
 static W fullTarget[768],folderParent[1024];
 static int comReady,installed;
@@ -28,16 +30,17 @@ static W *join(W*dst,Str base,Str leaf){
 static int marked(Str path){
  B b[sizeof(signature)];U n=readFile(join(auxPath,path,MARKER),b,sizeof b);
  if(n!=sizeof(signature)-1)return 0;
- int isCurrent=1,isOld23=1,isOld22=1,isOld21=1;
+ int isCurrent=1,isOld24=1,isOld23=1,isOld22=1,isOld21=1;
  for(U i=0;i<n;i++){
   if(b[i]!=signature[i])isCurrent=0;
+  if(b[i]!=signature24[i])isOld24=0;
   if(b[i]!=signature23[i])isOld23=0;
   if(b[i]!=signature22[i])isOld22=0;
   if(b[i]!=signature21[i])isOld21=0;
  }
- return isCurrent?CURRENT:isOld23?OLD23:isOld22?OLD22:isOld21?OLD21:0;
+ return isCurrent?CURRENT:isOld24?OLD24:isOld23?OLD23:isOld22?OLD22:isOld21?OLD21:0;
 }
-static int upgrade(int version){return version==OLD23||version==OLD22||version==OLD21;}
+static int upgrade(int version){return version==OLD24||version==OLD23||version==OLD22||version==OLD21;}
 static int fromInstalled(W *dest){
  U len=GetModuleFileNameW(0,moduleName,1024);
  if(!len||len>=1024){moduleName[0]=0;return 0;}
@@ -127,11 +130,11 @@ static void browse(void){
  CP(chosen,next);SetWindowTextW(dirView,chosen);showSpace(pickerPath);
  int known=marked(chosen);
  if(upgrade(known)){
-  CP(diskText,known==OLD23?L"已找到 2.3":known==OLD22?L"已找到 2.2":L"已找到 2.1");
+  CP(diskText,known==OLD24?L"已找到 2.4":known==OLD23?L"已找到 2.3":known==OLD22?L"已找到 2.2":L"已找到 2.1");
   CAT(diskText,L"。升级会保留增强环境、模型和缓存。");
   SetWindowTextW(freeView,diskText);
  }
- SetWindowTextW(confirmBtn,upgrade(known)?L"升级到 2.4":known==CURRENT?L"使用已有安装":L"安装并继续");
+ SetWindowTextW(confirmBtn,upgrade(known)?L"升级到 2.5":known==CURRENT?L"使用已有安装":L"安装并继续");
  EnableWindow(confirmBtn,1);SetFocus(confirmBtn);
 }
 
@@ -154,8 +157,8 @@ static int configure(void){
    &&SetEnvironmentVariableW(L"PYTHONUTF8",L"1")&&SetEnvironmentVariableW(L"PYTHONIOENCODING",L"utf-8");
 }
 /* Replace the launcher before touching existing payloads. A locked EXE leaves the
-   old launcher intact. A 2.4 launcher can retry interrupted upgrades from 2.1, 2.2 or 2.3.
-   Earlier installers refuse a directory carrying the 2.4 marker. */
+   old launcher intact. A 2.5 launcher can retry interrupted upgrades from 2.1, 2.2, 2.3 or 2.4.
+   Earlier installers refuse a directory carrying the 2.5 marker. */
 static int prepareEntry(int known){
  join(fullTarget,home,ENTRY);
  if(lstrcmpiW(moduleName,fullTarget)){

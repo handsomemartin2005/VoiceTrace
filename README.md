@@ -8,6 +8,8 @@
 
 <h3 align="center">反复听一句，看清音高的变化。</h3>
 
+**[下载 v2.5.0 运行包](https://github.com/handsomemartin2005/VoiceTrace/releases/download/v2.5.0/VoiceTrace.zip)** · 可直接录唱、检索本地文件夹、标记整首歌的混声候选片段。基础版离线可用。Windows 从 2.1–2.4 升级时请备份工程，关闭旧版及增强服务，运行新 EXE 并选择原安装目录。要回退，请将旧版安装到独立目录。
+
 **VoiceTrace 声迹** 在本机分析你的演唱。沿着音高曲线找到想练的一句，慢放、循环，再听它和前后乐句的衔接。导入参考谱后，还能对照每个音的音高和起拍。
 
 <p align="center">
