@@ -1,9 +1,15 @@
+/* Keep numbers and punctuation in their UI faces. No network requests. */
+@font-face {
+  font-family: "VoiceTrace Latin";
+  src: local("Monotype Corsiva"), local("MonotypeCorsiva"), local("Apple Chancery");
+  unicode-range: U+0041-005A, U+0061-007A, U+00C0-024F;
+}
 :root{
   --ink:#162446;--muted:#677691;--faint:#8190aa;--blue:#3058e5;--blue-ink:#264ac8;
   --tint:#eff4ff;--line:#e2e8f2;--line2:#eef1f7;--base:#f4f7fc;--paper:#fff;
   --green:#087960;--amber:#99520f;--orange:#ed8a38;--shadow:0 2px 5px #22396604,0 5px 14px #23406b03;
   --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  font-family:"VoiceTrace Latin",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
   font-size:14px;line-height:1.62;font-synthesis-weight:auto;color:var(--ink);background:var(--base);
   -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility
 }
@@ -61,7 +67,7 @@ header{background:var(--paper);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:11px;line-height:1;white-space:nowrap}
 .brand svg{flex:none}
 .brand b{font-size:22px;letter-spacing:.6px;color:#142345}
-.brand span{font-family:Inter,Arial,sans-serif;font-weight:690;font-size:10px;letter-spacing:1.45px;color:#7483a0;align-self:center;margin:3px 0 0 -3px}
+.brand span{font-family:"VoiceTrace Latin",Inter,Arial,sans-serif;font-weight:690;font-size:10px;letter-spacing:1.45px;color:#7483a0;align-self:center;margin:3px 0 0 -3px}
 #nav,.tabs{display:flex;align-items:stretch;height:100%;gap:24px}
 #nav button,.tabs button{color:#60708b;font-size:14px;background:none;border:0;position:relative;padding:0 7px;border-radius:0}
 #nav button:hover,.tabs button:hover{color:var(--blue-ink);background:none}
@@ -533,3 +539,5 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:10px}
 #voiceProfileForm label:has(:disabled){cursor:default;color:var(--muted)}
 #voiceProfileForm label:has(:checked){background:var(--tint)}
 #profileReport:not(:empty){margin-top:16px;scroll-margin-top:80px}
+
+.brand,h1,h2{font-family:"VoiceTrace Latin","STXinwei","华文新魏","Kaiti SC",KaiTi,serif;font-weight:400}

@@ -504,7 +504,7 @@ function deck() {
      ? `<div class="spread lyTop"><b>${esc(track.name)}</b><button class="browseLines" data-act="browseLines" aria-pressed="false">浏览</button><button class="rounds" data-act="rounds" aria-pressed="false">跟练</button>${verticalNav()}${bt(singOrigin, "退出练唱", "close")}</div><div class="lyrics" title="上下拖动或滚轮换句，左右滑动切换页面"></div><div class="spread practice">${bt("phrases", "全部乐句", "list", "labelBtn", true)}<small class="dragHint">上下拖动换句</small>${bt("only", "重听选区", "head", "labelBtn", true)}</div>`
      : page === "library"
        ? `<div class="sheet library"><div class="spread"><h1>音轨库</h1>${bt("import", "导入音频", "plus", "btn solid", true)}</div>
-          <div class="libraryHint"><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
+          <div class="libraryHint"><button data-act="examples">示例歌单 · ${exampleSongs.length} 首</button><span>本次会话 · ${tracks.length} 条音轨</span><button data-act="queue">从头播放 · 打开队列</button></div>
           <div class="trackFilters">
             <input type="search" aria-label="搜索名称或编号" placeholder="音轨名称或编号" id="trackQuery">
             <select id="trackSource" aria-label="音轨来源"><option value="">全部来源</option><option value="demo">合成示范</option><option value="local">本地音频</option></select>
@@ -2014,6 +2014,163 @@ function exportFile() {
 let fileToken = 0,
   importWorker;
 const maxImportMinutes = 6;
+const maxImportMiB = 256;
+// Full-mix RMS in 24 equal bins, scaled per recording. The 15-second
+// window with highest mean square is sampled at one-second intervals.
+// Title, performers, rounded duration (s), window start (s), relative RMS.
+const exampleSongs = [
+  ["Can You Feel My World","王力宏",295,230,[3,4,6,7,8,9,8,9,9,8,9,8,9,8,8,9,9,10,10,10,10,8,8,6]],
+  ["Come What May","王力宏",236,202,[6,6,6,9,8,9,10,10,9,10,9,9,8,10,10,10,9,9,9,10,10,10,7,2]],
+  ["Forever Love","王力宏",293,251,[4,4,4,6,9,8,9,8,10,9,5,8,8,9,10,9,10,6,8,9,10,10,4,2]],
+  ["Kiss Goodbye","王力宏",262,152,[1,1,4,3,6,9,9,9,8,7,8,9,10,10,10,9,8,8,8,9,9,8,2,0]],
+  ["一首简单的歌","王力宏",249,205,[2,3,4,4,5,5,7,6,5,6,6,7,7,8,8,9,9,9,9,6,10,5,2,0]],
+  ["伯牙绝弦","王力宏",227,13,[8,9,10,9,7,8,8,7,9,10,10,9,8,8,8,8,9,9,10,10,9,10,6,1]],
+  ["你不知道的事","王力宏",279,213,[3,3,3,4,5,5,6,4,5,5,6,7,9,9,10,6,4,5,9,10,10,7,5,2]],
+  ["依然爱你","王力宏",246,140,[5,5,7,9,9,9,9,7,8,9,10,9,9,9,10,9,6,7,9,10,9,7,4,1]],
+  ["唯一","王力宏",262,211,[3,3,3,5,5,7,8,8,9,8,6,8,9,10,10,10,8,5,9,10,10,10,6,1]],
+  ["大城小爱","王力宏",225,185,[3,5,6,7,7,7,7,8,7,8,8,8,8,8,8,9,8,8,9,9,10,7,5,2]],
+  ["天地龙鳞","王力宏",197,152,[8,10,4,4,5,5,9,9,9,9,5,6,7,8,9,9,8,9,9,10,9,8,8,3]],
+  ["心中的日月","王力宏",237,72,[7,8,8,9,9,9,10,10,10,7,8,9,9,9,10,10,10,9,7,10,10,10,7,2]],
+  ["心跳","王力宏",263,208,[2,4,5,6,7,7,9,9,9,7,7,7,8,9,9,9,7,7,7,10,9,9,4,1]],
+  ["我们的歌","王力宏",248,165,[5,7,7,7,8,8,9,9,10,8,8,8,8,8,8,10,10,10,7,6,6,9,10,6]],
+  ["改变自己","王力宏",194,175,[5,7,8,7,8,8,7,7,8,9,8,6,8,8,7,7,7,9,10,8,9,9,10,9]],
+  ["春雨里洗过的太阳","王力宏",292,194,[4,5,6,7,6,6,6,8,7,8,8,8,8,8,9,8,10,8,8,9,8,7,5,1]],
+  ["火力全开","王力宏",269,243,[6,9,9,9,9,9,9,10,7,8,10,9,9,9,10,8,8,9,2,6,7,9,10,4]],
+  ["爱你等于爱自己","王力宏",234,139,[6,6,8,8,8,9,9,8,7,8,9,10,9,9,10,10,7,10,9,9,9,8,4,0]],
+  ["爱错","王力宏",239,176,[2,3,4,5,7,7,6,7,8,8,9,10,9,9,8,8,8,9,10,9,10,8,2,0]],
+  ["花田错","王力宏",228,185,[8,8,9,10,8,8,10,7,3,5,9,10,8,9,10,8,7,9,8,9,10,8,5,4]],
+  ["落叶归根","王力宏",314,258,[2,3,4,3,4,5,5,7,6,3,6,4,5,8,8,8,9,10,6,5,10,3,3,1]],
+  ["需要人陪","王力宏",251,190,[2,4,4,5,6,6,7,6,7,6,7,7,7,8,9,8,5,6,9,10,4,3,2,0]],
+  ["好心分手","王力宏 / 卢巧音",181,148,[2,1,2,2,5,5,5,6,8,8,7,5,5,7,8,9,9,10,9,10,10,9,4,0]],
+  ["爱一点","王力宏 / 章子怡",307,197,[1,2,2,4,6,7,8,8,7,7,5,7,8,9,9,10,9,6,7,8,8,7,5,1]],
+  ["缘分一道桥","王力宏 / 谭维维",246,194,[2,2,3,4,5,6,8,9,10,10,6,5,5,5,5,6,6,8,10,10,10,9,10,5]],
+  ["你还要我怎样","薛之谦",311,219,[1,1,3,3,2,4,4,5,8,8,5,2,5,4,6,8,9,10,7,4,3,3,2,0]],
+  ["像风一样","薛之谦",255,172,[0,1,1,2,2,1,4,5,5,3,5,5,5,8,8,9,10,10,10,7,2,3,1,0]],
+  ["天外来物","薛之谦",257,86,[3,4,4,5,5,7,7,10,10,10,8,4,7,7,7,5,5,6,9,10,10,10,3,2]],
+  ["我好像在哪见过你","薛之谦",279,244,[4,4,4,4,5,6,6,8,9,7,4,5,9,9,9,4,5,7,9,10,9,10,7,2]],
+  ["演员","薛之谦",261,218,[4,4,6,6,6,7,9,9,9,9,9,9,10,10,10,10,10,9,10,10,10,10,10,6]],
+  ["租购","薛之谦",271,218,[1,2,2,3,4,4,5,6,7,9,9,7,6,7,9,9,10,9,6,10,9,2,2,0]],
+  ["迟迟","薛之谦",256,208,[1,2,3,3,3,4,5,3,5,3,5,6,7,7,8,8,6,8,9,9,10,4,1,1]]
+];
+const exampleFiles = new Map();
+const exampleTracks = new Map();
+function exampleKey(name) {
+  return name.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+}
+function exampleMatch(files) {
+  const found = new Map(), ambiguous = new Set();
+  let oversized = 0;
+  for (const file of files) {
+    if (!/\.(flac|mp3|wav|m4a|ogg|aac|opus|webm)$/i.test(file.name)) continue;
+    if (file.size > maxImportMiB * 1024 * 1024) {
+      oversized++;
+      continue;
+    }
+    const stem = exampleKey(file.name.replace(/\.[^.]+$/, "").replace(/(_EM|_EG|（原始无损）)$/i, ""));
+    const id = exampleSongs.findIndex(([title, artists]) => {
+      const t = exampleKey(title), a = exampleKey(artists);
+      return stem === t || stem === a.split("/")[0] + "-" + t ||
+        stem === a.replaceAll("/", "_") + "-" + t;
+    });
+    if (id < 0) continue;
+    if (found.has(id)) ambiguous.add(id);
+    found.set(id, file);
+  }
+  for (const id of ambiguous) found.delete(id);
+  return { found, ambiguous, oversized };
+}
+function openExample(id) {
+  const saved = exampleTracks.get(id);
+  if (saved && tracks.includes(saved)) {
+    modal().close();
+    page = "home";
+    return openTrack(tracks.indexOf(saved), false,
+      saved === track ? practicePosition() : practicePositions.get(saved));
+  }
+  const file = exampleFiles.get(id);
+  if (!file) return;
+  startImport();
+  $("#kind").value = "mix";
+  return importAudio(file, id);
+}
+function showExamples() {
+  pop("示例歌单", `<section class="examples">
+    <p>柱高表示每首歌的相对音量，标出平均能量最高的 15 秒，包含伴奏。不同版本的时间可能有偏差。</p>
+    <div class="exampleTools">
+      <input type="search" placeholder="搜歌名或歌手" aria-label="搜歌名或歌手">
+      <button class="btn" data-files>选多个文件</button>
+      <button class="btn solid" data-dir>匹配文件夹</button>
+    </div>
+    <input hidden type="file" multiple accept="audio/*" id="examplePicker">
+    <input hidden type="file" webkitdirectory multiple id="exampleFolder">
+    <small class="exampleInfo">不含原曲。选择有权使用的音频，按文件名匹配，仅本次会话有效。</small>
+    <div role="status" class="exampleStatus"></div>
+    <div class="exampleList"></div>
+  </section>`);
+  const panel = $(".examples"), picker = $("#examplePicker"), folder = $("#exampleFolder");
+  const search = panel.querySelector("input[type=search]");
+  let single = null;
+  if (!("webkitdirectory" in folder)) panel.querySelector("[data-dir]").hidden = true;
+  function render(note = "") {
+    const query = exampleKey(search.value);
+    let count = 0;
+    $(".exampleList").innerHTML = exampleSongs.map(([title, artist, seconds, start, bars], id) => {
+      if (!exampleKey(title + " " + artist).includes(query)) return "";
+      count++;
+      const linked = exampleFiles.has(id), ready = exampleTracks.has(id);
+      const label = ready ? "回到音轨" : linked ? "分析" : "选文件";
+      return `<div class="exampleRow">
+        <div><b>${esc(title)}</b><small>${esc(artist)} · ${tm(seconds)}</small></div>
+        <div class="exampleGraph"><div aria-hidden="true">${bars.map((v, i) =>
+          `<i style="height:${Math.max(1,v*2)}px" class="${i === Math.floor(start * bars.length / seconds) ? "peak" : ""}"></i>`).join("")}</div>
+          <small>${tm(start)} – ${tm(start+15)}</small></div>
+        <div class="exampleActions">
+          <button data-song="${id}" aria-label="${label} · ${esc(title)}">${label}</button>
+          ${linked ? `<button data-relink="${id}" title="更换文件" aria-label="更换文件 · ${esc(title)}">换</button>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+    $(".exampleStatus").textContent = (count ? `${count} 首` : "没有符合的歌曲") +
+      ` · 已匹配 ${exampleFiles.size} 首` + note;
+  }
+  function link(id, file) {
+    exampleFiles.set(id, file);
+    exampleTracks.delete(id);
+  }
+  picker.onchange = folder.onchange = e => {
+    if (!panel.isConnected || !modal().open) return;
+    const files = Array.from(e.target.files);
+    e.target.value = "";
+    if (!files.length) return;
+    if (single !== null) {
+      if (files[0].size > maxImportMiB * 1024 * 1024)
+        return render(` · 超过 ${maxImportMiB} MiB，请换文件`);
+      link(single, files[0]);
+      return openExample(single);
+    }
+    const { found, ambiguous, oversized } = exampleMatch(files);
+    for (const [id, file] of found) link(id, file);
+    render(` · 本次匹配 ${found.size} 首` +
+      (ambiguous.size ? ` · ${[...ambiguous].map(i => exampleSongs[i][0]).join("、")} 有多个版本，请单选` : "") +
+      (oversized ? ` · 跳过 ${oversized} 个超过 ${maxImportMiB} MiB 的文件` : ""));
+  };
+  panel.onclick = e => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    const data = button.dataset;
+    single = null;
+    if (data.dir != null) return folder.click();
+    if (data.song != null && exampleFiles.has(+data.song)) return openExample(+data.song);
+    if (data.files == null) single = +(data.song ?? data.relink);
+    picker.multiple = single === null;
+    picker.click();
+  };
+  search.oninput = () => render();
+  render();
+  if (!matchMedia("(pointer: coarse)").matches) search.focus({ preventScroll: true });
+}
+
 function retireImport() {
   fileToken++;
   importWorker?.terminate();
@@ -2023,7 +2180,7 @@ function startImport() {
   retireImport();
   pop(
     "导入本地音频",
-    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 64 MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
+    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>`,
   );
   // A dialog's close event is queued. Invalidate before that event so a
   // completed Worker cannot commit between the user's click and cleanup.
@@ -2065,7 +2222,7 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file) {
+async function importAudio(file, exampleId = null) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -2078,7 +2235,7 @@ async function importAudio(file) {
   };
   try {
     let kind = $("#kind").value;
-    if (file.size > 64 * 1024 * 1024) throw Error("请选择不超过 64 MiB 的音频。");
+    if (file.size > maxImportMiB * 1024 * 1024) throw Error(`请选择不超过 ${maxImportMiB} MiB 的音频。`);
     pause();
     upload.textContent = "正在解码…";
     const ctx = engine(), bytes = await file.arrayBuffer();
@@ -2115,6 +2272,7 @@ async function importAudio(file) {
       };
       makeWave(t);
       tracks.push(t);
+      if (exampleId !== null) exampleTracks.set(exampleId, t);
       retireImport();
       modal().close();
       page = "home";
@@ -3205,6 +3363,9 @@ function act(key) {
       break;
     case "export":
       exportFile();
+      break;
+    case "examples":
+      showExamples();
       break;
     case "import":
       startImport();
