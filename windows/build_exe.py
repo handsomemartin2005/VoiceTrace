@@ -5,7 +5,7 @@ from collections import defaultdict
 P=Path(__file__).resolve().parent
 root=P.parent
 ASSETS={'page':'index.html','server':'backend/server.py','models':'backend/models.py','setup':'windows/setup.py'}
-output=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'VoiceTrace_2.4.exe'
+output=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'VoiceTrace_2.5.exe'
 def pack(fmt,*args):return struct.pack('<'+fmt,*args)
 def pad(b):return b+b'\0'*(-len(b)%4)
 def u(s):return (s+'\0').encode('utf-16le')
@@ -14,8 +14,8 @@ def block(key,data=b'',subs=(),kind=1):
  for sub in subs:b=pad(b)+sub
  return pack('H',len(b))+b[2:]
 def version():
- fields={'CompanyName':'VoiceTrace','ProductName':'声迹 VoiceTrace','FileDescription':'声迹 · 本机声乐分析与练习','FileVersion':'2.4.0.0','OriginalFilename':'VoiceTrace_2.4.exe','ProductVersion':'2.4.0.0'}
- fixed=pack('13I',0xfeef04bd,0x10000,0x20004,0,0x20004,0,0x3f,0,0x40004,1,0,0,0)
+ fields={'CompanyName':'VoiceTrace','ProductName':'声迹 VoiceTrace','FileDescription':'声迹 · 本机声乐分析与练习','FileVersion':'2.5.0.0','OriginalFilename':'VoiceTrace_2.5.exe','ProductVersion':'2.5.0.0'}
+ fixed=pack('13I',0xfeef04bd,0x10000,0x20005,0,0x20005,0,0x3f,0,0x40004,1,0,0,0)
  return block('VS_VERSION_INFO',fixed,[block('StringFileInfo',subs=[block('080404B0',subs=[block(k,u(v)) for k,v in fields.items()])]),block('VarFileInfo',subs=[block('Translation',pack('HH',2052,1200),kind=0)])],0)
 def icon(n):
  # Rasterize a rounded blue tile and five waveform strokes as an icon DIB.
@@ -32,7 +32,7 @@ def icon(n):
  return pack('IiiHHIIiiII',40,n,2*n,1,32,0,len(data),0,0,0,0)+data+mask
 manifest=b'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-<assemblyIdentity version="2.4.0.0" name="VoiceTrace.Studio" type="win32" processorArchitecture="amd64"/>
+<assemblyIdentity version="2.5.0.0" name="VoiceTrace.Studio" type="win32" processorArchitecture="amd64"/>
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>
 <dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="amd64" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>
 <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application><supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/></application></compatibility>

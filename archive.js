@@ -2359,7 +2359,7 @@ function exportFile() {
         [
           track.name,
           tm(a, 1) + " – " + tm(b, 1),
-          isDemo() ? "声迹 2.4 · 合成练声" : "声迹 2.4 · 本地选区",
+          isDemo() ? "声迹 2.5 · 合成练声" : "声迹 2.5 · 本地选区",
           d.title,
           d.note,
           d.strength,

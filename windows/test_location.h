@@ -5,7 +5,7 @@ static int denyMarker,correctMarker,lockExe,unexpectedWrites;
 static W longPath[300],current[600];
 static const W selected[]=L"D:\\中文 路径";
 U GetModuleFileNameW(H h,W *dst,U n){
- CP(dst,runFromTarget?TEST_DIR L"\\VoiceTrace.exe":L"C:\\Downloads\\VoiceTrace_2.4.exe");
+ CP(dst,runFromTarget?TEST_DIR L"\\VoiceTrace.exe":L"C:\\Downloads\\VoiceTrace_2.5.exe");
  return lstrlenW(dst);
 }
 int lstrcmpiW(Str a,Str b){return !eq(a,b);}
@@ -75,19 +75,19 @@ static int locationTests(void){
  if(!fromInstalled(chosen)||!eq(chosen,TEST_DIR)||installAt(chosen)||copies!=1||files!=9||writes-total!=4)return 23;
  comReady=0;if(shellSelect(pickerPath)!=1||!eq(pickerPath,selected))return 24;
  /* A malformed or newer marker does not grant permission to overwrite files. */
- int count=files;total=writes;runFromTarget=0;haveInstall=25;
+ int count=files;total=writes;runFromTarget=0;haveInstall=26;
  if(fromInstalled(chosen)||marked(TEST_DIR)||!installAt(TEST_DIR)||files!=count||writes!=total)return 25;
  haveInstall=99;
  if(marked(TEST_DIR)||!installAt(TEST_DIR)||files!=count||writes!=total)return 33;
- for(int oldVersion=21;oldVersion<=23;oldVersion++){
+ for(int oldVersion=21;oldVersion<=24;oldVersion++){
   count=files;total=writes;runFromTarget=0;correctMarker=0;envFlags=0;
   if(fromInstalled(chosen))return 34;
   haveInstall=oldVersion;
   if(marked(TEST_DIR)!=oldVersion||candidate(selected,chosen)||!eq(chosen,TEST_DIR))return 26;
   showPage(1);proc(0,0x111,201,0);
   if(!eq(chosen,TEST_DIR)||files!=count||writes!=total)return 27;
-  if(!eq(confirmCaption,L"升级到 2.4")||!contains(freeCaption,L"保留增强环境、模型和缓存"))return 36;
-  if(!contains(freeCaption,oldVersion==21?L"2.1":oldVersion==22?L"2.2":L"2.3"))return 37;
+  if(!eq(confirmCaption,L"升级到 2.5")||!contains(freeCaption,L"保留增强环境、模型和缓存"))return 36;
+  if(!contains(freeCaption,oldVersion==21?L"2.1":oldVersion==22?L"2.2":oldVersion==23?L"2.3":L"2.4"))return 37;
   lockExe=1;proc(0,0x111,202,0);
   if(!inSetup||marked(TEST_DIR)!=oldVersion||files!=count||writes!=total)return 28;
   lockExe=0;proc(0,0x111,202,0);

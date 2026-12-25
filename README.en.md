@@ -8,6 +8,8 @@
 
 <h3 align="center">Hear what changes, one phrase at a time.</h3>
 
+**[Download v2.5.0](https://github.com/handsomemartin2005/VoiceTrace/releases/download/v2.5.0/VoiceTrace.zip)** · Record a take, browse a local folder or mark mixed-voice candidates across a track. The basic app works offline. To upgrade from Windows versions 2.1–2.4, back up projects, exit the previous launcher and service, then select the existing installation folder in the new launcher. Use a separate folder for rollback.
+
 **VoiceTrace** analyzes singing on your computer. Follow the pitch trace to a phrase, slow it down, loop it, then hear it in context. With a reference score, you can also compare pitch and note timing.
 
 <p align="center">
