@@ -4,13 +4,14 @@
 
 ## 页面与 Web Worker
 
-`worker.js` 根据消息选择下面三种任务。每条进度消息为 `{p}`，完成为 `{out}`，捕获的异常为 `{error: message}`。进度可为 0，判断时不要把 0 当成缺失。
+`worker.js` 根据消息选择下表中的任务。每条进度消息为 `{p}`，完成为 `{out}`，捕获的异常为 `{error: message}`。进度可为 0，判断时不要把 0 当成缺失。
 
 | 输入 | `out` | 入口 |
 |---|---|---|
 | `{x, mode}` | `{beat, frames}` | `estimateBeat`、`extract` |
 | `{enhance: true, x, frames}` | 增强后的样本数组 | `enhance` |
 | `{recheck: true, x, first, mode, entryNote, ctx, words, score, ...}` | 下述选区结果 | `VoiceSection.run` |
+| `{retryCompare: true, previous, current}` | 清唱重录对比结果 | `compareRetry` |
 
 - `x` 为 16 kHz 单声道 `Float32Array`。`mode` 取 `dry`（清唱）或 `mix`（带伴奏）。混声候选看高音行里的 `mix` 对象，不能从录音模式推断。
 - 帧时间 `t` 以秒计，间隔 0.01 秒。`f` 为基频 Hz，0 表示未跟踪到可靠音高。`db` 表示电平，`conf` 表示跟踪可信度。谐波特征可能缺失。缺值不可当成实测 0。
@@ -112,6 +113,18 @@ const whole = evidenceStatus({frames: F, events: evs, against, mode, start: 0, e
 `studio.js` 将 `.vtrace` 写为 `VTR2` 标记、4 字节小端无符号 JSON 长度、UTF-8 元数据、当前分析音轨 WAV。元数据格式为 `VoiceTrace.Project.2`，包含文件名、字界、谱面、标注和选区等。重开会重新分析。分离工程未额外存原始对照轨，复核需重新导入原媒体。
 
 保留旧工程读取与错误提示。变更格式须用合成音做旧版读取、新版往返和损坏输入测试。**工程本身含录音。** 禁止将真实工程、原媒体、歌词、模型、缓存、未脱敏报告或调试响应附在公开 Issue、PR、日志及构建产物中。
+
+## 清唱重录对比
+
+发送 `{retryCompare: true, previous, current}`。两者均为按原始时间递增的音高帧数组。上次选区的音高帧 `previous` 可以从零或原曲任意位置开始。工作台保留原曲秒数，回听时无需再加选区起点。本次清唱 `current` 使用全轨帧，避免开头静音或起唱位置不同导致截错片段。任务独立执行，只返回一条 `{out}`。
+
+- 无可靠匹配时返回 `{status:'insufficient'}`，多个相近位置或移调方案返回 `{status:'ambiguous'}`。两者仅供用户自行对听，不附带时间和比较数字。
+- `status:'ok'` 时，`previousStart`、`previousEnd` 为上次输入的秒数，`start`、`end` 为本次原轨秒数。范围取首尾可比音的外边界，间隙不计入本次实际可比秒数 `comparedSeconds`。`matchedNotes` 是参与比较的音数，`coverage` 是定位时覆盖的上次有效音高帧比例。
+- `transpose` 为本次相对上次的整体移调半音数，正值表示本次较高。`rate` 是本次相对上次的速度倍数，大于 1 表示本次较快。`medianAbsCents` 是扣除移调后逐音绝对音高差的中位数。上次录音只是对照，差值不能判断哪次更准。
+
+定位复用 `alignMelody(previous,current)`，要求候选唯一、覆盖率至少 0.7、启发分至少 0.48、至少 7 个匹配点。若有起音偏离同一时间映射超过 0.45 秒，不合并为整段。再用 `compareMelody` 的相对调模式检查重叠，至少保留 7 个可比音，绝对音高差中位数不超过 48 音分。这些筛选条件仅用于练习定位。
+
+消息只接收音高帧，不判断录音来源或失真。调用方须核对两次录音和选区身份，用各自的原始采样复核对应片段。带伴奏、削波、片段不足一秒、连续人声证据不足或结果过期时不展示自动比较。运行 `node retry_compare_test.js` 可复测合成帧。
 
 ## 对齐后的逐音比较
 

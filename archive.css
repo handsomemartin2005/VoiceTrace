@@ -4230,6 +4230,41 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .page-route [data-act=pageUp] .ic { rotate: -90deg }
 .page-route [data-act=pageDown] .ic { rotate: 90deg }
 .lyTop b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+/* A retry is tied to its own recording, separate from the current phrase. */
+.retry-summary, .retry-clips, .retry-listen label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.retry-summary {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-left: 3px solid var(--brand);
+  background: #ffac7410;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.retry-summary > div { flex: 1 1 180px }
+.retry-summary small, .retry-clips small {
+  display: block;
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: normal;
+}
+.retry-summary small { color: var(--brand); margin-bottom: 3px }
+.retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
+.retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
+.retry-listen .btn small { margin-top: 5px }
+.retry-listen :is(summary, .labelBtn, select), .retry-summary .btn { min-height: 44px }
+.retry-listen summary { color: var(--sub); padding-top: 10px }
+.retry-listen [role=status] { color: var(--brand); font-size: 14px }
+.retry-listen .retry-goal { margin: 10px 0 }
+@media (max-width: 570px) {
+  .retry-summary .btn { width: 100%; justify-content: center }
+  .retry-listen label select { width: 100% }
+}
 .feedback-page {
   width: min(1100px, 92vw);
   margin: 0 auto 32px;

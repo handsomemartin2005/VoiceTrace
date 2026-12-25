@@ -1,0 +1,158 @@
+// Offline Edge test. Real recording lifecycle with a virtual silent microphone.
+// Successful alignment and clipping here are UI fixtures. The real alignment
+// and rejection cases are exercised separately in retry_compare_test.js.
+'use strict';
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { pathToFileURL } = require('node:url');
+
+function fixture(seconds) {
+  const frames = Math.round(seconds * 16000), wav = Buffer.alloc(44 + frames * 2);
+  wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(frames * 2, 40);
+  return { name:'合成测试.wav', mimeType:'audio/wav', buffer:wav };
+}
+
+async function installMocks(page) {
+  await page.addInitScript(() => {
+    const mic = window.testMic = { mode: "ok", calls: 0, tracks: [] };
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+      async getUserMedia({ audio }) {
+        mic.calls++;
+        if (!audio || mic.mode === "deny") throw new DOMException("", "NotAllowedError");
+        const ctx = mic.ctx ??= new AudioContext();
+        await ctx.resume();
+        const dest = ctx.createMediaStreamDestination();
+        const silent = ctx.createConstantSource();
+        silent.offset.value = 0;
+        silent.connect(dest);
+        silent.start();
+        const track = dest.stream.getAudioTracks()[0];
+        mic.tracks.push(track);
+        return dest.stream;
+      }
+    }});
+  });
+  await page.addInitScript(() => {
+    window.useCase = "real";
+    window.pairs = [];
+    window.clips = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      clips.push(this.buffer.duration);
+      return start.apply(this, args);
+    };
+    window.Worker = class extends Worker {
+      postMessage(data, ...args) {
+        if (data.retryCompare) {
+          pairs.push(data.previous[0]?.t);
+          if (useCase === "real") return super.postMessage(data, ...args);
+          const from = data.previous[0].t;
+          const reply = () => this.onmessage({ data: { out: {
+            status: "ok", start: .1, end: 1.7, previousStart: from + .1, previousEnd: from + 2.1,
+            matchedNotes: 8, transpose: 2, rate: 1.25, medianAbsCents: 12
+          } } });
+          if (useCase === "late") window.releaseRetry = reply;
+          else queueMicrotask(reply);
+        } else if (data.ctx?.source?.startsWith("retry-")) {
+          queueMicrotask(() => this.onmessage({data:{out:{
+            source:data.ctx.source, mode:data.mode, start:data.first/16000,
+            end:(data.first+data.x.length)/16000,
+            eligibility:{referenceRanges:[{}]}, metrics:{voicedPct:90, clipped:useCase==="clipped"}
+          }}}));
+        } else super.postMessage(data, ...args);
+      }
+    };
+  });
+}
+
+async function exercise(page) {
+  const at = s => page.locator(s).first();
+  const click = s => at(s).click();
+  const take = async kind => {
+    await click('#startImport');
+    await page.selectOption('#kind',kind);
+    await page.setInputFiles('#choose', fixture(10));
+    await at('#popup').waitFor({state:'hidden'});
+    await at('#cover').waitFor({state:'hidden'});
+    await at('.feedback-page').waitFor();
+  };
+  const retry = async mode => {
+    await page.evaluate(value => { useCase = value }, mode);
+    await click('.retry-start, .result-retry');
+    await at('#quickFinish').waitFor();
+    await page.waitForTimeout(2150);
+    await click('#quickFinish');
+    await at('#popup').waitFor({ state:'hidden' });
+    await at('.retry-summary').waitFor();
+    if (mode !== 'late') await at('.retry-summary button:enabled').waitFor();
+    assert(await page.evaluate(() => testMic.tracks.every(t => t.readyState === 'ended')));
+  };
+  const home = () => click('header [data-act=cover]');
+  const summary = () => at('.retry-summary').innerText();
+  await take('dry');
+  await click('.result-nav [data-act=next]:visible, footer [data-act=next]:visible');
+  await click('.retry-start, .result-retry');
+  await at('#quickFinish').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.retry-summary').count(), 0);
+  await retry('match');
+  assert.deepEqual(await page.evaluate(() => pairs), [5]);
+  assert.match(await summary(), /更快.*更高/);
+  assert.doesNotMatch(await summary(), /半音|音分/);
+  for (const width of [320,390,1366]) {
+    await page.setViewportSize({width, height:768});
+    assert(await at('.retry-summary').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await click('.retry-summary button');
+  const dialog = at('.retry-listen');
+  assert.match(await dialog.innerText(), /00:05\.10 – 00:07\.10/);
+  await page.evaluate(() => { clips.length = 0 });
+  await click('[data-replay="0"]');
+  await click('[data-replay="1"]');
+  assert.deepEqual(await page.evaluate(() => clips), [2, 1.6]);
+  await click('[data-act=stopRetry]');
+  assert.match(await dialog.innerText(), /已停止/);
+  await dialog.locator('select').selectOption('-1');
+  assert.match(await dialog.innerText(), /相反/);
+  await dialog.locator('select').selectOption('2');
+  assert.match(await dialog.innerText(), /方向一致/);
+  await dialog.locator("summary").click();
+  assert.match(await dialog.innerText(), /125%.*\+2 个半音/);
+  await page.keyboard.press('Escape');
+  await retry('real');
+  assert.match(await summary(), /没找到足够/);
+  await retry('clipped');
+  assert.match(await summary(), /失真/);
+  await retry('late');
+  await page.waitForFunction(() => !!window.releaseRetry);
+  await home();
+  await take('mix');
+  await page.evaluate(() => releaseRetry());
+  assert.equal(await page.locator('.retry-summary').count(), 0);
+  await retry('match');
+  assert.match(await summary(), /伴奏/);
+  assert.equal(await page.evaluate(() => pairs.length), 4);
+}
+
+(async () => {
+  const browser = await chromium.launch({
+    channel: process.env.VT_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined),
+    args: ['--mute-audio']
+  });
+  try {
+    const page = await browser.newPage({ viewport: {width:1366,height:768}, reducedMotion:'reduce' });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(12000);
+    await page.route(/^https?:/, r => r.abort());
+    await installMocks(page);
+    await page.goto(pathToFileURL(__dirname + '/index.html').href);
+    await exercise(page);
+    assert.deepEqual(errors, []);
+    console.log('PASS retry pairing, playback, goals, selection clocks, real silence, clipping and stale results');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1 });
