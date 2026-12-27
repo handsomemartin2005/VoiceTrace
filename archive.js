@@ -900,6 +900,7 @@ function bindStudioMode() {
     if (choice.dataset.layout === document.body.dataset.studioMode) return;
     $(".chart .hover").hidden = true;
     select(choice.dataset.layout);
+    syncScope();
     redraw();
   };
 
@@ -2170,6 +2171,8 @@ function syncScope() {
     if (!playing && !paused) caption = (pos >= track.len - .01 ? "从头听整首" : "从这里听到结尾") + " · " + mode;
     else if (selection || scope === "once")
       caption = status + (selection && loop ? "选区循环" : "听一遍") + " · " + tm(a, 1) + " – " + tm(b, 1);
+    else if (scope === "spot" && document.body.dataset.studioMode === "beginner")
+      caption = (playing ? "片段一次" : "按播放键继续") + " · 听到 " + tm(until, 1) + " 停";
   }
   $("#playScope").textContent = caption;
   if ($("#prefScope")) $("#prefScope").textContent = caption;
@@ -2190,14 +2193,19 @@ function studioPlayback(key) {
 }
 const idlePlayback = new WeakMap();
 function syncStudioButtons() {
+  // The ruler starts at the selection boundary. The card and the footer
+  // resume the preview from its playhead, even when it covers the same notes.
+  const hearing = document.body.dataset.studioMode === "beginner" && !!studioPlayback("spot");
   for (const button of all(".ruler .listen, .ruler [data-act=context], .digest [data-act=spot], .digest [data-act=practice]")) {
     const mode = studioPlayback(button.dataset.act);
+    const restart = hearing && button.dataset.act === "studioOnce";
+    button.classList.toggle("from-start", restart);
     const idle = idlePlayback.get(button);
-    if (mode) {
+    if (mode || restart) {
       if (!idle) idlePlayback.set(button, { nodes: [...button.childNodes], label: button.textContent });
-      const label = (playing ? "暂停" : "继续") + mode;
+      const label = restart ? "从头听这段" : (playing ? "暂停" : "继续") + mode;
       if (button.textContent === label) continue;
-      button.innerHTML = ic(playing ? "pause" : "play") + "<span>" + label + "</span>";
+      button.innerHTML = ic(mode && playing ? "pause" : "play") + "<span>" + label + "</span>";
       labelAction(button, label);
     } else if (idle) {
       button.replaceChildren(...idle.nodes);
