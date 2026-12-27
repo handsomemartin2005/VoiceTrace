@@ -997,6 +997,78 @@ dialog .line b {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+#importTarget {
+  min-width: 0;
+  padding: 0;
+  margin: 16px 0;
+  border: 0;
+}
+#importTarget legend { padding: 0; margin-bottom: 8px; font-weight: 600; color: var(--ink) }
+#importTarget div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  padding: 4px;
+  background: var(--base);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+}
+#importTarget div::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border: 1px solid #ffc5988c;
+  background: linear-gradient(115deg, #ffa86928, #ffc49710);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+#importTarget div:has([value=home]:checked)::before { transform: translateX(100%) }
+#importTarget label {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 3px 7px;
+  min-height: 60px;
+  padding: 6px 3px;
+  color: var(--mid);
+  cursor: pointer;
+  border-radius: 10px;
+}
+#importTarget b { color: var(--ink); font-size: 16px }
+#importTarget small { grid-column: 1 / -1; text-align: center; font-size: 13px; line-height: 1.4 }
+#importTarget input { margin: 0; width: 16px; height: 16px; accent-color: var(--brand); cursor: inherit }
+#importTarget label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px }
+#importTarget input:checked + b { color: var(--brand) }
+#importTarget:disabled label { cursor: progress }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) #importTarget div::before { transition: transform .2s cubic-bezier(.2,.8,.2,1) }
+}
+@media (max-width: 480px), (max-height: 660px) {
+  #popup:has(#importTarget) { padding: 12px; max-height: 96dvh }
+  #importTarget { margin: 8px 0 }
+  #importTarget legend { margin-bottom: 4px; font-size: 14px }
+  #importTarget label { min-height: 52px; padding: 4px 1px }
+  #importTarget b { font-size: 14px }
+  #importTarget small { font-size: 12px }
+}
+#popup:has(#importTarget) { border-radius: 18px }
+#popup:has(#importTarget) :is(.btn, select, [data-act=close]) { min-height: 44px; border-radius: 10px }
+#popup:has(#importTarget) [data-act=close] { min-width: 44px }
+#popup:has(#importTarget) .drop { border-radius: 14px }
+#importTarget + p { color: var(--mid); font-size: 14px; line-height: 1.55 }
+@media (max-width: 480px), (max-height: 660px) {
+  #popup:has(#importTarget) .drop { padding-block: 8px }
+  #popup:has(#importTarget) .dropHint { margin-top: 7px; font-size: 13px }
+  #popup:has(#importTarget) .line { padding-block: 4px }
+  #popup:has(#importTarget) .quickEntry { margin-top: 8px }
+  #importTarget + .audioImport { margin-top: 6px }
+  #importTarget + .audioImport #kindHint { margin: 5px 0 8px; font-size: 13px; line-height: 1.45 }
+  #importTarget + .audioImport .importLimits { margin-top: 6px; font-size: 13px; line-height: 1.45 }
+  #importTarget + p { font-size: 13px; margin-block: 6px }
+}
 dialog select {
   background: #18191e;
   padding: 7px 10px;
@@ -4616,6 +4688,53 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
 .retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
 .retry-listen .btn small { margin-top: 5px }
+#popup:has(.retry-listen) { border-radius: 18px; max-height: 96dvh }
+#popup:has(.retry-listen) [data-act=close] { min-width: 44px; min-height: 44px }
+.retry-transport i { width: 11px; height: 11px; border-radius: 2px; background: currentColor }
+.retry-clips .btn {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 56px;
+}
+.retry-clips .btn::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--brand);
+  transform: scaleX(var(--played, 0));
+  transform-origin: left;
+}
+.retry-sequence {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.retry-transport:not([hidden]) {
+  flex: none;
+  min-height: 44px;
+  min-width: 112px;
+  justify-content: center;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-weight: 600;
+  background: var(--brand);
+  color: #28190e;
+}
+.retry-transport[hidden] { display: none }
+.retry-transport[data-act=stopRetry] {
+  color: var(--ink);
+  border: 1px solid var(--border);
+  background: #ffac7412;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-listen button { transition: color .18s, background-color .18s, border-color .18s, transform .15s }
+  body:not(.quiet) .retry-listen button:active { transform: scale(.97) }
+}
 .retry-listen :is(summary, .labelBtn, select), .retry-summary .btn { min-height: 44px }
 .retry-listen summary { color: var(--sub); padding-top: 10px }
 .retry-listen .is-playing { color: var(--brand); border-color: currentColor; background: #ff986414 }
@@ -4642,6 +4761,22 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   .retry-summary > div { flex-basis: 100% }
   .retry-summary .btn { flex: 1 1 0; padding: 5px 3px; font-size: 14px; justify-content: center }
   .retry-listen label select { width: 100% }
+  #popup:has(.retry-listen) { padding: 12px 15px }
+  .retry-clips { gap: 8px }
+  .retry-listen .retry-clips .btn { flex-basis: 100%; padding: 7px 10px }
+  .retry-clips .btn > span {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .retry-listen .retry-clips small { margin-top: 0 }
+  .retry-listen label { margin: 8px 0; gap: 6px; padding-top: 10px }
+  .retry-listen > p { margin: 7px 0 10px }
+  .retry-listen .retry-goal { margin: 6px 0 }
+  .retry-sequence { margin-top: 8px }
 }
 .feedback-page {
   width: min(1100px, 92vw);
@@ -4748,6 +4883,40 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   white-space: nowrap;
 }
 .result-source .times { white-space: nowrap; color: var(--brand) }
+.result-unmute[hidden] { display: none }
+.result-unmute:not([hidden]) {
+  display: flex;
+  align-items: center;
+  width: min(100%, 360px);
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 7px 12px;
+  gap: 8px;
+  border: 1px solid #ffbc825e;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #ffa96e1c, #ffce9610);
+  color: var(--ink);
+  font-size: 15px;
+}
+.result-unmute b { margin-left: auto; color: var(--brand) }
+.result-unmute .ic:last-child { color: var(--brand) }
+.result-unmute:not([hidden]):hover { border-color: var(--brand) }
+.result-unmute:not([hidden]) + .result-actions { margin-top: 10px }
+@media (max-width: 420px) {
+  .result-unmute:not([hidden]) { font-size: 14px; padding-inline: 9px; gap: 6px }
+  .result-unmute .ic { width: 17px }
+}
+@media (max-width: 740px) and (max-height: 640px) {
+  body:has(.local-result .result-unmute:not([hidden])) header.spread { height: 58px }
+  .local-result:has(.result-unmute:not([hidden])) .result-source { margin-bottom: 6px }
+  .result-card:has(.result-unmute:not([hidden])) .result-top { gap: 5px }
+  .result-card:has(.result-unmute:not([hidden])) .result-legend { margin: 8px 0 6px }
+  .result-card:has(.result-unmute:not([hidden])) .result-scale { margin-top: 4px }
+  .result-unmute:not([hidden]), .result-unmute:not([hidden]) + .result-actions { margin-top: 6px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .result-unmute:not([hidden]) { animation: retry-reveal .18s ease-out }
+}
 .result-card {
   border-radius: 20px;
   padding: 26px 34px 12px;
@@ -4780,6 +4949,43 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   margin-right: 8px;
 }
 .result-legend strong { color: var(--brand) }
+.analysis-wait {
+  display: grid;
+  gap: 14px;
+  margin-block: 18px;
+  padding: clamp(14px, 3vw, 28px);
+  border-radius: 16px;
+  background: linear-gradient(110deg, #ffb27c0e, #ffffff03);
+  border: 1px solid #ffbb8a20;
+  color: var(--mid);
+}
+.digest .analysis-wait { grid-column: 1 / -1; margin-block: 0 }
+.wait-caption, .wait-recovery:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wait-caption strong { color: var(--brand); font-size: 19px }
+.analysis-wait [role=progressbar] {
+  height: 8px;
+  overflow: hidden;
+  background: #ffffff12;
+  border-radius: 8px;
+}
+.analysis-wait i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), #ffdc9c);
+}
+.wait-recovery { font-size: 14px; line-height: 1.6 }
+.wait-recovery .btn { min-height: 44px; border-color: #ffc29366; color: var(--brand) }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .analysis-wait i { transition: width .22s ease-out }
+}
 .result-plot {
   display: grid;
   position: relative;

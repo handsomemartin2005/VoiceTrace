@@ -82,6 +82,7 @@ function fixture(seconds = 1.9) {
     await fits();
     assert.equal(await kind.isEnabled(), true);
     assert.match(await status.innerText(), /不用重新选/);
+    assert.equal(await el(".drop .btn.solid").getAttribute("id"), "retryImport");
     for (const bad of [{p:1.5}, {out:{frames:[]}}, null, {error:'internal'}, {out:{frames:[null]}}]) {
       const n = await page.evaluate(() => testImport.jobs.length);
       await retry.press('Enter');
@@ -111,15 +112,19 @@ function fixture(seconds = 1.9) {
     await failFile(1);
     await kind.selectOption('mix');
     assert.equal(await retry.count(), 0);
+    assert.equal(await el('.drop .btn.solid').getAttribute('data-act'), 'pick');
     await failFile(2);
+    await el('#importTarget [value=home]').check();
+    assert.equal(await retry.count(), 0, 'a new destination retires the old retry');
     await failFile(3);
+    await failFile(4);
     await page.keyboard.press('Escape');
     assert.equal(await retry.count(), 0);
     await click('#startRecord');
     await el('#quickFinish').waitFor();
     await page.waitForTimeout(2200);
     await click('#quickFinish');
-    await job(4);
+    await job(5);
     await reply({error:'synthetic'});
     await fits();
     assert.match(await status.innerText(), /不用再唱/);
@@ -128,7 +133,7 @@ function fixture(seconds = 1.9) {
     await el('.result-evidence button').waitFor();
     assert.match(await el('.local-result').innerText(), /清唱录音 1/);
     assert(await page.evaluate(() => testImport.mics.length === 1 && testImport.mics[0].readyState === 'ended' &&
-      testImport.decodes === 4 && testImport.jobs.length === 5 && testImport.jobs[3].input === testImport.jobs[4].input));
+      testImport.decodes === 5 && testImport.jobs.length === 6 && testImport.jobs[4].input === testImport.jobs[5].input));
     assert.deepEqual(errors, []);
     console.log('PASS first-pass validation, stale replies, cancellation, retained samples, tap, keyboard and mic retry');
   } finally { await browser.close(); }
