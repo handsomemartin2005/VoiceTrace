@@ -3852,6 +3852,15 @@ function retryDialog(result) {
   let active, frame, gap;
 
   function control(busy) {
+    if (muted && !busy) {
+      const label = "恢复到 " + Math.round(volume * 100) + "%";
+      transport.hidden = false;
+      transport.dataset.act = "unmuteRetry";
+      labelAction(transport, label);
+      transport.innerHTML = ic("vol") + label;
+      status.textContent = "声迹已静音";
+      return;
+    }
     const label = busy || !match ? "停止" : "连听两遍";
     transport.hidden = !match && !busy;
     transport.dataset.act = busy || !match ? "stopRetry" : "retryBoth";
@@ -3880,6 +3889,11 @@ function retryDialog(result) {
   function listen(n, together) {
     clearActive();
     if (document.hidden || !panel.isConnected || !panel.closest("dialog[open]")) return stop();
+    if (muted) {
+      control(false);
+      transport.focus();
+      return;
+    }
     const part = n ? after : before, card = cards[n];
     const node = player.play(part.take.x, part.first, part.last - part.first, n ? "这一次" : "上一次");
     control(!!node);
@@ -3921,6 +3935,13 @@ function retryDialog(result) {
     e.stopPropagation();
     const button = e.target.closest("button");
     if (!button) return;
+    if (button.dataset.act === "unmuteRetry") {
+      setVolume(volume);
+      control(false);
+      status.textContent = "声音已恢复，点一下回听";
+      (match ? transport : cards[0]).focus();
+      return;
+    }
     if (button.dataset.act === "stopRetry") return stop();
     if (button.dataset.act === "retryBoth" && match) return listen(0, true);
     if (button.hasAttribute("data-replay")) listen(Number(button.dataset.replay), false);
