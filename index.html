@@ -18438,7 +18438,8 @@ function offerPracticePick(firstView) {
     const out = data.out;
     if (!out) return;
     const { first, last } = blocks.shift();
-    if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 || out.end !== last / 16000)
+    if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 ||
+        out.end !== last / 16000 || out.sampleRate !== 16000 || !validSectionFrames(out, first, last))
       return cancel();
     rank(out);
     next();
@@ -18542,10 +18543,9 @@ function check(onResult) {
       out.start === start && out.end === end && out.eligibility?.target?.start === start &&
       out.eligibility.target.end === end && Array.isArray(out.eligibility.referenceRanges) &&
       out.eligibility.referenceRanges.every(inside) &&
-      Array.isArray(out.frames) && out.frames.length > 0 && out.frames.every(f =>
-        Number.isFinite(f?.t) && f.t >= start && f.t <= end && Number.isFinite(f.f)) &&
+      validSectionFrames(out, x1, x2) &&
       Array.isArray(out.events) && out.events.every(e => e && typeof e === "object") &&
-      Number.isFinite(out.metrics?.voicedPct) && Array.isArray(out.limitations) &&
+      Array.isArray(out.limitations) &&
       Array.isArray(out.highs) && out.highs.every(h => inside(h) && Number.isFinite(h.hz) && h.mix) &&
       Array.isArray(out.guidance?.issues) && out.guidance.issues.every(inside);
   }
@@ -18650,6 +18650,23 @@ function check(onResult) {
   } catch {
     fail();
   }
+}
+// section.js returns absolute frame times at a 160-sample hop. Check the
+// integer sample origin, including the last partial frame. A sparse array
+// cannot be checked with Array.every because it skips missing elements.
+function validSectionFrames(out, first, last) {
+  const count = Math.ceil((last - first) / 160);
+  const { frames, metrics } = out;
+  if (!Array.isArray(frames) || !count || frames.length !== count ||
+      metrics?.sampleCount !== last - first || metrics.frameCount !== count ||
+      !Number.isFinite(metrics.voicedPct) || metrics.voicedPct < 0 || metrics.voicedPct > 100)
+    return false;
+  for (let i = 0; i < count; i++) {
+    const f = frames[i];
+    if (f?.t !== (first + 160 * i) / 16000 || !Number.isFinite(f.db) ||
+        !Number.isFinite(f.f) || f.f < 0) return false;
+  }
+  return true;
 }
 // A stalled job may still finish. Only a user's explicit retry replaces it.
 let sectionWait;
