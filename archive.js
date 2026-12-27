@@ -1180,25 +1180,43 @@ function practicePage() {
   readout();
 }
 
+// A selection is at least 10 ms (160 samples). Attach a smaller remainder
+// to the preceding five seconds so choosing it cannot clamp back a page.
+function practiceGrid(take, seconds = 0) {
+  const samples = take.x.length, size = 5 * 16000;
+  const count = Math.max(1, Math.floor(samples / size) + (samples % size >= 160 ? 1 : 0));
+  const part = Math.min(count - 1, Math.floor(Math.round(seconds * 16000) / size));
+  const range = i => ({ first: i * size, last: i + 1 === count ? samples : (i + 1) * size });
+  return { count, part, range };
+}
+
 function practiceSummary(d) {
   // A failed selection has no verdict. Continue with other candidates.
   if (d && pendingPick?.version === version) pendingPick.selected?.();
   const keepListen = ["resultListen", "retryPending"].includes(document.activeElement?.dataset.act);
-  const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
-  const standard = a === part * 5 && b === Math.min(a + 5, track.len);
+  const { count, part, range } = practiceGrid(track, a);
+  const { first, last } = range(part);
+  const standard = a === first / 16000 && b === last / 16000;
+  const ending = standard && part > 0 && last - first < 16000;
+  const beforeEnd = part + 2 === count && track.x.length - last < 16000;
+  const hasNextPhrase = part + 1 < count && !beforeEnd;
   $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
-  $(".result-nav span").textContent = !standard ? "自选片段" : "第 " + (part + 1) + " 段 / " + count;
+  const suffix = ending ? " · 收尾" : beforeEnd ? " · 下一段是收尾" : " / " + count;
+  $(".result-nav span").textContent = standard ? "第 " + (part + 1) + " 段" + suffix : "自选片段";
+  labelAction($(".result-nav [data-act=next]"), beforeEnd ? "查看收尾" : "下一段");
   $(".result-nav [data-act=prev]").disabled = part === 0;
   $(".result-nav [data-act=next]").disabled = part + 1 >= count;
   const whole = a === 0 && b === track.len;
   const title = d?.unavailable && !d.clipped ? "这段听不清连续的人声" : d?.noIssue ? "这一段可以直接跟练" : d?.issue;
   $(".result-top h1").textContent = title || "正在分析这一段…";
-  const retry = part + 1 < count ? "换下一段试试，也可以重新录一段清唱。" : "重新选一段，或录一段连续的清唱。";
+  const retry = hasNextPhrase ? "换下一段试试，也可以重新录一段清唱。" : "重新选一段，或录一段连续的清唱。";
   $(".result-top p").textContent = d?.unavailable && !whole && !d.clipped ? d.why + retry :
     d?.noIssue ? "听一遍，试着跟唱，再对比起音和收尾。" : d?.how || "";
   const trace = $(".result-trace");
   trace.replaceChildren();
   if (d) practiceTrace(d, trace);
+  if (ending && d?.short)
+    $(".result-top p").textContent = "回听会从前一秒开始。想把前面一句一起分析，点「扩大选段」。";
   $(".result-context").hidden = !!d?.short;
   $(".result-evidence").innerHTML = d ? bt("detail", "分析依据", "right", "labelBtn", true) : "";
   const controls = $(".result-actions");
@@ -1224,7 +1242,7 @@ function practiceSummary(d) {
   } else if (recordFirst) {
     next = bt("quickRecord", "重新录音", "mic", "btn solid result-retry", true);
   } else if (chooseAgain) {
-    next = part + 1 < count ? bt("next", "换下一段", "right", "btn solid", true)
+    next = hasNextPhrase ? bt("next", "换下一段", "right", "btn solid", true)
       : bt("studio", "重新选段", "cut", "btn solid", true);
   } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
   controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
@@ -1333,9 +1351,10 @@ function feedbackSummary(d) {
 // Only the section Worker can establish a finding. Imported pitch frames
 // merely schedule up to four five-second checks across the voiced material.
 function practiceCandidates(take) {
-  const blocks = [];
-  for (let first = 0; first + 16000 <= take.x.length; first += 80000) {
-    const last = Math.min(first + 80000, take.x.length);
+  const blocks = [], { count, range } = practiceGrid(take);
+  for (let part = 0; part < count; part++) {
+    const { first, last } = range(part);
+    if (last - first < 16000) continue;
     let voiced = 0;
     for (let i = first / 160; i * 160 < last; i++) if (take.frames[i]?.f > 0) voiced++;
     if (voiced) blocks.push({ first, last, voiced });
@@ -2345,6 +2364,14 @@ function extendSentence() {
   choose(Math.max(0, end - 5), end);
 }
 function jump(step) {
+  if (page === "feedback" && !isDemo()) {
+    const { count, part, range } = practiceGrid(track, a);
+    const target = part + step;
+    if (target < 0 || target >= count) return;
+    const { first, last } = range(target);
+    choose(first / 16000, last / 16000, playing);
+    return;
+  }
   // Seeking moves the highlighted line independently of the analysis selection.
   const from = page === "sing" ? lineAtPlayhead() : Math.floor((a + 0.001) / 5);
   const num = clamp(from + step, 0, Math.ceil(track.len / 5) - 1);
@@ -2481,7 +2508,7 @@ function openTrack(i, fromBeginning = false, previous = null) {
   } else {
     zoom = 1;
     pos = a = isDemo() && !fromBeginning ? 15 : 0;
-    b = Math.min(track.len, a + 5);
+    b = page === "feedback" && !isDemo() ? practiceGrid(track).range(0).last / 16000 : Math.min(track.len, a + 5);
     offset = (a + b - span()) / 2;
     if (isDemo() && !fromBeginning) pos = a + 1.36;
   }
