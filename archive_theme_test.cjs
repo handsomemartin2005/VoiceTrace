@@ -19,7 +19,7 @@ async function exercise(browser, width, height) {
   const act = key => page.locator('[data-act="' + key + '"]:visible').first().click();
   page.on('pageerror', error => errors.push(error.message));
   await page.route(/^https?:/, route => route.abort());
-  await page.goto(pathToFileURL(path.join(__dirname, 'index.html')).href);
+  await page.goto(pathToFileURL(path.join(__dirname, 'index.html')).href + '#cover');
   await page.waitForSelector('#enterArchive');
   async function check(name, surface, labels) {
     await page.mouse.move(0, 0);
@@ -70,6 +70,7 @@ async function exercise(browser, width, height) {
     return style.outlineStyle !== 'none' && style.outlineColor !== style.backgroundColor;
   }), 'keyboard focus on the primary control');
   await act('studio');
+  await page.getByRole('button', { name: '专业', exact: true }).click();
   await page.waitForSelector('.digest h2');
   await check('studio', 'body', ['.albumtop h1', '.digest h2', '.digest p', '.hear']);
   await act('home');

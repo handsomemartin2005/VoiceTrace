@@ -3180,7 +3180,7 @@ dialog .drop {
 }
 body {
   background:
-    radial-gradient(ellipse 54% 74% at 24% 50%, #99422769, transparent 85%),
+    radial-gradient(ellipse 54% 74% at 24% 50%, var(--disc-glow, #99422769), transparent 85%),
     linear-gradient(138deg, #161d25, #1c1c24 60%, var(--base));
   background-attachment: fixed;
   color: var(--ink);
@@ -5327,9 +5327,9 @@ body:has(#cover[open]) { overflow: hidden }
   white-space: nowrap;
   text-decoration: none;
 }
-#startImport { background: var(--accent); color: #261815 }
-#startImport:hover { background: #ffc49c }
-#startImport:focus-visible { outline-offset: 4px }
+#cover #startImport { background: var(--accent); color: #261815 }
+#cover #startImport:hover { background: #ffc49c }
+#cover #startImport:focus-visible { outline-offset: 4px }
 .startIntro small { font-size: 13px; color: #abb0bc; gap: 7px; margin-top: 21px }
 .startIntro small .ic { width: 16px; height: 16px }
 .startSample { position: relative; isolation: isolate; padding-top: 76px }
@@ -5355,7 +5355,7 @@ body:has(#cover[open]) { overflow: hidden }
 .stamp { inset: 27%; box-shadow: 0 0 0 5px #171415 }
 .centerArt { width: 100%; border-radius: 50% }
 .stamp i { inset: 46%; background: #17181d; border: 1px solid #f4dbaf }
-#startDemo {
+#cover #startDemo {
   display: block;
   width: 100%;
   white-space: normal;
@@ -5367,7 +5367,7 @@ body:has(#cover[open]) { overflow: hidden }
   background: linear-gradient(122deg, #2a2b33 5%, #20212a 62%, #24222a);
   box-shadow: 0 38px 64px -32px #000a, inset 0 1px #ffffff10;
 }
-#startDemo:hover { border-color: #ffbd9188 }
+#cover #startDemo:hover { border-color: #ffbd9188 }
 .sampleArt { width: 52px; aspect-ratio: 1; border-radius: 10px }
 .coverTrack { display: grid; min-width: 0; color: #bbc0c9; font-size: 13px; gap: 3px }
 .coverTrack b { font: 650 17px/1.4 var(--type); color: #fff7ea; overflow: hidden; text-overflow: ellipsis }
@@ -5380,7 +5380,7 @@ body:has(#cover[open]) { overflow: hidden }
 @media (max-width: 1150px) {
   .jacket { width: 92%; gap: 3% }
   .startChoices > * { font-size: 15px; min-height: 54px; padding: 0 14px }
-  #startDemo { padding: 20px 20px 0 }
+  #cover #startDemo { padding: 20px 20px 0 }
   .startSample { padding-top: 50px }
   .sampleFoot { font-size: 14px }
 }
@@ -5408,7 +5408,7 @@ body:has(#cover[open]) { overflow: hidden }
   .startIntro small { font-size: 12px }
   .startChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 9px }
   .startChoices > * { min-height: 50px; padding: 0 5px; font-size: 14px; gap: 5px }
-  #startDemo { padding: 17px 16px 0; border-radius: 17px }
+  #cover #startDemo { padding: 17px 16px 0; border-radius: 17px }
   .sampleArt { width: 43px }
   .coverTrack, .sampleGraph, .sampleLabel { font-size: 12px }
   .coverTrack b { font-size: 16px }
@@ -5451,31 +5451,74 @@ body:has(#cover[open]) { overflow: hidden }
 .spine > span:first-of-type { overflow: hidden; text-overflow: ellipsis; max-width: 36% }
 .spine b { font-size: .86em; flex: none }
 .spine:is(:hover,:focus-visible) { z-index: 2; background: #ffefd2; color: #20251f }
-.peek {
-  position: absolute;
-  bottom: 105%;
-  left: 5%;
-  width: 62%;
-  display: flex;
-  align-items: center;
-  gap: 3cqw;
-  padding: 2cqw;
-  background: var(--paper);
-  border: 1px solid var(--border);
-  color: var(--ink);
-  box-shadow: 0 1cqw 4cqw #24171042;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-22%, 22%);
-  transition: transform .35s cubic-bezier(.18,.8,.22,1), opacity .2s;
+.unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3% }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .case .labelArt { animation: print-in .26s ease-out }
 }
-.s2 .peek { left: auto; right: 5%; transform: translate(22%, 22%) }
-.peek img.album { width: 20cqw; height: 20cqw; border-radius: 50% }
-.peek > span { min-width: 0; text-align: left; letter-spacing: .06em }
-.peek strong { display: block; font-size: 1.38em; overflow: hidden; text-overflow: ellipsis }
-.spine:is(:hover,:focus-visible) .peek { transform: none; opacity: 1 }
-.unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
+@keyframes print-in {
+  from { opacity: .72; transform: scale(1.045) rotate(-4deg) }
+  to { opacity: 1; transform: none }
+}
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
+
+/* Keep the record as the first screen. Practice shortcuts remain available
+   above the cabinet, including on a phone without hover. */
+.discActions {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  background: #14161c70;
+}
+.discActions button {
+  min-height: 42px;
+  padding: 0 clamp(9px, .9vw, 20px);
+  gap: 7px;
+  font-size: clamp(13px, 1vw, 18px);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.discActions button + button { border-left: 1px solid var(--hair) }
+.discActions #startRecord { color: var(--brand) }
+.discActions .ic { width: 1.2em; height: 1.2em }
+.discActions button:hover { background: #ffb07014; color: var(--brand) }
+.discActions button:focus-visible { outline-offset: -3px }
+@media (min-width: 901px) and (max-width: 1330px) {
+  header:has(.discActions) .page-route span:last-of-type,
+  header:has(.discActions) [data-act=settings] span { display: none }
+  header:has(.discActions) nav { width: 40% }
+  header:has(.discActions) .mast strong { font-size: 25px }
+  .discActions button { gap: 4px; padding: 0 7px }
+}
+@media (min-width: 901px) and (max-width: 1070px) {
+  header:has(.discActions) .page-route { gap: 0 }
+  header:has(.discActions) nav { width: 39% }
+  header:has(.discActions) nav i, .discActions :not(#startRecord) .ic { display: none }
+  header:has(.discActions) nav :is(button, a) { font-size: 13px }
+}
+@media (max-width: 900px) {
+  header.spread:has(.discActions) { height: 140px; padding-bottom: 6px }
+  .discActions { grid-column: 1 / -1; grid-row: 3; justify-self: stretch }
+  .discActions button { flex: 1; min-height: 44px; padding: 0 2px; gap: 4px }
+  body[data-screen=home] .cabinet { height: calc(min(80vw, 460px) + 54px) }
+}
+@media (max-width: 365px) {
+  header:has(.discActions) [data-act=import] .ic { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-screen=home]:not(.quiet) .case .glass { overflow: hidden }
+  body[data-screen=home]:not(.quiet) .case .glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(114deg, transparent 34%, #fff3 45%, #fff0 50%, #fff2 52%, transparent 61%);
+    animation: sleeve-glint .78s cubic-bezier(.18,.66,.38,1) both;
+  }
+}
+@keyframes sleeve-glint {
+  from { transform: translateX(-85%) }
+  to { transform: translateX(85%) }
+}
 .catalog { z-index: 3; bottom: 3% }
 [data-act=previewDiscs] { display: none }
 @media (max-width: 900px) {
@@ -5492,7 +5535,6 @@ body:has(#cover[open]) { overflow: hidden }
     font-size: 14px;
   }
   .spine { touch-action: pan-y pinch-zoom }
-  .spine:hover:not(:focus-visible) .peek { opacity: 0 }
 }
 @media (max-width: 650px) {
   .cabinet { height: calc(71vw + 50px) }
@@ -5519,7 +5561,6 @@ body:has(#cover[open]) { overflow: hidden }
   .spine { padding-left: 25%; height: 9%; top: 105% }
   .s2 { top: 115% }
   .spine b { display: none }
-  .peek strong { font-size: 1.1em }
 }
 
 .paper { touch-action: pan-y pinch-zoom; user-select: none }
@@ -5897,6 +5938,61 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .page-route [data-act=pageUp] .ic { rotate: -90deg }
 .page-route [data-act=pageDown] .ic { rotate: 90deg }
 .lyTop b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+/* A retry is tied to its own recording, separate from the current phrase. */
+.retry-summary, .retry-clips, .retry-listen label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.retry-summary {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #ffad7429;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #ffac7419, #ffac7406);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.retry-summary > div { flex: 1 1 180px }
+.retry-summary small, .retry-clips small {
+  display: block;
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: normal;
+}
+.retry-summary small { color: var(--brand); margin-bottom: 3px }
+.retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
+.retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
+.retry-listen .btn small { margin-top: 5px }
+.retry-listen :is(summary, .labelBtn, select), .retry-summary .btn { min-height: 44px }
+.retry-listen summary { color: var(--sub); padding-top: 10px }
+.retry-listen .is-playing { color: var(--brand); border-color: currentColor; background: #ff986414 }
+.retry-summary .retry-locate { color: var(--brand); border-color: transparent }
+.retry-summary .retry-locate[hidden] { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-listen .is-playing .ic { animation: retry-pulse .36s ease-out }
+  body:not(.quiet) .retry-summary.matched strong { animation: retry-reveal .24s ease-out }
+  body:not(.quiet) .retry-summary .btn { transition: background-color .16s, border-color .16s }
+}
+@keyframes retry-reveal { from { opacity: .35 } }
+.retry-summary .btn { border-radius: 11px }
+.retry-summary.matched .btn:first-of-type {
+  background: #ffac7419; border-color: #ffac7466; color: var(--ink);
+}
+.retry-summary.matched .btn:is(:hover,:focus-visible) { background: #ffac7433 }
+.retry-summary .btn:active { background: #ffac7444
+}
+@keyframes retry-pulse { 50% { transform: scale(1.25) } }
+.retry-listen [role=status] { color: var(--brand); font-size: 14px }
+.retry-listen .retry-goal { margin: 10px 0 }
+@media (max-width: 570px) {
+  .retry-summary { padding: 12px; gap: 8px; margin: 10px 0 12px }
+  .retry-summary > div { flex-basis: 100% }
+  .retry-summary .btn { flex: 1 1 0; padding: 5px 3px; font-size: 14px; justify-content: center }
+  .retry-listen label select { width: 100% }
+}
 .feedback-page {
   width: min(1100px, 92vw);
   margin: 0 auto 32px;
@@ -5926,6 +6022,46 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .feedback-copy p { margin: 9px 0; color: var(--mid); line-height: 1.65 }
 .feedback-copy .hear { margin: 0; padding: 6px 0; color: var(--brand) }
 .feedback-copy .labelBtn { font-size: 14px }
+.practice-pick[hidden] { display: none }
+.practice-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 14px 16px;
+  margin: 14px 0 18px;
+  border-radius: 14px;
+  border: 1px solid #ff896532;
+  background: linear-gradient(105deg, #ff89651b, #ff896509);
+  color: var(--mid);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.practice-pick > div:first-child { flex: 1 1 230px }
+.pick-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px }
+.pick-heading strong { color: var(--ink); font-size: 15px }
+.pick-heading button { min-height: 44px; min-width: 64px; color: var(--mid); font-size: 13px; text-decoration: underline }
+.practice-pick .num { color: var(--brand); white-space: nowrap; font-size: 14px; margin-left: 6px }
+.practice-pick p { margin: 4px 0 0; text-wrap: pretty }
+.pick-actions { display: flex; gap: 8px }
+.pick-actions button {
+  flex: 1;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #ffffff10;
+  color: var(--ink);
+  gap: 5px;
+}
+.pick-actions .ic { width: 16px }
+.pick-actions button:first-child { background: var(--brand); color: #271613; font-weight: 650 }
+.pick-actions button:hover { filter: brightness(1.12) }
+@media (max-width: 650px) {
+  .practice-pick { padding: 10px; margin: 10px 0 12px }
+  .pick-actions { width: 100% }
+  .pick-actions button { padding: 0 6px }
+}
 .feedback-plan .row { margin-top: 20px; flex-wrap: wrap }
 
 /* Keep the imported take's selected phrase and next action together. */
@@ -6134,6 +6270,28 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 .editor .albumtop [data-act=mixMap] {
   color: var(--mint); background: #6cdbbf12; white-space: nowrap; padding-inline: 10px;
 }
+.mixEntry, .mixEntry label { display: inline-flex; align-items: center; gap: 0 }
+.mixEntry label {
+  height: 40px; font-size: 13px; color: var(--mid); padding-left: 10px;
+  border: 1px solid var(--border); border-right: 0;
+}
+.mixEntry select { min-height: 100%; color: var(--mint); padding-inline: 6px; font-weight: 600 }
+.mixEntry option { color: var(--ink); background: var(--base) }
+.mixRange { color: var(--mint); font-size: 14px; line-height: 1.5 }
+@media (max-width: 1020px) {
+  .editor .albumtop:has(.mixEntry) { flex-wrap: wrap }
+  .editor .albumtop .studio-actions:has(.mixEntry) { flex-wrap: wrap; justify-content: flex-end; margin-left: auto }
+}
+@media (max-width: 760px) {
+  .mixEntry label { height: 44px }
+}
+@media (max-width: 520px) {
+  .editor .albumtop .studio-actions:has(.mixEntry) { width: 100%; display: flex }
+  .studio-actions .mixEntry { grid-column: 1 / -1; flex: 1; min-width: max-content }
+  .studio-actions .mixEntry label { flex: 1; justify-content: space-between }
+  .editor .albumtop .studio-actions .mixEntry [data-act=mixMap] { min-width: 84px }
+  .editor .albumtop .studio-actions > .btn { flex: auto; padding-inline: 6px }
+}
 .mixMap p { font-size: 14px; color: var(--mid); line-height: 1.6 }
 .mixList { max-height: 50dvh; overflow: auto; margin-top: 12px }
 .mixList button {
@@ -6242,6 +6400,163 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 }
 .startIntro h1 { letter-spacing: .035em; line-height: 1.18 }
 .discPrint g text:first-child { letter-spacing: 3px; font-size: 29px }
+/* The mode belongs to this page session. Other screens keep their own navigation. */
+.editor .studio-mode {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--base);
+}
+.editor .studio-mode button {
+  min-height: 36px;
+  min-width: 60px;
+  border-radius: 7px;
+  color: var(--mid);
+  font-size: 14px;
+}
+.editor .studio-mode [aria-pressed=true] {
+  background: var(--gold);
+  color: var(--base);
+  font-weight: 650;
+}
+.editor .albumtop > .row:first-child { flex: 1; min-width: 0 }
+.editor .albumtop > .row:last-child { flex: none }
+.editor[data-studio-mode=beginner] :is(
+  header .page-route, .mast small, header nav a, header [data-act=marks],
+  .albumtop .album, .albumtop .badge, .albumtop .meta span:not(:first-child),
+  .albumtop .export, .albumtop [data-act=phrases],
+  .albumtop [data-act=mixMap], .albumtop .mixEntry,
+  .tools .zoom, .tools .divider, .tools [data-act=ref], .tools [data-act=focusRange],
+  .ruler [data-act=only], .ruler [data-act=context], .ruler [data-act=save], .ruler .divider,
+  footer .trackNav, footer .volume .divider,
+  footer [data-act=order], footer [data-act=singToggle], footer [data-act=queue]
+) { display: none }
+.editor[data-studio-mode=beginner] header.spread {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+  padding-block: 0;
+}
+.editor[data-studio-mode=beginner] header nav { width: auto; gap: clamp(12px, 3vw, 48px) }
+.editor[data-studio-mode=beginner] .albumtop .text { flex: 1; min-width: 0 }
+.editor[data-studio-mode=beginner] .albumtop .btn { min-height: 44px; padding-inline: 12px }
+.editor[data-studio-mode=beginner] .albumtop .btn span { display: inline }
+.editor[data-studio-mode=beginner] .albumtop [data-act=feedback] { color: var(--gold) }
+.editor[data-studio-mode=beginner] .tools [data-act=fit] {
+  width: auto;
+  padding: 0 9px;
+  gap: 5px;
+  color: var(--ink);
+}
+.editor[data-studio-mode=beginner] .tools [data-act=fit]::after { content: "看全曲"; font-size: 13px }
+.editor[data-studio-mode=beginner] .ruler .listen {
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.editor[data-studio-mode=beginner] .ruler [data-act=studioOnce] {
+  background: var(--brand);
+  color: var(--base);
+  border-color: var(--brand);
+}
+/* The ruler already plays this exact selection. Keep an ongoing preview reachable. */
+.editor[data-studio-mode=beginner] .digest .same-clip:not(.listening) { display: none }
+.editor[data-studio-mode=beginner] .digest {
+  background: linear-gradient(115deg, #ffb67c08, transparent 52%, #88dab306);
+}
+.editor[data-studio-mode=beginner] .digest .cap :is(.hear, .hint) {
+  min-height: 44px;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editor:not(.quiet)[data-studio-mode=beginner] .digest .cap button {
+    transition: background-color .16s, color .16s, transform .16s;
+  }
+  .editor:not(.quiet)[data-studio-mode=beginner] .digest .cap button:active { transform: scale(.97) }
+}
+/* Only the three-column report has a separate classification and raw measurements.
+   Keep the compact report's plain-language evidence and practice tips intact. */
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) {
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 20px;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:first-child {
+  order: 3;
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:first-child .cap {
+  font-size: 0;
+  gap: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:nth-child(2) {
+  border: none;
+  padding-left: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) :is(
+  section:first-child > :not(.cap), section:first-child .cap > .ic,
+  section:nth-child(2) > p, [data-act=practice]
+) { display: none }
+@media (max-width: 900px) {
+  .editor .albumtop:has(.studio-mode) {
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: 8px;
+  }
+  .editor .studio-mode button { min-width: 48px; min-height: 44px }
+  .editor .albumtop:has(.studio-mode) > .row:first-child { flex: auto; gap: 8px }
+  .editor .albumtop:has(.studio-mode) > .row:last-child { justify-content: flex-end }
+  .editor[data-studio-mode=beginner] .albumtop > .row:last-child { display: flex }
+  .editor[data-studio-mode=beginner] .albumtop .btn { flex: 1 }
+  .editor[data-studio-mode=beginner] .ruler { flex-wrap: wrap }
+  .editor[data-studio-mode=beginner] .ruler > .row:last-child { flex: 1; justify-content: end }
+  .editor[data-studio-mode=beginner] .chart { height: clamp(170px, 22dvh, 220px) }
+}
+@media (max-width: 650px) {
+  .editor[data-studio-mode=beginner] header .mast strong { font-size: 16px }
+  .editor[data-studio-mode=beginner] header.spread { height: 50px; gap: 6px }
+  .editor[data-studio-mode=beginner] header nav { gap: 8px }
+  .editor[data-studio-mode=beginner] header nav button { font-size: 12px; padding-inline: 2px }
+  .editor[data-studio-mode=beginner] header nav i { display: none }
+  .editor[data-studio-mode=beginner] .ruler > .row:last-child { flex-basis: 100% }
+  .editor[data-studio-mode=beginner] .ruler .listen { flex: 1; padding-inline: 4px }
+  .editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) {
+    grid-template-columns: 1fr;
+    padding-top: 14px;
+  }
+}
+
+/* Keep both listen buttons above the fixed player on short portrait screens. */
+@media (max-width: 560px) and (max-height: 655px) {
+  .editor[data-studio-mode=beginner] header.spread { height: 44px }
+  .editor[data-studio-mode=beginner] .albumtop { padding-block: 2px; gap: 2px; margin-block: 0 }
+  .editor[data-studio-mode=beginner] .studio-mode { padding: 0 }
+  .editor[data-studio-mode=beginner] .console .tools { padding-block: 3px; row-gap: 2px }
+  .editor[data-studio-mode=beginner] .over { height: 34px }
+  .editor[data-studio-mode=beginner] .console .chart { height: clamp(120px, calc(100dvh - 446px), 170px) }
+  .editor[data-studio-mode=beginner] .ruler { padding-block: 4px; row-gap: 4px }
+}
+
+/* Long local titles must shrink before the mode switch, even at 320px. */
+.editor .albumtop:has(.studio-mode) .text,
+.editor .albumtop:has(.studio-mode) .text > .row { min-width: 0 }
+@media (max-width: 900px) {
+  .editor .albumtop:has(.studio-mode) > .row { width: 100%; min-width: 0 }
+  .editor .albumtop:has(.studio-mode) > .row:first-child { flex-wrap: nowrap }
+  .editor .albumtop:has(.studio-mode) h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  .editor[data-studio-mode=pro] .albumtop .studio-actions { flex-wrap: wrap }
+  .editor[data-studio-mode=pro] .albumtop .studio-actions .btn { min-width: 0; padding-inline: 4px }
+}
 </style>
 <main>
   <header class="spread"></header>
@@ -9800,9 +10115,31 @@ const VoiceSection=(()=>{
 })();
 
 ;
+// Search the entire retry for the selected phrase. Query and reference clocks
+// run in the opposite order to the change displayed to the singer.
+function compareRetry(previous,current){
+  const matches=alignMelody(previous,current);
+  const match=matches[0],insufficient={status:'insufficient'};
+  if(!match)return insufficient;
+  if(matches.length!==1||match.ambiguous)return {status:'ambiguous'};
+  // Apply the local melody search's coverage, confidence and anchor minimums.
+  if(match.coverage<.7||match.confidence<.48||match.path.length<7)return insufficient;
+  // compareMelody can restart its clock after a skipped phrase. One replay
+  // range and a single speed ratio would hide that jump. Use its 450 ms gate.
+  if(match.path.some(p=>Math.abs(p.reference-p.expectedReference)>.45))return insufficient;
+  const result=compareMelody(previous,current,match,{mode:'relative'});
+  if(result.status!=='ok'||result.rows.length<7||result.summary.medianAbsCents>48)return insufficient;
+  const first=result.rows[0],last=result.rows.at(-1);
+  return {status:'ok',start:first.referenceStart,end:last.referenceEnd,
+    previousStart:first.recordingStart,previousEnd:last.recordingEnd,
+    transpose:-result.transpose||0,rate:1/result.rate,medianAbsCents:result.summary.medianAbsCents,
+    matchedNotes:result.rows.length,coverage:match.coverage,
+    comparedSeconds:Math.round(result.comparedSeconds*result.rate*1e6)/1e6};
+}
 self.onmessage=({data:d})=>{
 const progress=p=>postMessage({p});
 try{
+if(d.retryCompare){postMessage({out:compareRetry(d.previous,d.current)});return}
 if(d.recheck){postMessage({out:VoiceSection.run(d,progress)});return}
 if(d.enhance){let x=enhance(d.x,16000,d.frames,progress);postMessage({out:x},[x.buffer]);return}
 let beat=estimateBeat(d.x,16000),frames=extract(d.x,16000,d.mode,progress);
@@ -16549,7 +16886,7 @@ function makeWave(t) {
 }
 const image = (t, size = "album") => `<img alt="" src="${t.art}" class="${size}">`;
 const serial = (n = index) => String(n + 1).padStart(3, "0"),
-  alias = () => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][track.kind];
+  alias = (item = track) => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][item.kind];
 function updateMarkCount() {
   renderMarks();
   if ($("#fav")) $("#fav").textContent = marks.length || "";
@@ -16579,25 +16916,76 @@ function verticalNav() {
 function head() {
   $("header").innerHTML =
     `<button data-act="cover" class="mast" title="返回练习首页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
+  if (page === "home" && location.hash !== "#cover") {
+    const nav = $("header nav");
+    const add = nav.querySelector("[data-act=import]");
+    add.lastChild.textContent = "添加音轨";
+    add.title = "添加后留在唱片档案";
+    nav.insertAdjacentHTML("beforebegin", `<div class="discActions" role="group" aria-label="直接开始练习">
+      <button id="startRecord">${ic("mic")}录清唱</button>
+      <button id="startImport" title="导入后直接查看练习反馈">${ic("up")}导入练习</button>
+      <button id="startDemo">${ic("head")}5 秒示范</button>
+    </div>`);
+    $(".discActions").onclick = event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      event.stopPropagation();
+      if (button.id === "startDemo") return startPitchLesson();
+      if (button.id === "startRecord") startQuickRecording();
+      else startImport();
+      // Only this entry point opens feedback on success. Adding a track to
+      // the archive or cancelling a dialog must leave its context intact.
+      const step = modal().querySelector("#upload, .quickActions");
+      if (step) step.dataset.practice = "true";
+    };
+  }
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
+}
+function discInk(i) {
+  const item = tracks[i];
+  return `${image(item, "labelArt")}
+ <svg class="discPrint" viewBox="0 0 450 450">
+ <defs><path id="ring" d="M225 225m-205 0a205 205 0 1 1 410 0a205 205 0 1 1 -410 0"/></defs>
+ <circle cx="225" cy="225" r="214" stroke="#fff8" fill="none" stroke-width=".75"/>
+ <text fill="#fff" font-size="7.5" letter-spacing="2.2"><textPath href="#ring">VT-${serial(i)}　•　VOICETRACE AUDIO ARCHIVE　 / 　${alias(item)}　　+　　 16 KHZ　　/　　MONO　　　　　✳　　　　　　　　　　　　　V O C A L　　 L A B　　　/　　　S O U N D　　 S T U D I E S　　　✳　　　　　0 1　　　–　　　${serial(i)}</textPath></text>
+ <g fill="#fffbea" text-anchor="middle"><text x="228" y="352" font-size="${item.kind === 2 ? 21 : 25}" font-weight="650" letter-spacing="6">${alias(item)}</text>
+ <text x="226" y="376" font-size="9" letter-spacing="4">V T　/　${serial(i)}</text></g>
+ </svg>`;
+}
+function discPalette(item) {
+  const [tray, glow] = [
+    ["#dfc9ae", "#99422769"], ["#bac8d5", "#524ca987"],
+    ["#b7c8b9", "#31735c78"], ["#d8bdc2", "#863d6173"],
+  ][item.kind];
+  document.body.style.setProperty("--tray", tray);
+  document.body.style.setProperty("--disc-glow", glow);
+}
+// Leave the player, selection, current title and spinning print element alone.
+// A real selection first restores the outgoing sleeve for the swap animation.
+function displaySleeve(i) {
+  const box = $(".case");
+  if (!box || +box.dataset.disc === i) return;
+  const item = tracks[i], number = serial(i);
+  box.dataset.disc = i;
+  box.querySelector(".print").innerHTML = discInk(i);
+  box.querySelector(".press b").textContent = "VT / " + number;
+  box.querySelector(".press span").textContent = alias(item);
+  box.querySelector(".binding b").textContent = "VT-" + number;
+  $(".catalog strong").textContent = "VT–" + number;
+  $(".catalog small").textContent = i === index ? "ARCHIVE　/　音轨编号" : "PREVIEW　/　预览";
+  $(".catalog .skip span").textContent = pad(i + 1) + "　/　" + pad(tracks.length);
+  discPalette(item);
 }
 function cabinet() {
   const next = (step) => tracks[(index + step) % tracks.length];
   return `<section class="cabinet">
  <div class="unit">
  <div class="shadow"></div>
- ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b><span>${esc(next(n).name)}</span><span class="peek" aria-hidden="true">${image(next(n))}<span>VT–${serial((index+n)%tracks.length)}<strong>${esc(next(n).name)}</strong></span></span></button>`).join("")}
- <div class="case" title="拖动查看唱片，滚轮切换音轨">
+ ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b><span>${esc(next(n).name)}</span></button>`).join("")}
+ <div class="case" data-disc="${index}" title="拖动查看唱片，滚轮切换音轨">
  <div class="plate"></div><div class="tray"></div>
- <div class="disc"><div class="print">${image(track, "labelArt")}
- <svg class="discPrint" viewBox="0 0 450 450">
- <defs><path id="ring" d="M225 225m-205 0a205 205 0 1 1 410 0a205 205 0 1 1 -410 0"/></defs>
- <circle cx="225" cy="225" r="214" stroke="#fff8" fill="none" stroke-width=".75"/>
- <text fill="#fff" font-size="7.5" letter-spacing="2.2"><textPath href="#ring">VT-${serial()}　•　VOICETRACE AUDIO ARCHIVE　 / 　${alias()}　　+　　 16 KHZ　　/　　MONO　　　　　✳　　　　　　　　　　　　　V O C A L　　 L A B　　　/　　　S O U N D　　 S T U D I E S　　　✳　　　　　0 1　　　–　　　${serial()}</textPath></text>
- <g fill="#fffbea" text-anchor="middle"><text x="228" y="352" font-size="${track.kind === 2 ? 21 : 25}" font-weight="650" letter-spacing="6">${alias()}</text>
- <text x="226" y="376" font-size="9" letter-spacing="4">V T　/　${serial()}</text></g>
- </svg></div><div class="hub"></div></div>
+ <div class="disc"><div class="print">${discInk(index)}</div><div class="hub"></div></div>
  <div class="binding"><b>VT-${serial()}</b><span>VOICE TRACE　+　</span></div>
  <svg class="mold" viewBox="0 0 620 460" fill="none" stroke="currentColor" stroke-width="1.35">
  <path d="M59 420V64l28-28h90l13-11h57l8 9h135l11-9h41l10 9h125l16 16v328l-44 44H95M60 78H46V41L66 21h108M450 24h114l10-8h23v28M515 432h38l50-50v-24M69 411V93M54 105V394"/>
@@ -16608,9 +16996,8 @@ function cabinet() {
  </div>
  <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong><button data-act="previewDiscs" aria-haspopup="dialog" aria-label="预览后排唱片">预览</button></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
 }
-function previewDiscs(preferred) {
+function previewDiscs() {
   const choices = [1, 2].map(step => (index + step) % tracks.length);
-  if (preferred === choices[1]) choices.reverse();
   pop("后排唱片", `<div class="discChoices">${choices.map(i =>
     `<article>${image(tracks[i])}<div><small>VT–${serial(i)}</small>
       <strong>${esc(tracks[i].name)}</strong></div>
@@ -16623,6 +17010,19 @@ function previewDiscs(preferred) {
 }
 function bindCase() {
   const box = $(".case");
+  for (const spine of all(".spine")) {
+    const i = +spine.dataset.track;
+    const preview = () => { if (box.isConnected) displaySleeve(i); };
+    const restore = () => {
+      if (box.isConnected && +box.dataset.disc === i) displaySleeve(index);
+    };
+    // Replacing the cabinet can send pointerenter to the next spine under
+    // a stationary cursor. Wait for real movement before previewing it.
+    spine.onpointermove = e => { if (e.pointerType !== "touch" && !e.buttons) preview(); };
+    spine.onpointerleave = () => { if (!spine.matches(":focus-visible")) restore(); };
+    spine.onfocus = () => { if (spine.matches(":focus-visible")) preview(); };
+    spine.onblur = restore;
+  }
   let from = null;
   box.onpointerdown = (e) => {
     from = [e.clientX, e.clientY];
@@ -16828,13 +17228,29 @@ function bottom() {
 let seekPreview = null;
 // The whole-song job is separate from selection analysis. Results never enter favorites.
 let mixJob = null, mixRows = null, mixSource = null;
+// Same note names, octaves and default as the classic highEntry picker.
+// This setting belongs only to the whole-song map in this page.
+const mixEntries = [60, 62, 64, 65, 66, 67, 68, 69, 70, 71, 72];
+const defaultMixEntry = 67;
+let mixEntry = defaultMixEntry;
+function setMixEntry(event) {
+  const note = Number(event.target.value);
+  if (!mixEntries.includes(note) || note === mixEntry) return;
+  mixEntry = note;
+  clearMixMap();
+  updateMixButton();
+  redraw();
+  say("从 " + pitch(note) + " 起，点「标记混声」重新扫描");
+}
 function clearMixMap() {
   mixJob?.terminate();
   mixJob = mixRows = null;
 }
 function mixSegments(highs, duration) {
   const registers = new Set(["reg.mix", "reg.head_mix", "reg.chest_mix"]);
-  return highs.filter(row => registers.has(row.mix?.reg) &&
+  // The engine also evaluates relative highs below the chosen note.
+  // Only mark candidates at the requested absolute level or above.
+  return highs.filter(row => registers.has(row.mix?.reg) && row.mix.trigger !== "相对音区" &&
     Number.isFinite(row.start) && Number.isFinite(row.end) &&
     row.start >= 0 && row.end <= duration + .000001 && row.end > row.start)
     .sort((l, r) => l.start - r.start);
@@ -16847,8 +17263,9 @@ function updateMixButton() {
 }
 function showMixMap() {
   pop("整曲混声候选", `<section class="mixMap">
+    <div class="mixRange">从 ${pitch(mixEntry)} 起，包含这个音。音高只决定查找范围。</div>
     <p>${isDemo() ? "合成示范仅供体验。" : track.mode === "mix" ? "伴奏或和声可能干扰判断。" : ""}
-    ${mixRows.length ? "绿色标记为整曲候选。点击片段定位并回听，选区会单独复算。" :
+    ${mixRows.length ? "点击绿色候选，前后各多听 1 秒，只播一遍。选区仍是标记的那一段。" :
       "未找到依据充分的混声片段。请尝试人声更清晰的录音。"}</p>
     ${mixRows.length ? '<button class="btn" data-act="clearMix">清除标记</button>' : ""}
     <div class="mixList">${mixRows.map(({start, end, mix}, i) =>
@@ -16864,9 +17281,9 @@ function markWholeSong() {
     return;
   }
   if (mixRows) return showMixMap();
-  const source = track;
+  const source = track, entryNote = mixEntry;
   let job;
-  const current = () => source === track && job === mixJob;
+  const current = () => source === track && job === mixJob && entryNote === mixEntry;
   const fail = () => {
     if (job && !current()) return;
     clearMixMap();
@@ -16896,7 +17313,7 @@ function markWholeSong() {
     };
     // Copy on postMessage. Transferring the original would detach the player buffer.
     job.postMessage({ recheck: true, first: 0, x: source.x, mode: source.mode || "dry",
-      entryNote: 67, ctx: {source: "take-" + index, bpm: source.bpm}, words: [], score: [] });
+      entryNote, ctx: {source: "take-" + index, bpm: source.bpm}, words: [], score: [] });
   } catch { fail(); }
 }
 function studio() {
@@ -16908,7 +17325,7 @@ function studio() {
         <div class="meta"><span>${tm(track.len)}</span><span>${demo ? "合成练声" : track.mode === "dry" ? "清唱" : "带伴奏"}</span></div>
       </div></div>
       <div class="row studio-actions">
-        ${demo ? "" : bt("feedback", "回到练习", "left", "btn", true)}
+        ${bt("feedback", "回到练习", "left", "btn", true)}
         ${bt("sing", "跟着唱", "head", "btn", true)}
         ${bt("phrases", "乐句列表", "list", "btn optional", true)}
         ${bt("export", "导出报告", "up", "btn export", true)}
@@ -16936,19 +17353,59 @@ function studio() {
  </div></div>
  <div class="digest" aria-live="polite"></div>`;
   $(".albumtop > .row:last-child").insertAdjacentHTML("afterbegin",
-    '<button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>');
+    `<div class="mixEntry">
+      <label>起始音<select id="mixEntry" aria-label="自动分析混声的起始音">
+        ${mixEntries.map(n => `<option value="${n}"${mixEntry === n ? " selected" : ""}>${pitch(n)}${n === defaultMixEntry ? " · 默认" : ""}</option>`).join("")}
+      </select></label>
+      <button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>
+    </div>`);
+  $("#mixEntry").onchange = setMixEntry;
   updateMixButton();
+  bindStudioMode();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
+}
+
+// Keep the same chart, playback source and analysis job in both layouts.
+function bindStudioMode() {
+  const top = $(".albumtop");
+  top.firstElementChild.insertAdjacentHTML("beforeend", `<div class="studio-mode" role="group" aria-label="工作台模式">
+    <button data-layout="beginner" title="只看练习常用的功能">新手</button>
+    <button data-layout="pro" title="显示缩放、乐句、导出等完整工具">专业</button>
+  </div>`);
+  const choices = all(".studio-mode button");
+  const guide = $("#chartGuide span"), proGuide = guide?.textContent;
+  const overview = $(".over"), proTitle = overview.title;
+  function select(layout) {
+    document.body.dataset.studioMode = layout;
+    for (const choice of choices) choice.setAttribute("aria-pressed", String(choice.dataset.layout === layout));
+    overview.title = layout === "beginner" ? "点击上图找位置" : proTitle;
+    if (guide) guide.textContent = layout === "beginner" ? overview.title : proGuide;
+  }
+  select(document.body.dataset.studioMode || "beginner");
+  for (const choice of choices) choice.onclick = () => {
+    if (choice.dataset.layout === document.body.dataset.studioMode) return;
+    $(".chart .hover").hidden = true;
+    select(choice.dataset.layout);
+    redraw();
+  };
+
 }
 const modal = () => $("#popup");
 let dismissPhrases;
 function pop(title, body) {
   dismissPhrases?.();
   let d = modal();
+  // Keep the destination only when replacing a step of the same open
+  // practice dialog, including permission errors and retry via import.
+  const practice = d.open && d.querySelector("[data-practice]");
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
+  if (practice) {
+    const step = d.querySelector("#upload, .quickActions");
+    if (step) step.dataset.practice = "true";
+  }
   if (!d.open) d.showModal();
 }
 function phraseRange(i) {
@@ -17099,6 +17556,8 @@ function practicePage() {
 }
 
 function practiceSummary(d) {
+  // A failed selection has no verdict. Continue with other candidates.
+  if (d && pendingPick?.version === version) pendingPick.selected?.();
   const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
   const standard = a === part * 5 && b === Math.min(a + 5, track.len);
   $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
@@ -17128,11 +17587,10 @@ function practiceSummary(d) {
   } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
   controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
   if (typeof startQuickRecording === "function") {
-    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}再唱一次</button>`);
+    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}${d.short ? "重新录一段" : "再唱一次"}</button>`);
     $(".result-retry").onclick = e => {
       e.stopPropagation();
-      pause();
-      startQuickRecording();
+      startQuickRecording(!d.short);
     };
   }
   syncPracticeButtons();
@@ -17204,6 +17662,185 @@ function feedbackSummary(d) {
          d.unavailable || !d.spot ? bt("studio", "返回工作台选段", "studio", "hear", true) :
          bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
 }
+// Only the section Worker can establish a finding. Imported pitch frames
+// merely schedule up to four five-second checks across the voiced material.
+function practiceCandidates(take) {
+  const blocks = [];
+  for (let first = 0; first + 16000 <= take.x.length; first += 80000) {
+    const last = Math.min(first + 80000, take.x.length);
+    let voiced = 0;
+    for (let i = first / 160; i * 160 < last; i++) if (take.frames[i]?.f > 0) voiced++;
+    if (voiced) blocks.push({ first, last, voiced });
+  }
+  const slots = [];
+  blocks.forEach((block, i) => {
+    const slot = Math.floor(i * Math.min(4, blocks.length) / blocks.length);
+    if (!slots[slot] || slots[slot].voiced < block.voiced) slots[slot] = block;
+  });
+  return slots;
+}
+
+const practicePicks = new WeakMap();
+const viewedTakes = new WeakSet();
+let pendingPick;
+function pickReason(out) {
+  if (!out.eligibility?.referenceRanges?.length || out.metrics?.clipped !== false) return;
+  const issue = out.guidance?.issues?.[0];
+  const reasons = {
+    breath: "长音中间有几次变轻，听听是不是想这样唱。",
+    pressed: "声音突然变重了，听听前后的差别。",
+    accent: "这里突然变响了，听听重音是不是落在想强调的字上。",
+    transition: "声音突然变亮或变暗，听听是不是刚好换了字。",
+    drift: "长音的高低有变化，听听开头和结尾。",
+    power: "高音的轻重值得对比，听听唱上去时的变化。",
+    air: "这里的气声比较明显，听听是不是想要的效果。",
+  };
+  if (issue && Object.hasOwn(reasons, issue.kind) && Number.isFinite(issue.priority) &&
+      issue.start >= out.start && issue.end <= out.end && issue.start < issue.end)
+    return { reason: reasons[issue.kind], priority: issue.priority };
+  return { reason: "这段有连续的声音，适合跟唱一遍。", priority: -1 };
+}
+
+function syncPracticePick() {
+  if (pendingPick && pendingPick.version !== version) pendingPick.cancel();
+  const pick = practicePicks.get(track);
+  if (!pick) return;
+  const undo = $(".practice-pick [data-pick-undo]");
+  if (undo && Number(undo.dataset.pickUndo) !== version) undo.remove();
+  const panel = $(".practice-pick");
+  if (!panel) return;
+  const same = a === pick.start && b === pick.end;
+  // A neutral recommendation of this exact phrase would duplicate the
+  // main controls. Retain an undo action or the button the singer just used.
+  if (!same) delete panel.dataset.chosen;
+  panel.hidden = same && pick.priority < 0 && !panel.dataset.chosen && !undo?.isConnected;
+  const current = same && (playing || (paused && pos < until - .001));
+  for (const button of all(".practice-pick [data-pick]")) {
+    const repeat = button.dataset.pick === "loop";
+    const active = current && (repeat ? action === "range" && loop : action === "once");
+    const label = active ? (playing ? "暂停" : "继续") + (repeat ? "循环" : "试听") : repeat ? "循环练习" : "听这段";
+    button.classList.toggle("listening", active);
+    if (button.textContent === label) continue;
+    button.innerHTML = ic(active && playing ? "pause" : repeat ? "repeat" : "play") + label;
+  }
+}
+
+function offerPracticePick(firstView) {
+  const take = track;
+  // The existing result already covers this entire take.
+  if (a === 0 && b === take.len && take.len <= 5) return;
+  if (isDemo() || take.mode !== "dry" || take.x.length < 16000 ||
+      (typeof hasRetryPair === "function" && hasRetryPair(take))) return;
+  const host = $(".local-result .result-source, .feedback-plan h1");
+  if (!host) return;
+  const panel = document.createElement("aside");
+  panel.className = "practice-pick";
+  panel.setAttribute("aria-label", "推荐练习");
+  function render(pick, skipped = false) {
+    if (!pick) return panel.remove();
+    panel.innerHTML = `<div><div class="pick-heading">
+      <strong>推荐 <span class="num">${tm(pick.start)} – ${tm(pick.end, !Number.isInteger(pick.end))}</span></strong>
+      ${skipped ? `<button data-pick-undo="${version}">回到开头</button>` : ""}</div>
+      <p>${esc(pick.reason)}</p></div><div class="pick-actions">
+      <button data-pick="listen"></button><button data-pick="loop"></button></div>`;
+    panel.onclick = e => {
+      if (!panel.isConnected || track !== take) return;
+      if (e.target.closest("[data-pick-undo]")) return restoreSelection(true);
+      const button = e.target.closest("[data-pick]");
+      if (!button) return;
+      if (button.classList.contains("listening")) return play();
+      panel.dataset.chosen = "true";
+      if (a !== pick.start || b !== pick.end) choose(pick.start, pick.end);
+      if (button.dataset.pick === "loop") act("practice");
+      else start(a, b, "once", a);
+    };
+    syncPracticePick();
+  }
+  const cached = practicePicks.get(take);
+  if (cached === null) return;
+  host.after(panel);
+  if (cached) return render(cached);
+  const blocks = practiceCandidates(take);
+  if (!blocks.length) {
+    practicePicks.set(take, null);
+    return panel.remove();
+  }
+  panel.textContent = "正在挑选可以跟唱的片段…";
+  // Only a fresh, untouched landing can skip a pitchless opening. Even a
+  // dismissed dialog or a seek back to zero counts as user interaction.
+  let untouched = firstView && a === 0 && b === 5 && take.frames.slice(0, 500).every(frame => frame.f === 0);
+  const watch = new AbortController();
+  if (untouched) for (const event of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(event, () => { untouched = false; }, { capture: true, passive: true, signal: watch.signal });
+  const source = "practice-pick-" + index;
+  let probe, best = null;
+  const job = pendingPick = { version, cancel };
+  const timeout = setTimeout(cancel, 15000);
+  function stopProbe() {
+    watch.abort();
+    clearTimeout(timeout);
+    probe?.terminate();
+    if (pendingPick === job) pendingPick = null;
+  }
+  function cancel() {
+    stopProbe();
+    panel.remove();
+  }
+  function next() {
+    if (!blocks.length) {
+      stopProbe();
+      practicePicks.set(take, best);
+      const skip = untouched && best && best.start > 0 && !action && !playing && !paused &&
+        pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take);
+      // Go through the regular selection and undo history. Never promote a
+      // background report or trigger playback on the user's behalf.
+      if (skip) choose(best.start, best.end);
+      render(best, skip);
+      return;
+    }
+    try {
+      if (!probe) {
+        probe = makeWorker();
+        probe.onerror = probe.onmessageerror = cancel;
+        probe.onmessage = received;
+      }
+      const { first, last } = blocks[0];
+      const x = take.x.slice(first, last);
+      probe.postMessage({ x, first, mode: take.mode, recheck: true, entryNote: 67,
+        ctx: { source, bpm: take.bpm }, words: [], score: [] }, [x.buffer]);
+    } catch { cancel(); }
+  }
+  function rank(out) {
+    const result = out && pickReason(out);
+    if (result && (!best || result.priority > best.priority))
+      best = { start: out.start, end: out.end, ...result };
+  }
+  function received({ data }) {
+    if (pendingPick !== job) return;
+    if (data.error || take !== track || job.version !== version || !panel.isConnected || page !== "feedback")
+      return cancel();
+    const out = data.out;
+    if (!out) return;
+    const { first, last } = blocks.shift();
+    if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 || out.end !== last / 16000)
+      return cancel();
+    rank(out);
+    next();
+  }
+  // The landing selection is already being checked on these exact samples.
+  // Reuse its verdict once, never a stored report on a later selection.
+  if (firstView && worker && blocks[0].first / 16000 === a && blocks[0].last / 16000 === b) {
+    blocks.shift();
+    job.selected = out => {
+      job.selected = null;
+      if (pendingPick !== job || take !== track || job.version !== version || !panel.isConnected)
+        return cancel();
+      if (out?.mode === take.mode) rank(out);
+      next();
+    };
+  } else next();
+}
+
 function paint() {
   browseLine = null;
   if (rounds && page !== "sing") stop();
@@ -17215,19 +17852,25 @@ function paint() {
   }
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
-  if (previous && location.hash !== viewHashes[page])
+  if (previous && location.hash !== viewHashes[page] && !(page === "home" && !location.hash))
     history.pushState(page === "sing" ? { singOrigin } : null, "", viewHashes[page]);
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
   document.body.classList.toggle("focus", page === "sing");
-  document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
+  discPalette(track);
   head();
   bottom();
+  pendingPick?.cancel();
+  const firstView = !viewedTakes.has(track);
+  viewedTakes.add(track);
   if (page === "studio") studio();
-  else if (page === "feedback") feedbackPage();
-  else deck();
+  else if (page === "feedback") {
+    feedbackPage();
+    offerPracticePick(firstView);
+  } else deck();
   sync();
   if (page === "studio" || page === "feedback") bindDesk();
+  showRetry();
   window.scrollTo(0, 0);
   if (!pageTransition && previous && previous !== page) {
     const studioChange = !screens.includes(previous) || !screens.includes(page);
@@ -17573,11 +18216,12 @@ function readout() {
     : d.unavailable || !d.spot || all(".ruler [data-act=studioLoop]").length ? "" : bt("practice", "循环练这一句", "repeat", "hear", true);
   // The clip includes some lead-in. Label the actual event, as in the detail view.
   const at = d.reviews?.[0]?.start ?? a;
+  const sameClip = !d.short && !d.reviews?.length && d.spot?.[0] === a && d.spot[1] === b;
   const detail = d.highs ? "查看依据 · " + d.note + "高音" : d.reviews?.length ? "查看依据与反馈" : "查看分析依据";
   const more = `<button data-act="detail" class="hint">${esc(detail)}${ic("right")}</button>`;
   $(".digest").innerHTML = `<section>
     <div class="cap">${ic("head")}先听这里
-      <button class="hear" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
+      <button class="hear${sameClip ? " same-clip" : ""}" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
     </div>
     <h2>${esc(d.issue)}</h2><p>${esc(d.why)}${track.mode === "mix" && d.tip ? " 伴奏也可能影响判断。" : ""}</p>
   </section>
@@ -17703,6 +18347,7 @@ function sync() {
   const scope = { round: "逐句跟练", all: "整曲", range: "选区", once: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
   labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
   syncScope();
+  if (page === "feedback") syncPracticePick();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
     e.classList.toggle("saved", yes);
@@ -17816,8 +18461,9 @@ function start(t, end, what = "range", reset = t, plan = null) {
   // just like audible playback. No timeout can revive an old practice plan.
   when = ctx.currentTime + (rounds && rounds.number > 1 ? rounds.gap : 0);
   playing = true;
+  const activeSource = source;
   source.onended = () => {
-    if (!playing) return;
+    if (!playing || source !== activeSource) return;
     if (rounds && rounds.number < rounds.count) {
       start(a, b, "round", a, { ...rounds, number: rounds.number + 1 });
       return;
@@ -17924,6 +18570,7 @@ function choose(l, r, audio = false, center = true, remember = true) {
   readout();
   redraw();
   sync();
+  if (page === "feedback") showRetry();
   if (audio) start(a, b, "range", a);
 }
 function extendSentence() {
@@ -17952,6 +18599,7 @@ function checkSelection() {
   check((out) => {
     // The selection worker already converts event times to absolute recording seconds.
     if (take !== track || out.source !== source || out.start !== a || out.end !== b) return;
+    if (pendingPick?.version === version) pendingPick.selected?.(out);
     const ranges = out.eligibility?.referenceRanges || [];
     for (const e of out.events || []) {
       if (!cueNames.has(e.id) || typeof e.evidence !== "string" || !e.evidence.trim()) continue;
@@ -17973,12 +18621,9 @@ function switchDisc(i, direction = 0, fromBeginning = false, previous = null) {
   const outgoing = $(".case");
   if (!outgoing?.offsetWidth || i === index || lessMotion())
     return openTrack(i, fromBeginning, previous);
-  // Measure the stationary spine before paint replaces the cabinet. A preview can
-  // still be moving, so use the position of its actual artwork when visible.
   const spine = direction ? null : $('.spine[data-track="' + i + '"]');
-  const preview = spine?.querySelector(".peek");
-  const from = preview && parseFloat(getComputedStyle(preview).opacity) > 0
-    ? preview.querySelector("img").getBoundingClientRect() : spine?.getBoundingClientRect();
+  const from = spine?.getBoundingClientRect();
+  displaySleeve(index);
   const oldTray = getComputedStyle(outgoing).getPropertyValue("--tray");
   for (const motion of outgoing.getAnimations()) motion.cancel();
   for (const motion of outgoing.querySelector(".disc").getAnimations()) motion.cancel();
@@ -18230,32 +18875,42 @@ function redraw() {
   rect(0, T, L, H - T, "#22242a");
   const tick =
     [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 90, 180].find((t) => t >= sw / (W / 78)) || 300;
-  for (let n = min; n <= max; n++) {
-    let y = Y(n),
-      black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
-    if (pitchMode) {
-      if (black) {
-        rect(L, y - dh / 2, W, dh, "#ffffff04");
-        rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
-      }
-      if (!black) {
-        ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
-        if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
-          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 13, "right");
-          lastLabelY = y;
+  if (document.body.dataset.studioMode === "beginner") {
+    // Keep the same data coordinates. Only the grid and axis labels change.
+    for (let i = 1; i <= 4; i++) {
+      const y = T + ((H - T) * i) / 5;
+      ln(L, y, w, y, "#ffffff12");
+    }
+    txt(pitchMode ? "高" : "响", L / 2, T + 15, "#ede0d3", 14);
+    txt(pitchMode ? "低" : "轻", L / 2, H - 15, "#ede0d3", 14);
+  } else {
+    for (let n = min; n <= max; n++) {
+      let y = Y(n),
+        black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
+      if (pitchMode) {
+        if (black) {
+          rect(L, y - dh / 2, W, dh, "#ffffff04");
+          rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
+        }
+        if (!black) {
+          ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
+          if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
+            txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 13, "right");
+            lastLabelY = y;
+          }
+        }
+        ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
+      } else if (n % 10 === 0) {
+        ln(L, y, w, y, "#ffffff17");
+        const labelY = clamp(y, T + 8, H - 7);
+        if (lastLabelY - labelY >= 13) {
+          txt(n + "", L - 10, labelY, "#a6a7af", 13, "right");
+          lastLabelY = labelY;
         }
       }
-      ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
-    } else if (n % 10 === 0) {
-      ln(L, y, w, y, "#ffffff17");
-      const labelY = clamp(y, T + 8, H - 7);
-      if (lastLabelY - labelY >= 13) {
-        txt(n + "", L - 10, labelY, "#a6a7af", 13, "right");
-        lastLabelY = labelY;
-      }
     }
+    txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 12);
   }
-  txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 12);
   // Prefer centered labels; beside a handle, try its outer edge first.
   const tickSize = 14;
   let lastLabelEnd = L;
@@ -18443,7 +19098,9 @@ function bindGraph() {
     const frame = track.frames[Math.floor(t * 100)];
     const f = frame?.f, db = frame?.db;
     let reading = "";
-    if (view === "volume") {
+    if (document.body.dataset.studioMode === "beginner") {
+      reading = "点击定位";
+    } else if (view === "volume") {
       if (Number.isFinite(db)) reading = db.toFixed(1) + " dB";
     } else if (Number.isFinite(f) && f > 0) {
       reading = pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz";
@@ -18806,21 +19463,33 @@ function retireImport() {
   importWorker?.terminate();
   importWorker = null;
 }
-function recordingError(message) {
+function sameRetry(before) {
+  return before && page === "feedback" && track === before.take &&
+    Math.round(a * 16000) === before.first && Math.round(b * 16000) === before.last;
+}
+function recordingError(message, before) {
   pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
     <button class="btn solid" data-act="quickRecord">重新录音</button>
     <button class="btn" data-act="import">导入已有录音</button></div>`);
-  modal().querySelector("[data-act=quickRecord]").focus();
+  const button = modal().querySelector("[data-act=quickRecord]");
+  if (before) button.onclick = e => {
+    e.stopPropagation();
+    startQuickRecording(!!sameRetry(before));
+  };
+  button.focus();
 }
 
 // A request, its stream and the later decode share the import dialog. Only
 // the current request may start capture, including after a late permission grant.
-async function startQuickRecording() {
+async function startQuickRecording(retry = false) {
+  const before = retry && page === "feedback" && !isDemo() && !$("#cover")?.open
+    ? retrySlice(track, a, b) : null;
   retireImport();
   pause();
   const limit = 20;
   pop("录一段清唱", `<section class="quickCapture">
     <div class="quickMic">${ic("mic")}</div>
+    ${before ? `<small>再唱刚才这句 · ${retryRange(before)}<br>录完可以听两遍，比较变化</small>` : ""}
     <time class="num">00:00</time>
     <progress aria-label="麦克风输入电平" max="1" value="0"></progress>
     <p id="upload" role="status">等待麦克风授权…</p>
@@ -18853,7 +19522,7 @@ async function startQuickRecording() {
   const fail = message => {
     if (!active()) return;
     retireImport();
-    recordingError(message);
+    recordingError(message, before);
   };
   modal().querySelectorAll("[data-act=close]").forEach(button => button.onclick = retireImport);
   window.addEventListener("pagehide", cancel, options);
@@ -18883,7 +19552,7 @@ async function startQuickRecording() {
       if (!active()) return;
       if (!accepted) return interrupted();
       if (!chunks.length) return fail("录音太短，请再唱一遍。");
-      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true);
+      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true, before);
     }, options);
     const accept = () => {
       if (!active() || recorder.state !== "recording") return;
@@ -18899,7 +19568,7 @@ async function startQuickRecording() {
     };
     recorder.start();
     const started = performance.now();
-    status.textContent = `正在录音，唱完即可结束。${limit} 秒后自动分析。`;
+    status.textContent = `${before ? "重唱刚才选的那一句。" : "正在录音，唱完即可结束。"}${limit} 秒后自动分析。`;
     finish.hidden = false;
     finish.focus();
     interval = setInterval(() => {
@@ -18965,7 +19634,7 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file, exampleId = null, fromMic = false) {
+async function importAudio(file, exampleId = null, fromMic = false, before = null) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -18974,7 +19643,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
   const fail = (message) => {
     if (!current()) return;
     retireImport();
-    if (fromMic) return recordingError(message);
+    if (fromMic) return recordingError(message, before);
     upload.textContent = message;
   };
   try {
@@ -19017,10 +19686,12 @@ async function importAudio(file, exampleId = null, fromMic = false) {
       makeWave(t);
       tracks.push(t);
       if (exampleId !== null) exampleTracks.set(exampleId, t);
+      if (fromMic && sameRetry(before)) retryPairs.set(t, { before });
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (!fromMic || page !== "feedback") page = "home";
+      if (upload.dataset.practice) page = "feedback";
+      else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -19105,6 +19776,240 @@ function collectionAudition(panel, statusSelector) {
     return node;
   }
   return { play, stop, options, closeAudition };
+}
+
+// Pair only an explicit retry with the exact samples the user selected. A
+// recording name, queue position or the first five seconds are not an identity.
+const retryPairs = new WeakMap();
+const hasRetryPair = take => retryPairs.has(take);
+const retryCards = new WeakMap();
+let cancelRetry;
+function retrySlice(take, start, end) {
+  const first = clamp(Math.round(start * 16000), 0, take.x.length);
+  const last = clamp(Math.round(end * 16000), 0, take.x.length);
+  return { take, first, last };
+}
+function retryRange(clip) {
+  return tm(clip.first / 16000, 1) + " – " + tm(clip.last / 16000, 1);
+}
+function retrySpeed(match) {
+  // Keep very small timing differences out of the directional cue.
+  const delta = Math.round((match.rate - 1) * 100);
+  return Math.abs(delta) < 3 ? 0 : delta;
+}
+function retryChange(match) {
+  const delta = retrySpeed(match);
+  const tempo = delta ? (delta > 0 ? "这遍唱得更快" : "这遍唱得更慢") : "两遍速度接近";
+  const pitch = match.transpose;
+  return tempo + (pitch ? (pitch > 0 ? "，整体唱得更高" : "，整体唱得更低") : "，音高也差不多");
+}
+function retryDialog(result) {
+  const { before, after, match, message } = result;
+  const clip = (n, title, part) => `<button class="btn" data-replay="${n}">
+    ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
+  pop("对比两遍", `<section class="retry-listen">
+    <h3>${esc(message)}</h3>
+    <p>${match ? "只比较两遍里能对上的音。可以听听哪一遍更像你想唱的样子。" :
+      "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
+    <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
+    <div class="spread"><span role="status">点击任意一遍回听</span>${bt("stopRetry", "停止", "pause", "labelBtn", true)}</div>
+    ${match ? `<label>这遍想试什么？
+      <select><option value="0">先听听变化</option><option value="-1">唱慢一点</option>
+      <option value="1">唱快一点</option><option value="2">唱高一点</option><option value="-2">唱低一点</option></select></label>
+      <p class="retry-goal" aria-live="polite"></p>
+      <details><summary>查看比较依据</summary>
+        <p>对上了 ${match.matchedNotes} 个音。这次速度约为上次的 ${Math.round(match.rate * 100)}%，整体音高变化 ${match.transpose > 0 ? "+" : ""}${match.transpose} 个半音。</p>
+        <p>速度变化取整后不足 3% 时显示为接近。去掉整体升降后，逐音音高差的绝对值中位数约为 ${match.medianAbsCents} 音分。只以上一遍作对照，无法判断哪一遍更准。</p>
+      </details>` : ""}
+  </section>`);
+  const panel = $(".retry-listen");
+  const player = collectionAudition(panel, "[role=status]");
+  let active;
+  const indicate = button => {
+    for (const el of panel.querySelectorAll("[data-replay]"))
+      el.classList.toggle("is-playing", el === button);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) indicate(null);
+  }, player.options);
+  panel.onclick = e => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.dataset.act === "stopRetry") {
+      indicate(null);
+      return player.stop();
+    }
+    if (!button.hasAttribute("data-replay")) return;
+    const n = Number(button.dataset.replay);
+    const part = n ? after : before;
+    active = player.play(part.take.x, part.first, part.last - part.first, n ? "这一次" : "上一次");
+    indicate(active && button);
+    active?.addEventListener("ended", event => {
+      if (event.target === active) indicate(null);
+    }, player.options);
+  };
+  if (!match) return;
+  const goal = panel.querySelector("select");
+  goal.value = result.goal || "0";
+  goal.onchange = () => {
+    result.goal = goal.value;
+    const target = Number(goal.value);
+    const direction = Math.abs(target) === 2 ? match.transpose : retrySpeed(match);
+    panel.querySelector(".retry-goal").textContent = !target ? "轮流听两遍，选出更喜欢的那一遍。" :
+      !direction ? "这两遍在这一点上接近，暂时看不出变化。" :
+      direction * target > 0 ? "和你想试的方向一致。再听听唱起来是否自然。" :
+      "这次的变化方向相反。可以只练这一句，再试一次。";
+  };
+  goal.onchange();
+}
+
+// One disposable worker for both the melody search and fresh evidence on each
+// matched interval. Never publish its output to the selection report.
+function compareRetryClips(before, after, done) {
+  const fallback = message => done({ before, after, message });
+  if (before.take.mode !== "dry" || after.take.mode !== "dry")
+    return fallback("伴奏可能干扰比较，先听两遍");
+  if (before.last - before.first > 20 * 16000) return fallback("上次选段太长，试试选一句再唱");
+  if ([before, after].some(c => c.last - c.first < 16000)) return fallback("录音太短，先听两遍");
+  const failure = "这次没能完成对比，仍可回听";
+  let job, timer, stopped = false;
+  const cancel = () => {
+    stopped = true;
+    clearTimeout(timer);
+    job?.terminate();
+  };
+  const finish = (message, match, clips) => {
+    if (stopped) return;
+    cancel();
+    if (match) done({ before: clips[0], after: clips[1], message, match });
+    else fallback(message);
+  };
+  try {
+    job = makeWorker();
+    timer = setTimeout(() => finish(failure), 20000);
+    job.onerror = job.onmessageerror = () => finish(failure);
+    let match, clips, checked = 0;
+    job.onmessage = ({ data }) => {
+      if (stopped || data.p != null) return;
+      const out = data.out;
+      if (data.error || !out) return finish(failure);
+      if (!match) {
+        if (out.status === "ambiguous") return finish("有几处旋律相似。试着只唱一次这一句");
+        if (out.status !== "ok") return finish("没找到足够多能对上的音。试着从同一个字开始唱完整一句");
+        match = out;
+        clips = [retrySlice(before.take, out.previousStart, out.previousEnd), retrySlice(after.take, out.start, out.end)];
+        clips[0].first = Math.max(clips[0].first, before.first);
+        clips[0].last = Math.min(clips[0].last, before.last);
+        if (clips.some(c => !Number.isFinite(c.last - c.first) || c.last - c.first < 16000)) return finish(failure);
+      } else {
+        const part = clips[checked];
+        if (out.source !== "retry-" + checked || out.mode !== "dry" ||
+            out.start !== part.first / 16000 || out.end !== part.last / 16000) return finish(failure);
+        if (out.metrics?.clipped) return finish("录音可能失真。试着离麦克风远一点再唱");
+        if (!out.eligibility?.referenceRanges?.length || !(out.metrics?.voicedPct >= 35))
+          return finish("连续的歌声太少，先听两遍");
+        if (++checked === clips.length) return finish(retryChange(match), match, clips);
+      }
+      const clip = clips[checked], x = clip.take.x.slice(clip.first, clip.last);
+      job.postMessage({ recheck: true, x, first: clip.first, mode: "dry", entryNote: 67,
+        ctx: { source: "retry-" + checked }, words: [], score: [] }, [x.buffer]);
+    };
+    const previous = before.take.frames.filter(f => f.t >= before.first / 16000 && f.t < before.last / 16000);
+    job.postMessage({ retryCompare: true, previous, current: after.take.frames });
+  } catch {
+    finish(failure);
+  }
+  return cancel;
+}
+
+function showRetry() {
+  // The comparison belongs to this recording. Navigating its sections
+  // only changes the analysis below, including while alignment is pending.
+  const existing = $(".retry-summary");
+  const visible = retryCards.get(existing);
+  if (page === "feedback" && visible?.take === track) {
+    visible.sync?.();
+    return;
+  }
+  cancelRetry?.();
+  cancelRetry = null;
+  $(".retry-summary")?.remove();
+  if (page !== "feedback" || isDemo()) return;
+  const row = $(".feedback-plan .row");
+  if (row && !row.querySelector(".retry-start")) {
+    row.insertAdjacentHTML("beforeend", bt("retry", "再唱一次", "mic", "btn retry-start", true));
+    row.querySelector(".retry-start").onclick = e => {
+      e.stopPropagation();
+      startQuickRecording(true);
+    };
+  }
+  const take = track, pair = retryPairs.get(take);
+  if (!pair) return;
+  const title = $(".result-source, .feedback-plan h1");
+  title.insertAdjacentHTML("afterend", `<div class="retry-summary">
+    <div role="status"><small>和上一次比</small><strong>正在找两遍里相同的旋律…</strong></div>
+    <button class="btn" disabled>${ic("head")}对比两遍</button></div>`);
+  const card = title.nextElementSibling;
+  const view = { take };
+  retryCards.set(card, view);
+  // Only an untouched first view may follow a verified match past a
+  // pitchless intro. Even a seek back to zero counts as a manual choice.
+  let untouched = !pair.visited && a === 0 && b === 5 && take.frames.length >= 500 &&
+    take.frames.slice(0, 500).every(f => f.f === 0);
+  pair.visited = true;
+  const watch = new AbortController(), initial = version;
+  if (untouched) for (const name of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(name, () => { untouched = false; watch.abort(); },
+      { signal: watch.signal, capture: true, passive: true });
+  const render = result => {
+    watch.abort();
+    if (track !== take || !card.isConnected || page !== "feedback") return;
+    pair.result = result;
+    card.querySelector("strong").textContent = result.message;
+    const button = card.querySelector("button");
+    button.disabled = false;
+    if (result.match) {
+      const part = result.after;
+      const start = part.first / 16000, end = part.last / 16000;
+      const locate = document.createElement("button");
+      locate.className = "btn retry-locate";
+      let undoVersion;
+      view.sync = () => {
+        const here = a === start && b === end, undo = undoVersion === version;
+        card.querySelector("small").textContent = here
+          ? (undo ? "已跳过开头 · " : "两遍对比 · ") + "正在看对上的这句"
+          : "下方是另一段 · 对比用的是 " + retryRange(part);
+        locate.hidden = here && !undo;
+        locate.textContent = undo ? "回到开头" : "看对上的这句";
+      };
+      locate.onclick = e => {
+        e.stopPropagation();
+        if (track !== take || !card.isConnected) return;
+        if (undoVersion === version) restoreSelection(true);
+        else if (a !== start || b !== end) choose(start, end);
+        $(".result-top h1").setAttribute("tabindex", "-1");
+        $(".result-top h1").focus();
+      };
+      card.append(locate);
+      card.classList.add("matched");
+      if (untouched && initial === version && start >= b && !playing && !paused && !action &&
+          pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take)) {
+        choose(start, end);
+        undoVersion = version;
+      }
+      view.sync();
+    }
+    button.onclick = e => {
+      e.stopPropagation();
+      retryDialog(result);
+    };
+  };
+  if (pair.result) render(pair.result);
+  else {
+    const stop = compareRetryClips(pair.before, retrySlice(take, 0, take.len), render);
+    cancelRetry = () => { watch.abort(); stop?.(); };
+  }
 }
 
 function showPhrases() {
@@ -19601,9 +20506,18 @@ const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches 
 // The browser keeps a snapshot of the outgoing page. Only the current request
 // may replace the DOM, even when a second gesture arrives before capture.
 let pageTransition = null;
-function transitionPage(update, reverse = false) {
-  pageTransition?.skipTransition();
+function skipPageTransition() {
+  if (!pageTransition) return;
+  // Skipping before the animation starts rejects ready, even if the DOM
+  // update succeeds. Only the deliberate cancellation is expected here.
+  pageTransition.ready.catch(error => {
+    if (error.name !== "AbortError") throw error;
+  });
+  pageTransition.skipTransition();
   pageTransition = null;
+}
+function transitionPage(update, reverse = false) {
+  skipPageTransition();
   document.documentElement.classList.toggle("backwards", reverse);
   if (lessMotion() || !document.startViewTransition) {
     document.documentElement.classList.remove("backwards");
@@ -19651,8 +20565,10 @@ function homePitchPreview(demo) {
     <span class="sampleTimes">${Array.from({length: 6}, (_, j) => `<time>${tm(from + j)}</time>`).join("")}</span>
   </span>`;
 }
+// Keep old #cover bookmarks and the separate introduction available on demand.
 function showCover() {
   pause();
+  $(".discActions")?.remove();
   const cover = document.createElement("dialog"), demo = tracks[0];
   cover.id = "cover";
   cover.setAttribute("aria-label", "声迹练习首页");
@@ -19695,6 +20611,10 @@ function showCover() {
     $("#enterArchive").click();
   };
   cover.showModal();
+  // A bookmarked fragment can focus the dialog itself after autofocus.
+  if (document.readyState !== "complete") window.addEventListener("load", () => {
+    if (document.activeElement === cover) cover.querySelector("#startImport").focus();
+  }, { once: true });
   if (!pageTransition) reveal(cover, "scale(1.015)");
   cover.onclick = e => {
     // The document handler dismisses open popups. A home action can open one itself.
@@ -20076,7 +20996,8 @@ function act(key) {
   switch (key) {
     case "cover":
       pause();
-      transitionPage(() => { history.pushState(null, "", "#cover"); showCover(); }, true);
+      if (page !== "home") act("home", keyboard);
+      else window.scrollTo(0, 0);
       break;
     case "order":
       setOrder((order + 1) % orders.length);
@@ -20126,8 +21047,7 @@ function act(key) {
       };
       if (keyboard) {
         // Keep the keyboard focus on the new view within the same event.
-        pageTransition?.skipTransition();
-        pageTransition = null;
+        skipPageTransition();
         document.documentElement.classList.remove("backwards");
         render();
       } else if (pageTransition || page === "studio" || target === "studio") {
@@ -20346,7 +21266,7 @@ function act(key) {
       startImport();
       break;
     case "quickRecord":
-      startQuickRecording();
+      startQuickRecording(false);
       break;
     case "pick":
       $("#choose").click();
@@ -20399,10 +21319,20 @@ document.addEventListener("click", (e) => {
   let data = btt.dataset;
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
+  // Retry and file fallback replace the current practice step in place.
+  if (modal().open && modal().contains(btt) && modal().querySelector("[data-practice]") &&
+      (data.act === "quickRecord" || data.act === "import")) {
+    act(data.act);
+    return;
+  }
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.mixRow != null) {
     const row = mixRows?.[+data.mixRow];
-    if (row && mixSource === track) choose(row.start, row.end, true);
+    if (row && mixSource === track) {
+      // Limit analysis and favorites to the candidate. Only playback gets margins.
+      choose(row.start, row.end);
+      act("context");
+    }
     return;
   }
   if (data.high != null) {
@@ -20424,8 +21354,6 @@ document.addEventListener("click", (e) => {
     redraw();
   }
   if (data.track != null) {
-    if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
-      return previewDiscs(+data.track);
     if (btt.closest(".library")) {
       const i = +data.track;
       const previous = i === index ? practicePosition() : practicePositions.get(tracks[i]);
@@ -20503,9 +21431,9 @@ window.addEventListener("resize", () =>
   }),
 );
 window.addEventListener("popstate", () => {
-  const next = readView();
+  const next = !location.hash ? "home" : readView();
   // Unrelated anchors in the same document do not navigate the player.
-  if (!next && location.hash && location.hash !== "#cover") return;
+  if (!next && location.hash !== "#cover") return;
   if (modal().open) modal().close();
   const cover = $("#cover");
   if (!next) {
@@ -20522,7 +21450,7 @@ window.addEventListener("popstate", () => {
 });
 openTrack(0);
 document.fonts?.ready.then(() => redraw());
-if (!readView()) showCover();
+if (location.hash === "#cover") showCover();
 
 }
 </script></body></html>

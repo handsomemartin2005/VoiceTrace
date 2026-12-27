@@ -112,6 +112,7 @@ async function checkGlyphs(page, go) {
       assert(await page.locator('.startIntro h1').evaluate(el =>
         getComputedStyle(el).fontFamily.includes('VT Brush') && el.scrollWidth <= el.clientWidth+1));
       await page.locator('#enterArchive').click();
+      await page.locator('#cover').waitFor({state:'detached'});
       await page.waitForSelector('.identity h1');
       assert(await page.locator('.identity h1').evaluate(el =>
         getComputedStyle(el).fontFamily.includes('STXingkai')));
