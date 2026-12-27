@@ -45,6 +45,7 @@ function tones() {
       };
     });
     await page.goto(pathToFileURL(__dirname + '/index.html').href + '#studio');
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     const el = selector => page.locator(selector);
     const map = el('[data-act=mixMap]'), entry = el('#mixEntry');
     const choose = n => entry.selectOption(String(n));

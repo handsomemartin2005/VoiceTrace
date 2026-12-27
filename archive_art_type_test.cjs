@@ -14,7 +14,8 @@ const { chromium } = require('playwright');
     const click = key => page.locator('[data-act="' + key + '"]:visible').first().click();
     for (const width of [1366,390,320]) {
       await page.setViewportSize({width,height:768});
-      await go('');
+      await page.goto('about:blank');
+      await go('#cover');
       await page.waitForSelector('.startIntro h1');
       await page.evaluate(() => document.fonts.ready);
       const fonts = await page.evaluate(() => Array.from(document.fonts,
@@ -24,6 +25,7 @@ const { chromium } = require('playwright');
       assert(await page.locator('.startIntro h1').evaluate(el =>
         getComputedStyle(el).fontFamily.includes('VT Brush') && el.scrollWidth <= el.clientWidth+1));
       await page.locator('#enterArchive').click();
+      await page.locator('#cover').waitFor({state:'detached'});
       await page.waitForSelector('.identity h1');
       assert(await page.locator('.identity h1').evaluate(el =>
         getComputedStyle(el).fontFamily.includes('STXingkai')));
