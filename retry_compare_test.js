@@ -1,0 +1,71 @@
+'use strict';
+// Test the worker boundary with synthetic pitch frames only. No browser or recordings.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const messages=[];
+const worker=vm.createContext({self:{},postMessage:m=>messages.push(m)});
+for(const name of ['align.js','worker.js']){
+  vm.runInContext(fs.readFileSync(__dirname+'/'+name,'utf8'),worker,{filename:name});
+}
+function compare(previous,current){
+  messages.length=0;
+  worker.self.onmessage({data:{retryCompare:true,previous,current}});
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].error,undefined);
+  return messages[0].out;
+}
+// First eight test anchors from align_test.js, at 100 frames per second.
+const anchors=[60,64,62,67,63,69,66,62];
+function frames({origin=0,lead=50,step=50,shift=0,notes=anchors}={}){
+  return Array.from({length:lead+notes.length*step+80},(_,i)=>{
+    const n=notes[Math.floor((i-lead)/step)];
+    return {t:(origin+i)/100,f:n==null?0:440*2**((n+shift-69)/12),conf:n==null?0:.95};
+  });
+}
+const previous=frames({origin:1110});
+const current=frames({lead:210,step:40,shift:2.12});
+const result=compare(previous,current);
+assert.equal(result.status,'ok');
+assert.equal(result.matchedNotes,8);
+assert.equal(result.previousStart,11.6);
+assert.equal(result.previousEnd,15.6);
+assert.equal(result.start,2.1);
+assert.equal(result.end,5.3);
+assert.equal(result.rate,1.25);
+assert.equal(result.transpose,2);
+assert.equal(result.medianAbsCents,12);
+assert.equal(result.comparedSeconds,3.2);
+assert.equal(result.coverage,1);
+assert.ok(!('score' in result));
+
+const zero=frames();
+const slower=compare(zero,frames({step:60,shift:-3}));
+assert.equal(slower.status,'ok');
+assert.equal(slower.transpose,-3);
+assert.equal(slower.medianAbsCents,0);
+assert.equal(slower.rate,1/1.2);
+assert.equal(slower.comparedSeconds,4.8);
+
+// No locations or measurements may leak from an earlier successful match.
+function unavailable(a,b,status='insufficient'){
+  const out=compare(a,b);
+  assert.equal(out.status,status);
+  assert.deepEqual(Object.keys(out),['status']);
+}
+for(const delta of [0,4]){
+  unavailable(zero,frames({notes:anchors.concat(anchors.map(v=>v+delta))}),'ambiguous');
+}
+for(const unusable of [
+  [],zero.slice(0,99),frames({notes:[]}),frames({notes:anchors.map(()=>69)}),
+  frames({notes:anchors.slice().reverse()}),frames({shift:.5}),
+  zero.map(v=>({...v,conf:.2})),zero.map(v=>({...v,octaveUncertain:true})),
+  zero.map((v,i)=>i===10?{...v,t:0}:v),
+]){
+  unavailable(zero,unusable);
+  unavailable(unusable,zero);
+}
+// Two separately aligned groups must not be presented as one continuous retry.
+const tail=[65,70,65,61,66,68,63,71];
+unavailable(frames({notes:anchors.concat(tail)}),
+  frames({notes:anchors.concat([null,null,null,null],tail)}));
+console.log('PASS retry comparison: selection clocks, pitch and speed direction, repeats, gaps and weak evidence');

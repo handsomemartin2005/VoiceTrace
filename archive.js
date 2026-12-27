@@ -963,11 +963,10 @@ function practiceSummary(d) {
   } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
   controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
   if (typeof startQuickRecording === "function") {
-    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}再唱一次</button>`);
+    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}${d.short ? "重新录一段" : "再唱一次"}</button>`);
     $(".result-retry").onclick = e => {
       e.stopPropagation();
-      pause();
-      startQuickRecording();
+      startQuickRecording(!d.short);
     };
   }
   syncPracticeButtons();
@@ -1247,6 +1246,7 @@ function paint() {
   } else deck();
   sync();
   if (page === "studio" || page === "feedback") bindDesk();
+  showRetry();
   window.scrollTo(0, 0);
   if (!pageTransition && previous && previous !== page) {
     const studioChange = !screens.includes(previous) || !screens.includes(page);
@@ -1944,6 +1944,7 @@ function choose(l, r, audio = false, center = true, remember = true) {
   readout();
   redraw();
   sync();
+  if (page === "feedback") showRetry();
   if (audio) start(a, b, "range", a);
 }
 function extendSentence() {
@@ -2827,21 +2828,33 @@ function retireImport() {
   importWorker?.terminate();
   importWorker = null;
 }
-function recordingError(message) {
+function sameRetry(before) {
+  return before && page === "feedback" && track === before.take &&
+    Math.round(a * 16000) === before.first && Math.round(b * 16000) === before.last;
+}
+function recordingError(message, before) {
   pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
     <button class="btn solid" data-act="quickRecord">重新录音</button>
     <button class="btn" data-act="import">导入已有录音</button></div>`);
-  modal().querySelector("[data-act=quickRecord]").focus();
+  const button = modal().querySelector("[data-act=quickRecord]");
+  if (before) button.onclick = e => {
+    e.stopPropagation();
+    startQuickRecording(!!sameRetry(before));
+  };
+  button.focus();
 }
 
 // A request, its stream and the later decode share the import dialog. Only
 // the current request may start capture, including after a late permission grant.
-async function startQuickRecording() {
+async function startQuickRecording(retry = false) {
+  const before = retry && page === "feedback" && !isDemo() && !$("#cover")?.open
+    ? retrySlice(track, a, b) : null;
   retireImport();
   pause();
   const limit = 20;
   pop("录一段清唱", `<section class="quickCapture">
     <div class="quickMic">${ic("mic")}</div>
+    ${before ? `<small>再唱刚才这句 · ${retryRange(before)}<br>录完可以听两遍，比较变化</small>` : ""}
     <time class="num">00:00</time>
     <progress aria-label="麦克风输入电平" max="1" value="0"></progress>
     <p id="upload" role="status">等待麦克风授权…</p>
@@ -2874,7 +2887,7 @@ async function startQuickRecording() {
   const fail = message => {
     if (!active()) return;
     retireImport();
-    recordingError(message);
+    recordingError(message, before);
   };
   modal().querySelectorAll("[data-act=close]").forEach(button => button.onclick = retireImport);
   window.addEventListener("pagehide", cancel, options);
@@ -2904,7 +2917,7 @@ async function startQuickRecording() {
       if (!active()) return;
       if (!accepted) return interrupted();
       if (!chunks.length) return fail("录音太短，请再唱一遍。");
-      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true);
+      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true, before);
     }, options);
     const accept = () => {
       if (!active() || recorder.state !== "recording") return;
@@ -2920,7 +2933,7 @@ async function startQuickRecording() {
     };
     recorder.start();
     const started = performance.now();
-    status.textContent = `正在录音，唱完即可结束。${limit} 秒后自动分析。`;
+    status.textContent = `${before ? "重唱刚才选的那一句。" : "正在录音，唱完即可结束。"}${limit} 秒后自动分析。`;
     finish.hidden = false;
     finish.focus();
     interval = setInterval(() => {
@@ -2986,7 +2999,7 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file, exampleId = null, fromMic = false) {
+async function importAudio(file, exampleId = null, fromMic = false, before = null) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -2995,7 +3008,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
   const fail = (message) => {
     if (!current()) return;
     retireImport();
-    if (fromMic) return recordingError(message);
+    if (fromMic) return recordingError(message, before);
     upload.textContent = message;
   };
   try {
@@ -3038,6 +3051,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
       makeWave(t);
       tracks.push(t);
       if (exampleId !== null) exampleTracks.set(exampleId, t);
+      if (fromMic && sameRetry(before)) retryPairs.set(t, { before });
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
@@ -3126,6 +3140,240 @@ function collectionAudition(panel, statusSelector) {
     return node;
   }
   return { play, stop, options, closeAudition };
+}
+
+// Pair only an explicit retry with the exact samples the user selected. A
+// recording name, queue position or the first five seconds are not an identity.
+const retryPairs = new WeakMap();
+const hasRetryPair = take => retryPairs.has(take);
+const retryCards = new WeakMap();
+let cancelRetry;
+function retrySlice(take, start, end) {
+  const first = clamp(Math.round(start * 16000), 0, take.x.length);
+  const last = clamp(Math.round(end * 16000), 0, take.x.length);
+  return { take, first, last };
+}
+function retryRange(clip) {
+  return tm(clip.first / 16000, 1) + " – " + tm(clip.last / 16000, 1);
+}
+function retrySpeed(match) {
+  // Keep very small timing differences out of the directional cue.
+  const delta = Math.round((match.rate - 1) * 100);
+  return Math.abs(delta) < 3 ? 0 : delta;
+}
+function retryChange(match) {
+  const delta = retrySpeed(match);
+  const tempo = delta ? (delta > 0 ? "这遍唱得更快" : "这遍唱得更慢") : "两遍速度接近";
+  const pitch = match.transpose;
+  return tempo + (pitch ? (pitch > 0 ? "，整体唱得更高" : "，整体唱得更低") : "，音高也差不多");
+}
+function retryDialog(result) {
+  const { before, after, match, message } = result;
+  const clip = (n, title, part) => `<button class="btn" data-replay="${n}">
+    ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
+  pop("对比两遍", `<section class="retry-listen">
+    <h3>${esc(message)}</h3>
+    <p>${match ? "只比较两遍里能对上的音。可以听听哪一遍更像你想唱的样子。" :
+      "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
+    <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
+    <div class="spread"><span role="status">点击任意一遍回听</span>${bt("stopRetry", "停止", "pause", "labelBtn", true)}</div>
+    ${match ? `<label>这遍想试什么？
+      <select><option value="0">先听听变化</option><option value="-1">唱慢一点</option>
+      <option value="1">唱快一点</option><option value="2">唱高一点</option><option value="-2">唱低一点</option></select></label>
+      <p class="retry-goal" aria-live="polite"></p>
+      <details><summary>查看比较依据</summary>
+        <p>对上了 ${match.matchedNotes} 个音。这次速度约为上次的 ${Math.round(match.rate * 100)}%，整体音高变化 ${match.transpose > 0 ? "+" : ""}${match.transpose} 个半音。</p>
+        <p>速度变化取整后不足 3% 时显示为接近。去掉整体升降后，逐音音高差的绝对值中位数约为 ${match.medianAbsCents} 音分。只以上一遍作对照，无法判断哪一遍更准。</p>
+      </details>` : ""}
+  </section>`);
+  const panel = $(".retry-listen");
+  const player = collectionAudition(panel, "[role=status]");
+  let active;
+  const indicate = button => {
+    for (const el of panel.querySelectorAll("[data-replay]"))
+      el.classList.toggle("is-playing", el === button);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) indicate(null);
+  }, player.options);
+  panel.onclick = e => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.dataset.act === "stopRetry") {
+      indicate(null);
+      return player.stop();
+    }
+    if (!button.hasAttribute("data-replay")) return;
+    const n = Number(button.dataset.replay);
+    const part = n ? after : before;
+    active = player.play(part.take.x, part.first, part.last - part.first, n ? "这一次" : "上一次");
+    indicate(active && button);
+    active?.addEventListener("ended", event => {
+      if (event.target === active) indicate(null);
+    }, player.options);
+  };
+  if (!match) return;
+  const goal = panel.querySelector("select");
+  goal.value = result.goal || "0";
+  goal.onchange = () => {
+    result.goal = goal.value;
+    const target = Number(goal.value);
+    const direction = Math.abs(target) === 2 ? match.transpose : retrySpeed(match);
+    panel.querySelector(".retry-goal").textContent = !target ? "轮流听两遍，选出更喜欢的那一遍。" :
+      !direction ? "这两遍在这一点上接近，暂时看不出变化。" :
+      direction * target > 0 ? "和你想试的方向一致。再听听唱起来是否自然。" :
+      "这次的变化方向相反。可以只练这一句，再试一次。";
+  };
+  goal.onchange();
+}
+
+// One disposable worker for both the melody search and fresh evidence on each
+// matched interval. Never publish its output to the selection report.
+function compareRetryClips(before, after, done) {
+  const fallback = message => done({ before, after, message });
+  if (before.take.mode !== "dry" || after.take.mode !== "dry")
+    return fallback("伴奏可能干扰比较，先听两遍");
+  if (before.last - before.first > 20 * 16000) return fallback("上次选段太长，试试选一句再唱");
+  if ([before, after].some(c => c.last - c.first < 16000)) return fallback("录音太短，先听两遍");
+  const failure = "这次没能完成对比，仍可回听";
+  let job, timer, stopped = false;
+  const cancel = () => {
+    stopped = true;
+    clearTimeout(timer);
+    job?.terminate();
+  };
+  const finish = (message, match, clips) => {
+    if (stopped) return;
+    cancel();
+    if (match) done({ before: clips[0], after: clips[1], message, match });
+    else fallback(message);
+  };
+  try {
+    job = makeWorker();
+    timer = setTimeout(() => finish(failure), 20000);
+    job.onerror = job.onmessageerror = () => finish(failure);
+    let match, clips, checked = 0;
+    job.onmessage = ({ data }) => {
+      if (stopped || data.p != null) return;
+      const out = data.out;
+      if (data.error || !out) return finish(failure);
+      if (!match) {
+        if (out.status === "ambiguous") return finish("有几处旋律相似。试着只唱一次这一句");
+        if (out.status !== "ok") return finish("没找到足够多能对上的音。试着从同一个字开始唱完整一句");
+        match = out;
+        clips = [retrySlice(before.take, out.previousStart, out.previousEnd), retrySlice(after.take, out.start, out.end)];
+        clips[0].first = Math.max(clips[0].first, before.first);
+        clips[0].last = Math.min(clips[0].last, before.last);
+        if (clips.some(c => !Number.isFinite(c.last - c.first) || c.last - c.first < 16000)) return finish(failure);
+      } else {
+        const part = clips[checked];
+        if (out.source !== "retry-" + checked || out.mode !== "dry" ||
+            out.start !== part.first / 16000 || out.end !== part.last / 16000) return finish(failure);
+        if (out.metrics?.clipped) return finish("录音可能失真。试着离麦克风远一点再唱");
+        if (!out.eligibility?.referenceRanges?.length || !(out.metrics?.voicedPct >= 35))
+          return finish("连续的歌声太少，先听两遍");
+        if (++checked === clips.length) return finish(retryChange(match), match, clips);
+      }
+      const clip = clips[checked], x = clip.take.x.slice(clip.first, clip.last);
+      job.postMessage({ recheck: true, x, first: clip.first, mode: "dry", entryNote: 67,
+        ctx: { source: "retry-" + checked }, words: [], score: [] }, [x.buffer]);
+    };
+    const previous = before.take.frames.filter(f => f.t >= before.first / 16000 && f.t < before.last / 16000);
+    job.postMessage({ retryCompare: true, previous, current: after.take.frames });
+  } catch {
+    finish(failure);
+  }
+  return cancel;
+}
+
+function showRetry() {
+  // The comparison belongs to this recording. Navigating its sections
+  // only changes the analysis below, including while alignment is pending.
+  const existing = $(".retry-summary");
+  const visible = retryCards.get(existing);
+  if (page === "feedback" && visible?.take === track) {
+    visible.sync?.();
+    return;
+  }
+  cancelRetry?.();
+  cancelRetry = null;
+  $(".retry-summary")?.remove();
+  if (page !== "feedback" || isDemo()) return;
+  const row = $(".feedback-plan .row");
+  if (row && !row.querySelector(".retry-start")) {
+    row.insertAdjacentHTML("beforeend", bt("retry", "再唱一次", "mic", "btn retry-start", true));
+    row.querySelector(".retry-start").onclick = e => {
+      e.stopPropagation();
+      startQuickRecording(true);
+    };
+  }
+  const take = track, pair = retryPairs.get(take);
+  if (!pair) return;
+  const title = $(".result-source, .feedback-plan h1");
+  title.insertAdjacentHTML("afterend", `<div class="retry-summary">
+    <div role="status"><small>和上一次比</small><strong>正在找两遍里相同的旋律…</strong></div>
+    <button class="btn" disabled>${ic("head")}对比两遍</button></div>`);
+  const card = title.nextElementSibling;
+  const view = { take };
+  retryCards.set(card, view);
+  // Only an untouched first view may follow a verified match past a
+  // pitchless intro. Even a seek back to zero counts as a manual choice.
+  let untouched = !pair.visited && a === 0 && b === 5 && take.frames.length >= 500 &&
+    take.frames.slice(0, 500).every(f => f.f === 0);
+  pair.visited = true;
+  const watch = new AbortController(), initial = version;
+  if (untouched) for (const name of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(name, () => { untouched = false; watch.abort(); },
+      { signal: watch.signal, capture: true, passive: true });
+  const render = result => {
+    watch.abort();
+    if (track !== take || !card.isConnected || page !== "feedback") return;
+    pair.result = result;
+    card.querySelector("strong").textContent = result.message;
+    const button = card.querySelector("button");
+    button.disabled = false;
+    if (result.match) {
+      const part = result.after;
+      const start = part.first / 16000, end = part.last / 16000;
+      const locate = document.createElement("button");
+      locate.className = "btn retry-locate";
+      let undoVersion;
+      view.sync = () => {
+        const here = a === start && b === end, undo = undoVersion === version;
+        card.querySelector("small").textContent = here
+          ? (undo ? "已跳过开头 · " : "两遍对比 · ") + "正在看对上的这句"
+          : "下方是另一段 · 对比用的是 " + retryRange(part);
+        locate.hidden = here && !undo;
+        locate.textContent = undo ? "回到开头" : "看对上的这句";
+      };
+      locate.onclick = e => {
+        e.stopPropagation();
+        if (track !== take || !card.isConnected) return;
+        if (undoVersion === version) restoreSelection(true);
+        else if (a !== start || b !== end) choose(start, end);
+        $(".result-top h1").setAttribute("tabindex", "-1");
+        $(".result-top h1").focus();
+      };
+      card.append(locate);
+      card.classList.add("matched");
+      if (untouched && initial === version && start >= b && !playing && !paused && !action &&
+          pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take)) {
+        choose(start, end);
+        undoVersion = version;
+      }
+      view.sync();
+    }
+    button.onclick = e => {
+      e.stopPropagation();
+      retryDialog(result);
+    };
+  };
+  if (pair.result) render(pair.result);
+  else {
+    const stop = compareRetryClips(pair.before, retrySlice(take, 0, take.len), render);
+    cancelRetry = () => { watch.abort(); stop?.(); };
+  }
 }
 
 function showPhrases() {
@@ -4367,7 +4615,7 @@ function act(key) {
       startImport();
       break;
     case "quickRecord":
-      startQuickRecording();
+      startQuickRecording(false);
       break;
     case "pick":
       $("#choose").click();
