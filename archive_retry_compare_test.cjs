@@ -80,9 +80,9 @@ async function exercise(page) {
     await at('#cover').waitFor({state:'hidden'});
     await at('.feedback-page').waitFor();
   };
-  const retry = async mode => {
+  const retry = async (mode, start = '.retry-start, .result-retry') => {
     await page.evaluate(value => { useCase = value }, mode);
-    await click('.retry-start, .result-retry');
+    await click(start);
     await at('#quickFinish').waitFor();
     await page.waitForTimeout(2150);
     await click('#quickFinish');
@@ -99,7 +99,11 @@ async function exercise(page) {
   await at('#quickFinish').waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.retry-summary').count(), 0);
-  await retry('match');
+  await page.evaluate(() => testMic.mode = 'deny');
+  await click('.retry-start, .result-retry');
+  await at('#popup [data-act=quickRecord]').waitFor();
+  await page.evaluate(() => testMic.mode = 'ok');
+  await retry('match', '#popup [data-act=quickRecord]');
   assert.deepEqual(await page.evaluate(() => pairs), [5]);
   assert.match(await summary(), /更快.*更高/);
   assert.doesNotMatch(await summary(), /半音|音分/);
@@ -107,6 +111,9 @@ async function exercise(page) {
     await page.setViewportSize({width, height:768});
     assert(await at('.retry-summary').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   }
+  await click('.retry-locate');
+  assert.match(await at('.result-source').innerText(), /00:00\.10 – 00:01\.70/);
+  assert.deepEqual(await page.evaluate(() => pairs), [5]);
   await click('.retry-summary button');
   const dialog = at('.retry-listen');
   assert.match(await dialog.innerText(), /00:05\.10 – 00:07\.10/);
@@ -116,12 +123,16 @@ async function exercise(page) {
   assert.deepEqual(await page.evaluate(() => clips), [2, 1.6]);
   await click('[data-act=stopRetry]');
   assert.match(await dialog.innerText(), /已停止/);
+  assert.equal(await dialog.locator('.is-playing').count(), 0);
   await dialog.locator('select').selectOption('-1');
   assert.match(await dialog.innerText(), /相反/);
   await dialog.locator('select').selectOption('2');
   assert.match(await dialog.innerText(), /方向一致/);
   await dialog.locator("summary").click();
   assert.match(await dialog.innerText(), /125%.*\+2 个半音/);
+  await page.keyboard.press('Escape');
+  await click('.retry-summary button');
+  assert.equal(await dialog.locator('select').inputValue(), '2');
   await page.keyboard.press('Escape');
   await retry('real');
   assert.match(await summary(), /没找到足够/);

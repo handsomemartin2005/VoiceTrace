@@ -24,7 +24,7 @@ H CreateFileW(Str p,U a,U b,Sec*c,U d,U e,H f){
 }
 int ReadFile(H file,void*b,U cap,U*n,H x){
  if(file==(H)6){
-  const B*src=haveInstall==21?(const B*)"VoiceTrace/2.1\r\n":haveInstall==22?(const B*)"VoiceTrace/2.2\r\n":haveInstall==23?(const B*)"VoiceTrace/2.3\r\n":haveInstall==24?(const B*)"VoiceTrace/2.4\r\n":(const B*)"VoiceTrace/2.5\r\n";
+  const B*src=haveInstall==21?(const B*)"VoiceTrace/2.1\r\n":haveInstall==22?(const B*)"VoiceTrace/2.2\r\n":haveInstall==23?(const B*)"VoiceTrace/2.3\r\n":haveInstall==24?(const B*)"VoiceTrace/2.4\r\n":haveInstall==25?(const B*)"VoiceTrace/2.5\r\n":(const B*)"VoiceTrace/2.6\r\n";
   *n=sizeof(signature)-1;
   for(U i=0;i<*n;i++)((B*)b)[i]=src[i];
   if(haveInstall==99)((B*)b)[0]='!';
@@ -99,5 +99,5 @@ def run():
   f=Path(t)/'mock.c';f.write_text(stubs+'\n'+'\n'.join(defs))
   subprocess.run(['gcc','-I',str(P),'-mabi=ms','-mno-red-zone','-fshort-wchar','-ffreestanding','-Os',str(f),'-o',str(f.with_suffix(''))],check=True)
   subprocess.run([str(f.with_suffix(''))],check=True)
- print('PASS launcher source with mocked Win32, folder choice and cancellation, no writes before confirmation, write denial, private paths, relaunch, 2.1/2.2/2.3 upgrade to 2.4 and interrupted upgrade recovery, locked executable, foreign marker rejection, 4 component combinations, local startup, no download on basic, Unicode path, alternate port, error and cancellation.')
+ print('PASS launcher source with mocked Win32, folder choice and cancellation, no writes before confirmation, write denial, private paths, relaunch, 2.1/2.2/2.3/2.4 upgrade to 2.5 and interrupted upgrade recovery, locked executable, foreign marker rejection, 4 component combinations, local startup, no download on basic, Unicode path, alternate port, error and cancellation.')
 if __name__=='__main__':run()

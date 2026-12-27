@@ -1,8 +1,8 @@
-/* VoiceTrace 2.4 Windows x64 */
+/* VoiceTrace 2.5 Windows x64 */
 #include "winapi.h"
 #define BAD ((H)-1)
-#define APP L"声迹  VoiceTrace  2.4"
-#define CLASS L"VoiceTrace.Launcher.2.4"
+#define APP L"声迹  VoiceTrace  2.5"
+#define CLASS L"VoiceTrace.Launcher.2.5"
 #define PY L".runtime\\Scripts\\python.exe"
 #define UV L"uv.exe"
 #define PORT L"service.port"
@@ -97,7 +97,7 @@ static int trusted(B*buf,U n){
 #define MAXZIP (28*1024*1024)
 static int fetch(B *buf){
  int ok=0;H conn=0,req=0;
- H ws=WinHttpOpen(L"VoiceTrace/2.4",4,0,0,0);
+ H ws=WinHttpOpen(L"VoiceTrace/2.5",4,0,0,0);
  if(!ws)return 0;
  WinHttpSetTimeouts(ws,10000,12000,15000,25000);
  conn=WinHttpConnect(ws,L"files.pythonhosted.org",443,0);if(!conn)goto done;
@@ -161,7 +161,7 @@ static U work(H ignored){
  logHandle=CreateFileW(LOGFILE,0x40000000,3,&sa,2,128,0);
  Str err=L"无法写入安装日志。请检查磁盘空间和文件权限。";
  if(valid(logHandle)){
-  logText("VoiceTrace 2.4 | Windows x64 | local setup\n");
+  logText("VoiceTrace 2.5 | Windows x64 | local setup\n");
   err=enhanced();
   if(err&&!stopping){
    logText("\n");
@@ -188,7 +188,7 @@ static H button(Str text,U id,int x,int y,int w,int h,U type){
 static void controls(void){
 
  heading=label(L"声迹   VoiceTrace",26,19,315,43,head);
- label(L"2.4     /     WINDOWS   x64",387,31,186,29,small);
+ label(L"2.5     /     WINDOWS   x64",387,31,186,29,small);
  control(L"STATIC",L"",0,16,27,67,518,2,0);
  label(L"基础版",28,87,140,29,normal);
  label(L"离线使用，直接分析本机录音或歌曲。",28,116,344,27,small);
@@ -281,7 +281,7 @@ static I proc(H hwnd,U msg,Z wp,I lp){
 }
 void start(void){
  SetDefaultDllDirectories(0x800);
- H mutex=CreateMutexW(0,0,L"Local\\VoiceTraceLauncher-2.4");
+ H mutex=CreateMutexW(0,0,L"Local\\VoiceTraceLauncher-2.5");
  if(!mutex){MessageBoxW(0,L"无法确认启动器状态，请关闭旧版后重试。",APP,16);ExitProcess(1);}
  if(GetLastError()==183){
   H old=FindWindowW(CLASS,0);
@@ -289,19 +289,24 @@ void start(void){
   ExitProcess(0);
  }
  /* Hold all older launcher locks for the entire upgrade and service lifetime. */
+ H mutex24=CreateMutexW(0,0,L"Local\\VoiceTraceLauncher-2.4");
+ if(!mutex24||GetLastError()==183){
+  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.4 启动器，再打开 2.5。升级时请选择原安装目录。",APP,0x30);
+  ExitProcess(1);
+ }
  H mutex23=CreateMutexW(0,0,L"Local\\VoiceTraceLauncher-2.3");
  if(!mutex23||GetLastError()==183){
-  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.3 启动器，再打开 2.4。升级时请选择原安装目录。",APP,0x30);
+  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.3 启动器，再打开 2.5。升级时请选择原安装目录。",APP,0x30);
   ExitProcess(1);
  }
  H mutex22=CreateMutexW(0,0,L"Local\\VoiceTraceLauncher-2.2");
  if(!mutex22||GetLastError()==183){
-  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.2 启动器，再打开 2.4。升级时请选择原安装目录。",APP,0x30);
+  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.2 启动器，再打开 2.5。升级时请选择原安装目录。",APP,0x30);
   ExitProcess(1);
  }
  H legacyMutex=CreateMutexW(0,0,L"Local\\VoiceTraceLauncher-2.1");
  if(!legacyMutex||GetLastError()==183){
-  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.1 启动器，再打开 2.4。升级时请选择原安装目录。",APP,0x30);
+  MessageBoxW(0,L"请先停止增强服务并关闭声迹 2.1 启动器，再打开 2.5。升级时请选择原安装目录。",APP,0x30);
   ExitProcess(1);
  }
  comReady=CoInitializeEx(0,2)>=0;
@@ -332,5 +337,5 @@ void start(void){
   if(!IsDialogMessageW(window,&m)){TranslateMessage(&m);DispatchMessageW(&m);}
  }
  if(comReady)CoUninitialize();
- drop(legacyMutex);drop(mutex22);drop(mutex);ExitProcess(0);
+ drop(legacyMutex);drop(mutex22);drop(mutex23);drop(mutex24);drop(mutex);ExitProcess(0);
 }

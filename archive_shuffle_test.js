@@ -17,7 +17,7 @@ function queue(size, random) {
     dismissPhrases: null, track: tracks[0], redraw() {}, syncScope() {}, stop() {}, isDemo: () => false, span: () => 5, paint() {}, checkSelection() {},
     ic() {}, $: key => key === ".replaySelection" ? null : ({ setAttribute() {} }), start() {}, modal: () => ({ open: false })
   };
-  vm.runInNewContext(block('function openTrack(', 'function brush(') +
+  vm.runInNewContext(block('function switchDisc(', 'function brush(') +
     block('const orders = [', 'function showQueue('), p);
   p.setOrder(2);
   p.advance = () => {
