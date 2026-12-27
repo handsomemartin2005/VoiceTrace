@@ -20866,7 +20866,8 @@ function retryDialog(result) {
       setVolume(volume);
       control(false);
       status.textContent = "声音已恢复，点一下回听";
-      (match ? transport : cards[0]).focus();
+      // The paired replay can still be available without a tempo verdict.
+      (transport.hidden ? cards[0] : transport).focus();
       return;
     }
     if (button.dataset.act === "stopRetry") return stop();

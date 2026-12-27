@@ -176,7 +176,9 @@ async function orderedReplay(page) {
   assert.equal(await panel.locator('select').inputValue(), '1');
   assert(await both.evaluate(b => b === document.activeElement));
   assert.equal(await count(), 0, 'restoring never plays a recording');
-  await both.press('Enter');
+  // Use the restored focus, without Playwright focusing the button for us.
+  await page.keyboard.press('Enter');
+  await panel.locator('[data-replay="0"].is-playing').waitFor();
   await stop.waitFor();
   await stop.click();
   assert.equal(await count(), 1);
