@@ -3743,7 +3743,7 @@ function zoomTo(k) {
   offset = mid - span() / 2;
   redraw();
 }
-function collectionAudition(panel, statusSelector) {
+function collectionAudition(panel, statusSelector, { softenCuts = false } = {}) {
   pause();
   const d = modal();
   const events = new AbortController(), options = { signal: events.signal };
@@ -3782,6 +3782,18 @@ function collectionAudition(panel, statusSelector) {
     const ac = engine(), node = ac.createBufferSource();
     node.buffer = ac.createBuffer(1, samples, 16000);
     node.buffer.copyToChannel(x.subarray(first, first + samples), 0);
+    // Only taper the edges cut from inside the take. Leave analysis samples,
+    // the untouched ends and both playback clocks alone.
+    const cutEnd = first + samples < x.length;
+    if (softenCuts && (first || cutEnd)) {
+      const data = node.buffer.getChannelData(0);
+      const n = Math.min(64, Math.max(1, Math.floor(samples / 2))); // 4 ms at 16 kHz
+      for (let i = 0; i < n; i++) {
+        const w = .5 - .5 * Math.cos(Math.PI * i / n);
+        if (first) data[i] *= w;
+        if (cutEnd) data[samples - 1 - i] *= w;
+      }
+    }
     node.loop = repeat;
     node.connect(gain);
     node.onended = () => {
@@ -3846,7 +3858,7 @@ function retryDialog(result) {
       </details>` : ""}
   </section>`);
   const panel = $(".retry-listen");
-  const player = collectionAudition(panel, "[role=status]");
+  const player = collectionAudition(panel, "[role=status]", { softenCuts: true });
   const cards = [...panel.querySelectorAll("[data-replay]")];
   const transport = panel.querySelector(".retry-transport"), status = panel.querySelector("[role=status]");
   let active, frame, gap;
