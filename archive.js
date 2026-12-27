@@ -724,13 +724,29 @@ function bottom() {
 let seekPreview = null;
 // The whole-song job is separate from selection analysis. Results never enter favorites.
 let mixJob = null, mixRows = null, mixSource = null;
+// Same note names, octaves and default as the classic highEntry picker.
+// This setting belongs only to the whole-song map in this page.
+const mixEntries = [60, 62, 64, 65, 66, 67, 68, 69, 70, 71, 72];
+const defaultMixEntry = 67;
+let mixEntry = defaultMixEntry;
+function setMixEntry(event) {
+  const note = Number(event.target.value);
+  if (!mixEntries.includes(note) || note === mixEntry) return;
+  mixEntry = note;
+  clearMixMap();
+  updateMixButton();
+  redraw();
+  say("从 " + pitch(note) + " 起，点「标记混声」重新扫描");
+}
 function clearMixMap() {
   mixJob?.terminate();
   mixJob = mixRows = null;
 }
 function mixSegments(highs, duration) {
   const registers = new Set(["reg.mix", "reg.head_mix", "reg.chest_mix"]);
-  return highs.filter(row => registers.has(row.mix?.reg) &&
+  // The engine also evaluates relative highs below the chosen note.
+  // Only mark candidates at the requested absolute level or above.
+  return highs.filter(row => registers.has(row.mix?.reg) && row.mix.trigger !== "相对音区" &&
     Number.isFinite(row.start) && Number.isFinite(row.end) &&
     row.start >= 0 && row.end <= duration + .000001 && row.end > row.start)
     .sort((l, r) => l.start - r.start);
@@ -743,6 +759,7 @@ function updateMixButton() {
 }
 function showMixMap() {
   pop("整曲混声候选", `<section class="mixMap">
+    <div class="mixRange">从 ${pitch(mixEntry)} 起，包含这个音。音高只决定查找范围。</div>
     <p>${isDemo() ? "合成示范仅供体验。" : track.mode === "mix" ? "伴奏或和声可能干扰判断。" : ""}
     ${mixRows.length ? "点击绿色候选，前后各多听 1 秒，只播一遍。选区仍是标记的那一段。" :
       "未找到依据充分的混声片段。请尝试人声更清晰的录音。"}</p>
@@ -760,9 +777,9 @@ function markWholeSong() {
     return;
   }
   if (mixRows) return showMixMap();
-  const source = track;
+  const source = track, entryNote = mixEntry;
   let job;
-  const current = () => source === track && job === mixJob;
+  const current = () => source === track && job === mixJob && entryNote === mixEntry;
   const fail = () => {
     if (job && !current()) return;
     clearMixMap();
@@ -792,7 +809,7 @@ function markWholeSong() {
     };
     // Copy on postMessage. Transferring the original would detach the player buffer.
     job.postMessage({ recheck: true, first: 0, x: source.x, mode: source.mode || "dry",
-      entryNote: 67, ctx: {source: "take-" + index, bpm: source.bpm}, words: [], score: [] });
+      entryNote, ctx: {source: "take-" + index, bpm: source.bpm}, words: [], score: [] });
   } catch { fail(); }
 }
 function studio() {
@@ -832,7 +849,13 @@ function studio() {
  </div></div>
  <div class="digest" aria-live="polite"></div>`;
   $(".albumtop > .row:last-child").insertAdjacentHTML("afterbegin",
-    '<button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>');
+    `<div class="mixEntry">
+      <label>起始音<select id="mixEntry" aria-label="自动分析混声的起始音">
+        ${mixEntries.map(n => `<option value="${n}"${mixEntry === n ? " selected" : ""}>${pitch(n)}${n === defaultMixEntry ? " · 默认" : ""}</option>`).join("")}
+      </select></label>
+      <button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>
+    </div>`);
+  $("#mixEntry").onchange = setMixEntry;
   updateMixButton();
   bindStudioMode();
   showQueueSelection(queueSelection);
