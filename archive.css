@@ -3863,9 +3863,9 @@ body:has(#cover[open]) { overflow: hidden }
   white-space: nowrap;
   text-decoration: none;
 }
-#startImport { background: var(--accent); color: #261815 }
-#startImport:hover { background: #ffc49c }
-#startImport:focus-visible { outline-offset: 4px }
+#cover #startImport { background: var(--accent); color: #261815 }
+#cover #startImport:hover { background: #ffc49c }
+#cover #startImport:focus-visible { outline-offset: 4px }
 .startIntro small { font-size: 13px; color: #abb0bc; gap: 7px; margin-top: 21px }
 .startIntro small .ic { width: 16px; height: 16px }
 .startSample { position: relative; isolation: isolate; padding-top: 76px }
@@ -3891,7 +3891,7 @@ body:has(#cover[open]) { overflow: hidden }
 .stamp { inset: 27%; box-shadow: 0 0 0 5px #171415 }
 .centerArt { width: 100%; border-radius: 50% }
 .stamp i { inset: 46%; background: #17181d; border: 1px solid #f4dbaf }
-#startDemo {
+#cover #startDemo {
   display: block;
   width: 100%;
   white-space: normal;
@@ -3903,7 +3903,7 @@ body:has(#cover[open]) { overflow: hidden }
   background: linear-gradient(122deg, #2a2b33 5%, #20212a 62%, #24222a);
   box-shadow: 0 38px 64px -32px #000a, inset 0 1px #ffffff10;
 }
-#startDemo:hover { border-color: #ffbd9188 }
+#cover #startDemo:hover { border-color: #ffbd9188 }
 .sampleArt { width: 52px; aspect-ratio: 1; border-radius: 10px }
 .coverTrack { display: grid; min-width: 0; color: #bbc0c9; font-size: 13px; gap: 3px }
 .coverTrack b { font: 650 17px/1.4 var(--type); color: #fff7ea; overflow: hidden; text-overflow: ellipsis }
@@ -3916,7 +3916,7 @@ body:has(#cover[open]) { overflow: hidden }
 @media (max-width: 1150px) {
   .jacket { width: 92%; gap: 3% }
   .startChoices > * { font-size: 15px; min-height: 54px; padding: 0 14px }
-  #startDemo { padding: 20px 20px 0 }
+  #cover #startDemo { padding: 20px 20px 0 }
   .startSample { padding-top: 50px }
   .sampleFoot { font-size: 14px }
 }
@@ -3944,7 +3944,7 @@ body:has(#cover[open]) { overflow: hidden }
   .startIntro small { font-size: 12px }
   .startChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 9px }
   .startChoices > * { min-height: 50px; padding: 0 5px; font-size: 14px; gap: 5px }
-  #startDemo { padding: 17px 16px 0; border-radius: 17px }
+  #cover #startDemo { padding: 17px 16px 0; border-radius: 17px }
   .sampleArt { width: 43px }
   .coverTrack, .sampleGraph, .sampleLabel { font-size: 12px }
   .coverTrack b { font-size: 16px }
@@ -3996,6 +3996,65 @@ body:has(#cover[open]) { overflow: hidden }
   to { opacity: 1; transform: none }
 }
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
+
+/* Keep the record as the first screen. Practice shortcuts remain available
+   above the cabinet, including on a phone without hover. */
+.discActions {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  background: #14161c70;
+}
+.discActions button {
+  min-height: 42px;
+  padding: 0 clamp(9px, .9vw, 20px);
+  gap: 7px;
+  font-size: clamp(13px, 1vw, 18px);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.discActions button + button { border-left: 1px solid var(--hair) }
+.discActions #startRecord { color: var(--brand) }
+.discActions .ic { width: 1.2em; height: 1.2em }
+.discActions button:hover { background: #ffb07014; color: var(--brand) }
+.discActions button:focus-visible { outline-offset: -3px }
+@media (min-width: 901px) and (max-width: 1330px) {
+  header:has(.discActions) .page-route span:last-of-type,
+  header:has(.discActions) [data-act=settings] span { display: none }
+  header:has(.discActions) nav { width: 40% }
+  header:has(.discActions) .mast strong { font-size: 25px }
+  .discActions button { gap: 4px; padding: 0 7px }
+}
+@media (min-width: 901px) and (max-width: 1070px) {
+  header:has(.discActions) .page-route { gap: 0 }
+  header:has(.discActions) nav { width: 39% }
+  header:has(.discActions) nav i, .discActions :not(#startRecord) .ic { display: none }
+  header:has(.discActions) nav :is(button, a) { font-size: 13px }
+}
+@media (max-width: 900px) {
+  header.spread:has(.discActions) { height: 140px; padding-bottom: 6px }
+  .discActions { grid-column: 1 / -1; grid-row: 3; justify-self: stretch }
+  .discActions button { flex: 1; min-height: 44px; padding: 0 2px; gap: 4px }
+  body[data-screen=home] .cabinet { height: calc(min(80vw, 460px) + 54px) }
+}
+@media (max-width: 365px) {
+  header:has(.discActions) [data-act=import] .ic { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-screen=home]:not(.quiet) .case .glass { overflow: hidden }
+  body[data-screen=home]:not(.quiet) .case .glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(114deg, transparent 34%, #fff3 45%, #fff0 50%, #fff2 52%, transparent 61%);
+    animation: sleeve-glint .78s cubic-bezier(.18,.66,.38,1) both;
+  }
+}
+@keyframes sleeve-glint {
+  from { transform: translateX(-85%) }
+  to { transform: translateX(85%) }
+}
 .catalog { z-index: 3; bottom: 3% }
 [data-act=previewDiscs] { display: none }
 @media (max-width: 900px) {
@@ -4415,6 +4474,61 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .page-route [data-act=pageUp] .ic { rotate: -90deg }
 .page-route [data-act=pageDown] .ic { rotate: 90deg }
 .lyTop b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+/* A retry is tied to its own recording, separate from the current phrase. */
+.retry-summary, .retry-clips, .retry-listen label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.retry-summary {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #ffad7429;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #ffac7419, #ffac7406);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.retry-summary > div { flex: 1 1 180px }
+.retry-summary small, .retry-clips small {
+  display: block;
+  color: var(--mid);
+  font-size: 13px;
+  font-weight: normal;
+}
+.retry-summary small { color: var(--brand); margin-bottom: 3px }
+.retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
+.retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
+.retry-listen .btn small { margin-top: 5px }
+.retry-listen :is(summary, .labelBtn, select), .retry-summary .btn { min-height: 44px }
+.retry-listen summary { color: var(--sub); padding-top: 10px }
+.retry-listen .is-playing { color: var(--brand); border-color: currentColor; background: #ff986414 }
+.retry-summary .retry-locate { color: var(--brand); border-color: transparent }
+.retry-summary .retry-locate[hidden] { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-listen .is-playing .ic { animation: retry-pulse .36s ease-out }
+  body:not(.quiet) .retry-summary.matched strong { animation: retry-reveal .24s ease-out }
+  body:not(.quiet) .retry-summary .btn { transition: background-color .16s, border-color .16s }
+}
+@keyframes retry-reveal { from { opacity: .35 } }
+.retry-summary .btn { border-radius: 11px }
+.retry-summary.matched .btn:first-of-type {
+  background: #ffac7419; border-color: #ffac7466; color: var(--ink);
+}
+.retry-summary.matched .btn:is(:hover,:focus-visible) { background: #ffac7433 }
+.retry-summary .btn:active { background: #ffac7444
+}
+@keyframes retry-pulse { 50% { transform: scale(1.25) } }
+.retry-listen [role=status] { color: var(--brand); font-size: 14px }
+.retry-listen .retry-goal { margin: 10px 0 }
+@media (max-width: 570px) {
+  .retry-summary { padding: 12px; gap: 8px; margin: 10px 0 12px }
+  .retry-summary > div { flex-basis: 100% }
+  .retry-summary .btn { flex: 1 1 0; padding: 5px 3px; font-size: 14px; justify-content: center }
+  .retry-listen label select { width: 100% }
+}
 .feedback-page {
   width: min(1100px, 92vw);
   margin: 0 auto 32px;
@@ -4444,6 +4558,46 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .feedback-copy p { margin: 9px 0; color: var(--mid); line-height: 1.65 }
 .feedback-copy .hear { margin: 0; padding: 6px 0; color: var(--brand) }
 .feedback-copy .labelBtn { font-size: 14px }
+.practice-pick[hidden] { display: none }
+.practice-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 14px 16px;
+  margin: 14px 0 18px;
+  border-radius: 14px;
+  border: 1px solid #ff896532;
+  background: linear-gradient(105deg, #ff89651b, #ff896509);
+  color: var(--mid);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.practice-pick > div:first-child { flex: 1 1 230px }
+.pick-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px }
+.pick-heading strong { color: var(--ink); font-size: 15px }
+.pick-heading button { min-height: 44px; min-width: 64px; color: var(--mid); font-size: 13px; text-decoration: underline }
+.practice-pick .num { color: var(--brand); white-space: nowrap; font-size: 14px; margin-left: 6px }
+.practice-pick p { margin: 4px 0 0; text-wrap: pretty }
+.pick-actions { display: flex; gap: 8px }
+.pick-actions button {
+  flex: 1;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #ffffff10;
+  color: var(--ink);
+  gap: 5px;
+}
+.pick-actions .ic { width: 16px }
+.pick-actions button:first-child { background: var(--brand); color: #271613; font-weight: 650 }
+.pick-actions button:hover { filter: brightness(1.12) }
+@media (max-width: 650px) {
+  .practice-pick { padding: 10px; margin: 10px 0 12px }
+  .pick-actions { width: 100% }
+  .pick-actions button { padding: 0 6px }
+}
 .feedback-plan .row { margin-top: 20px; flex-wrap: wrap }
 
 /* Keep the imported take's selected phrase and next action together. */
@@ -4975,3 +5129,160 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 }
 .startIntro h1 { letter-spacing: .035em; line-height: 1.18 }
 .discPrint g text:first-child { letter-spacing: 3px; font-size: 29px }
+/* The mode belongs to this page session. Other screens keep their own navigation. */
+.editor .studio-mode {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--base);
+}
+.editor .studio-mode button {
+  min-height: 36px;
+  min-width: 60px;
+  border-radius: 7px;
+  color: var(--mid);
+  font-size: 14px;
+}
+.editor .studio-mode [aria-pressed=true] {
+  background: var(--gold);
+  color: var(--base);
+  font-weight: 650;
+}
+.editor .albumtop > .row:first-child { flex: 1; min-width: 0 }
+.editor .albumtop > .row:last-child { flex: none }
+.editor[data-studio-mode=beginner] :is(
+  header .page-route, .mast small, header nav a, header [data-act=marks],
+  .albumtop .album, .albumtop .badge, .albumtop .meta span:not(:first-child),
+  .albumtop .export, .albumtop [data-act=phrases],
+  .albumtop [data-act=mixMap], .albumtop .mixEntry,
+  .tools .zoom, .tools .divider, .tools [data-act=ref], .tools [data-act=focusRange],
+  .ruler [data-act=only], .ruler [data-act=context], .ruler [data-act=save], .ruler .divider,
+  footer .trackNav, footer .volume .divider,
+  footer [data-act=order], footer [data-act=singToggle], footer [data-act=queue]
+) { display: none }
+.editor[data-studio-mode=beginner] header.spread {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+  padding-block: 0;
+}
+.editor[data-studio-mode=beginner] header nav { width: auto; gap: clamp(12px, 3vw, 48px) }
+.editor[data-studio-mode=beginner] .albumtop .text { flex: 1; min-width: 0 }
+.editor[data-studio-mode=beginner] .albumtop .btn { min-height: 44px; padding-inline: 12px }
+.editor[data-studio-mode=beginner] .albumtop .btn span { display: inline }
+.editor[data-studio-mode=beginner] .albumtop [data-act=feedback] { color: var(--gold) }
+.editor[data-studio-mode=beginner] .tools [data-act=fit] {
+  width: auto;
+  padding: 0 9px;
+  gap: 5px;
+  color: var(--ink);
+}
+.editor[data-studio-mode=beginner] .tools [data-act=fit]::after { content: "看全曲"; font-size: 13px }
+.editor[data-studio-mode=beginner] .ruler .listen {
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.editor[data-studio-mode=beginner] .ruler [data-act=studioOnce] {
+  background: var(--brand);
+  color: var(--base);
+  border-color: var(--brand);
+}
+/* The ruler already plays this exact selection. Keep an ongoing preview reachable. */
+.editor[data-studio-mode=beginner] .digest .same-clip:not(.listening) { display: none }
+.editor[data-studio-mode=beginner] .digest {
+  background: linear-gradient(115deg, #ffb67c08, transparent 52%, #88dab306);
+}
+.editor[data-studio-mode=beginner] .digest .cap :is(.hear, .hint) {
+  min-height: 44px;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editor:not(.quiet)[data-studio-mode=beginner] .digest .cap button {
+    transition: background-color .16s, color .16s, transform .16s;
+  }
+  .editor:not(.quiet)[data-studio-mode=beginner] .digest .cap button:active { transform: scale(.97) }
+}
+/* Only the three-column report has a separate classification and raw measurements.
+   Keep the compact report's plain-language evidence and practice tips intact. */
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) {
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 20px;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:first-child {
+  order: 3;
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:first-child .cap {
+  font-size: 0;
+  gap: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) section:nth-child(2) {
+  border: none;
+  padding-left: 0;
+}
+.editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) :is(
+  section:first-child > :not(.cap), section:first-child .cap > .ic,
+  section:nth-child(2) > p, [data-act=practice]
+) { display: none }
+@media (max-width: 900px) {
+  .editor .albumtop:has(.studio-mode) {
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: 8px;
+  }
+  .editor .studio-mode button { min-width: 48px; min-height: 44px }
+  .editor .albumtop:has(.studio-mode) > .row:first-child { flex: auto; gap: 8px }
+  .editor .albumtop:has(.studio-mode) > .row:last-child { justify-content: flex-end }
+  .editor[data-studio-mode=beginner] .albumtop > .row:last-child { display: flex }
+  .editor[data-studio-mode=beginner] .albumtop .btn { flex: 1 }
+  .editor[data-studio-mode=beginner] .ruler { flex-wrap: wrap }
+  .editor[data-studio-mode=beginner] .ruler > .row:last-child { flex: 1; justify-content: end }
+  .editor[data-studio-mode=beginner] .chart { height: clamp(170px, 22dvh, 220px) }
+}
+@media (max-width: 650px) {
+  .editor[data-studio-mode=beginner] header .mast strong { font-size: 16px }
+  .editor[data-studio-mode=beginner] header.spread { height: 50px; gap: 6px }
+  .editor[data-studio-mode=beginner] header nav { gap: 8px }
+  .editor[data-studio-mode=beginner] header nav button { font-size: 12px; padding-inline: 2px }
+  .editor[data-studio-mode=beginner] header nav i { display: none }
+  .editor[data-studio-mode=beginner] .ruler > .row:last-child { flex-basis: 100% }
+  .editor[data-studio-mode=beginner] .ruler .listen { flex: 1; padding-inline: 4px }
+  .editor[data-studio-mode=beginner] .digest:has(section:nth-child(3)) {
+    grid-template-columns: 1fr;
+    padding-top: 14px;
+  }
+}
+
+/* Keep both listen buttons above the fixed player on short portrait screens. */
+@media (max-width: 560px) and (max-height: 655px) {
+  .editor[data-studio-mode=beginner] header.spread { height: 44px }
+  .editor[data-studio-mode=beginner] .albumtop { padding-block: 2px; gap: 2px; margin-block: 0 }
+  .editor[data-studio-mode=beginner] .studio-mode { padding: 0 }
+  .editor[data-studio-mode=beginner] .console .tools { padding-block: 3px; row-gap: 2px }
+  .editor[data-studio-mode=beginner] .over { height: 34px }
+  .editor[data-studio-mode=beginner] .console .chart { height: clamp(120px, calc(100dvh - 446px), 170px) }
+  .editor[data-studio-mode=beginner] .ruler { padding-block: 4px; row-gap: 4px }
+}
+
+/* Long local titles must shrink before the mode switch, even at 320px. */
+.editor .albumtop:has(.studio-mode) .text,
+.editor .albumtop:has(.studio-mode) .text > .row { min-width: 0 }
+@media (max-width: 900px) {
+  .editor .albumtop:has(.studio-mode) > .row { width: 100%; min-width: 0 }
+  .editor .albumtop:has(.studio-mode) > .row:first-child { flex-wrap: nowrap }
+  .editor .albumtop:has(.studio-mode) h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  .editor[data-studio-mode=pro] .albumtop .studio-actions { flex-wrap: wrap }
+  .editor[data-studio-mode=pro] .albumtop .studio-actions .btn { min-width: 0; padding-inline: 4px }
+}

@@ -412,6 +412,29 @@ function verticalNav() {
 function head() {
   $("header").innerHTML =
     `<button data-act="cover" class="mast" title="返回练习首页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
+  if (page === "home" && location.hash !== "#cover") {
+    const nav = $("header nav");
+    const add = nav.querySelector("[data-act=import]");
+    add.lastChild.textContent = "添加音轨";
+    add.title = "添加后留在唱片档案";
+    nav.insertAdjacentHTML("beforebegin", `<div class="discActions" role="group" aria-label="直接开始练习">
+      <button id="startRecord">${ic("mic")}录清唱</button>
+      <button id="startImport" title="导入后直接查看练习反馈">${ic("up")}导入练习</button>
+      <button id="startDemo">${ic("head")}5 秒示范</button>
+    </div>`);
+    $(".discActions").onclick = event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      event.stopPropagation();
+      if (button.id === "startDemo") return startPitchLesson();
+      if (button.id === "startRecord") startQuickRecording();
+      else startImport();
+      // Only this entry point opens feedback on success. Adding a track to
+      // the archive or cancelling a dialog must leave its context intact.
+      const step = modal().querySelector("#upload, .quickActions");
+      if (step) step.dataset.practice = "true";
+    };
+  }
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -781,7 +804,7 @@ function studio() {
         <div class="meta"><span>${tm(track.len)}</span><span>${demo ? "合成练声" : track.mode === "dry" ? "清唱" : "带伴奏"}</span></div>
       </div></div>
       <div class="row studio-actions">
-        ${demo ? "" : bt("feedback", "回到练习", "left", "btn", true)}
+        ${bt("feedback", "回到练习", "left", "btn", true)}
         ${bt("sing", "跟着唱", "head", "btn", true)}
         ${bt("phrases", "乐句列表", "list", "btn optional", true)}
         ${bt("export", "导出报告", "up", "btn export", true)}
@@ -811,17 +834,51 @@ function studio() {
   $(".albumtop > .row:last-child").insertAdjacentHTML("afterbegin",
     '<button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>');
   updateMixButton();
+  bindStudioMode();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
+}
+
+// Keep the same chart, playback source and analysis job in both layouts.
+function bindStudioMode() {
+  const top = $(".albumtop");
+  top.firstElementChild.insertAdjacentHTML("beforeend", `<div class="studio-mode" role="group" aria-label="工作台模式">
+    <button data-layout="beginner" title="只看练习常用的功能">新手</button>
+    <button data-layout="pro" title="显示缩放、乐句、导出等完整工具">专业</button>
+  </div>`);
+  const choices = all(".studio-mode button");
+  const guide = $("#chartGuide span"), proGuide = guide?.textContent;
+  const overview = $(".over"), proTitle = overview.title;
+  function select(layout) {
+    document.body.dataset.studioMode = layout;
+    for (const choice of choices) choice.setAttribute("aria-pressed", String(choice.dataset.layout === layout));
+    overview.title = layout === "beginner" ? "点击上图找位置" : proTitle;
+    if (guide) guide.textContent = layout === "beginner" ? overview.title : proGuide;
+  }
+  select(document.body.dataset.studioMode || "beginner");
+  for (const choice of choices) choice.onclick = () => {
+    if (choice.dataset.layout === document.body.dataset.studioMode) return;
+    $(".chart .hover").hidden = true;
+    select(choice.dataset.layout);
+    redraw();
+  };
+
 }
 const modal = () => $("#popup");
 let dismissPhrases;
 function pop(title, body) {
   dismissPhrases?.();
   let d = modal();
+  // Keep the destination only when replacing a step of the same open
+  // practice dialog, including permission errors and retry via import.
+  const practice = d.open && d.querySelector("[data-practice]");
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
+  if (practice) {
+    const step = d.querySelector("#upload, .quickActions");
+    if (step) step.dataset.practice = "true";
+  }
   if (!d.open) d.showModal();
 }
 function phraseRange(i) {
@@ -972,6 +1029,8 @@ function practicePage() {
 }
 
 function practiceSummary(d) {
+  // A failed selection has no verdict. Continue with other candidates.
+  if (d && pendingPick?.version === version) pendingPick.selected?.();
   const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
   const standard = a === part * 5 && b === Math.min(a + 5, track.len);
   $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
@@ -1001,11 +1060,10 @@ function practiceSummary(d) {
   } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
   controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
   if (typeof startQuickRecording === "function") {
-    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}再唱一次</button>`);
+    controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}${d.short ? "重新录一段" : "再唱一次"}</button>`);
     $(".result-retry").onclick = e => {
       e.stopPropagation();
-      pause();
-      startQuickRecording();
+      startQuickRecording(!d.short);
     };
   }
   syncPracticeButtons();
@@ -1077,6 +1135,185 @@ function feedbackSummary(d) {
          d.unavailable || !d.spot ? bt("studio", "返回工作台选段", "studio", "hear", true) :
          bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
 }
+// Only the section Worker can establish a finding. Imported pitch frames
+// merely schedule up to four five-second checks across the voiced material.
+function practiceCandidates(take) {
+  const blocks = [];
+  for (let first = 0; first + 16000 <= take.x.length; first += 80000) {
+    const last = Math.min(first + 80000, take.x.length);
+    let voiced = 0;
+    for (let i = first / 160; i * 160 < last; i++) if (take.frames[i]?.f > 0) voiced++;
+    if (voiced) blocks.push({ first, last, voiced });
+  }
+  const slots = [];
+  blocks.forEach((block, i) => {
+    const slot = Math.floor(i * Math.min(4, blocks.length) / blocks.length);
+    if (!slots[slot] || slots[slot].voiced < block.voiced) slots[slot] = block;
+  });
+  return slots;
+}
+
+const practicePicks = new WeakMap();
+const viewedTakes = new WeakSet();
+let pendingPick;
+function pickReason(out) {
+  if (!out.eligibility?.referenceRanges?.length || out.metrics?.clipped !== false) return;
+  const issue = out.guidance?.issues?.[0];
+  const reasons = {
+    breath: "长音中间有几次变轻，听听是不是想这样唱。",
+    pressed: "声音突然变重了，听听前后的差别。",
+    accent: "这里突然变响了，听听重音是不是落在想强调的字上。",
+    transition: "声音突然变亮或变暗，听听是不是刚好换了字。",
+    drift: "长音的高低有变化，听听开头和结尾。",
+    power: "高音的轻重值得对比，听听唱上去时的变化。",
+    air: "这里的气声比较明显，听听是不是想要的效果。",
+  };
+  if (issue && Object.hasOwn(reasons, issue.kind) && Number.isFinite(issue.priority) &&
+      issue.start >= out.start && issue.end <= out.end && issue.start < issue.end)
+    return { reason: reasons[issue.kind], priority: issue.priority };
+  return { reason: "这段有连续的声音，适合跟唱一遍。", priority: -1 };
+}
+
+function syncPracticePick() {
+  if (pendingPick && pendingPick.version !== version) pendingPick.cancel();
+  const pick = practicePicks.get(track);
+  if (!pick) return;
+  const undo = $(".practice-pick [data-pick-undo]");
+  if (undo && Number(undo.dataset.pickUndo) !== version) undo.remove();
+  const panel = $(".practice-pick");
+  if (!panel) return;
+  const same = a === pick.start && b === pick.end;
+  // A neutral recommendation of this exact phrase would duplicate the
+  // main controls. Retain an undo action or the button the singer just used.
+  if (!same) delete panel.dataset.chosen;
+  panel.hidden = same && pick.priority < 0 && !panel.dataset.chosen && !undo?.isConnected;
+  const current = same && (playing || (paused && pos < until - .001));
+  for (const button of all(".practice-pick [data-pick]")) {
+    const repeat = button.dataset.pick === "loop";
+    const active = current && (repeat ? action === "range" && loop : action === "once");
+    const label = active ? (playing ? "暂停" : "继续") + (repeat ? "循环" : "试听") : repeat ? "循环练习" : "听这段";
+    button.classList.toggle("listening", active);
+    if (button.textContent === label) continue;
+    button.innerHTML = ic(active && playing ? "pause" : repeat ? "repeat" : "play") + label;
+  }
+}
+
+function offerPracticePick(firstView) {
+  const take = track;
+  // The existing result already covers this entire take.
+  if (a === 0 && b === take.len && take.len <= 5) return;
+  if (isDemo() || take.mode !== "dry" || take.x.length < 16000 ||
+      (typeof hasRetryPair === "function" && hasRetryPair(take))) return;
+  const host = $(".local-result .result-source, .feedback-plan h1");
+  if (!host) return;
+  const panel = document.createElement("aside");
+  panel.className = "practice-pick";
+  panel.setAttribute("aria-label", "推荐练习");
+  function render(pick, skipped = false) {
+    if (!pick) return panel.remove();
+    panel.innerHTML = `<div><div class="pick-heading">
+      <strong>推荐 <span class="num">${tm(pick.start)} – ${tm(pick.end, !Number.isInteger(pick.end))}</span></strong>
+      ${skipped ? `<button data-pick-undo="${version}">回到开头</button>` : ""}</div>
+      <p>${esc(pick.reason)}</p></div><div class="pick-actions">
+      <button data-pick="listen"></button><button data-pick="loop"></button></div>`;
+    panel.onclick = e => {
+      if (!panel.isConnected || track !== take) return;
+      if (e.target.closest("[data-pick-undo]")) return restoreSelection(true);
+      const button = e.target.closest("[data-pick]");
+      if (!button) return;
+      if (button.classList.contains("listening")) return play();
+      panel.dataset.chosen = "true";
+      if (a !== pick.start || b !== pick.end) choose(pick.start, pick.end);
+      if (button.dataset.pick === "loop") act("practice");
+      else start(a, b, "once", a);
+    };
+    syncPracticePick();
+  }
+  const cached = practicePicks.get(take);
+  if (cached === null) return;
+  host.after(panel);
+  if (cached) return render(cached);
+  const blocks = practiceCandidates(take);
+  if (!blocks.length) {
+    practicePicks.set(take, null);
+    return panel.remove();
+  }
+  panel.textContent = "正在挑选可以跟唱的片段…";
+  // Only a fresh, untouched landing can skip a pitchless opening. Even a
+  // dismissed dialog or a seek back to zero counts as user interaction.
+  let untouched = firstView && a === 0 && b === 5 && take.frames.slice(0, 500).every(frame => frame.f === 0);
+  const watch = new AbortController();
+  if (untouched) for (const event of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(event, () => { untouched = false; }, { capture: true, passive: true, signal: watch.signal });
+  const source = "practice-pick-" + index;
+  let probe, best = null;
+  const job = pendingPick = { version, cancel };
+  const timeout = setTimeout(cancel, 15000);
+  function stopProbe() {
+    watch.abort();
+    clearTimeout(timeout);
+    probe?.terminate();
+    if (pendingPick === job) pendingPick = null;
+  }
+  function cancel() {
+    stopProbe();
+    panel.remove();
+  }
+  function next() {
+    if (!blocks.length) {
+      stopProbe();
+      practicePicks.set(take, best);
+      const skip = untouched && best && best.start > 0 && !action && !playing && !paused &&
+        pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take);
+      // Go through the regular selection and undo history. Never promote a
+      // background report or trigger playback on the user's behalf.
+      if (skip) choose(best.start, best.end);
+      render(best, skip);
+      return;
+    }
+    try {
+      if (!probe) {
+        probe = makeWorker();
+        probe.onerror = probe.onmessageerror = cancel;
+        probe.onmessage = received;
+      }
+      const { first, last } = blocks[0];
+      const x = take.x.slice(first, last);
+      probe.postMessage({ x, first, mode: take.mode, recheck: true, entryNote: 67,
+        ctx: { source, bpm: take.bpm }, words: [], score: [] }, [x.buffer]);
+    } catch { cancel(); }
+  }
+  function rank(out) {
+    const result = out && pickReason(out);
+    if (result && (!best || result.priority > best.priority))
+      best = { start: out.start, end: out.end, ...result };
+  }
+  function received({ data }) {
+    if (pendingPick !== job) return;
+    if (data.error || take !== track || job.version !== version || !panel.isConnected || page !== "feedback")
+      return cancel();
+    const out = data.out;
+    if (!out) return;
+    const { first, last } = blocks.shift();
+    if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 || out.end !== last / 16000)
+      return cancel();
+    rank(out);
+    next();
+  }
+  // The landing selection is already being checked on these exact samples.
+  // Reuse its verdict once, never a stored report on a later selection.
+  if (firstView && worker && blocks[0].first / 16000 === a && blocks[0].last / 16000 === b) {
+    blocks.shift();
+    job.selected = out => {
+      job.selected = null;
+      if (pendingPick !== job || take !== track || job.version !== version || !panel.isConnected)
+        return cancel();
+      if (out?.mode === take.mode) rank(out);
+      next();
+    };
+  } else next();
+}
+
 function paint() {
   browseLine = null;
   if (rounds && page !== "sing") stop();
@@ -1088,7 +1325,7 @@ function paint() {
   }
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
-  if (previous && location.hash !== viewHashes[page])
+  if (previous && location.hash !== viewHashes[page] && !(page === "home" && !location.hash))
     history.pushState(page === "sing" ? { singOrigin } : null, "", viewHashes[page]);
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
@@ -1096,11 +1333,17 @@ function paint() {
   discPalette(track);
   head();
   bottom();
+  pendingPick?.cancel();
+  const firstView = !viewedTakes.has(track);
+  viewedTakes.add(track);
   if (page === "studio") studio();
-  else if (page === "feedback") feedbackPage();
-  else deck();
+  else if (page === "feedback") {
+    feedbackPage();
+    offerPracticePick(firstView);
+  } else deck();
   sync();
   if (page === "studio" || page === "feedback") bindDesk();
+  showRetry();
   window.scrollTo(0, 0);
   if (!pageTransition && previous && previous !== page) {
     const studioChange = !screens.includes(previous) || !screens.includes(page);
@@ -1446,11 +1689,12 @@ function readout() {
     : d.unavailable || !d.spot || all(".ruler [data-act=studioLoop]").length ? "" : bt("practice", "循环练这一句", "repeat", "hear", true);
   // The clip includes some lead-in. Label the actual event, as in the detail view.
   const at = d.reviews?.[0]?.start ?? a;
+  const sameClip = !d.short && !d.reviews?.length && d.spot?.[0] === a && d.spot[1] === b;
   const detail = d.highs ? "查看依据 · " + d.note + "高音" : d.reviews?.length ? "查看依据与反馈" : "查看分析依据";
   const more = `<button data-act="detail" class="hint">${esc(detail)}${ic("right")}</button>`;
   $(".digest").innerHTML = `<section>
     <div class="cap">${ic("head")}先听这里
-      <button class="hear" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
+      <button class="hear${sameClip ? " same-clip" : ""}" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
     </div>
     <h2>${esc(d.issue)}</h2><p>${esc(d.why)}${track.mode === "mix" && d.tip ? " 伴奏也可能影响判断。" : ""}</p>
   </section>
@@ -1576,6 +1820,7 @@ function sync() {
   const scope = { round: "逐句跟练", all: "整曲", range: "选区", once: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
   labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
   syncScope();
+  if (page === "feedback") syncPracticePick();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
     e.classList.toggle("saved", yes);
@@ -1797,6 +2042,7 @@ function choose(l, r, audio = false, center = true, remember = true) {
   readout();
   redraw();
   sync();
+  if (page === "feedback") showRetry();
   if (audio) start(a, b, "range", a);
 }
 function extendSentence() {
@@ -1825,6 +2071,7 @@ function checkSelection() {
   check((out) => {
     // The selection worker already converts event times to absolute recording seconds.
     if (take !== track || out.source !== source || out.start !== a || out.end !== b) return;
+    if (pendingPick?.version === version) pendingPick.selected?.(out);
     const ranges = out.eligibility?.referenceRanges || [];
     for (const e of out.events || []) {
       if (!cueNames.has(e.id) || typeof e.evidence !== "string" || !e.evidence.trim()) continue;
@@ -2100,32 +2347,42 @@ function redraw() {
   rect(0, T, L, H - T, "#22242a");
   const tick =
     [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 90, 180].find((t) => t >= sw / (W / 78)) || 300;
-  for (let n = min; n <= max; n++) {
-    let y = Y(n),
-      black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
-    if (pitchMode) {
-      if (black) {
-        rect(L, y - dh / 2, W, dh, "#ffffff04");
-        rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
-      }
-      if (!black) {
-        ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
-        if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
-          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
-          lastLabelY = y;
+  if (document.body.dataset.studioMode === "beginner") {
+    // Keep the same data coordinates. Only the grid and axis labels change.
+    for (let i = 1; i <= 4; i++) {
+      const y = T + ((H - T) * i) / 5;
+      ln(L, y, w, y, "#ffffff12");
+    }
+    txt(pitchMode ? "高" : "响", L / 2, T + 15, "#ede0d3", 14);
+    txt(pitchMode ? "低" : "轻", L / 2, H - 15, "#ede0d3", 14);
+  } else {
+    for (let n = min; n <= max; n++) {
+      let y = Y(n),
+        black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
+      if (pitchMode) {
+        if (black) {
+          rect(L, y - dh / 2, W, dh, "#ffffff04");
+          rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
+        }
+        if (!black) {
+          ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
+          if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
+            txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
+            lastLabelY = y;
+          }
+        }
+        ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
+      } else if (n % 10 === 0) {
+        ln(L, y, w, y, "#ffffff17");
+        const labelY = clamp(y, T + 8, H - 7);
+        if (lastLabelY - labelY >= 13) {
+          txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
+          lastLabelY = labelY;
         }
       }
-      ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
-    } else if (n % 10 === 0) {
-      ln(L, y, w, y, "#ffffff17");
-      const labelY = clamp(y, T + 8, H - 7);
-      if (lastLabelY - labelY >= 13) {
-        txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
-        lastLabelY = labelY;
-      }
     }
+    txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
   }
-  txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
   // Prefer centered labels; beside a handle, try its outer edge first.
   const tickSize = 12;
   let lastLabelEnd = L;
@@ -2313,7 +2570,9 @@ function bindGraph() {
     const frame = track.frames[Math.floor(t * 100)];
     const f = frame?.f, db = frame?.db;
     let reading = "";
-    if (view === "volume") {
+    if (document.body.dataset.studioMode === "beginner") {
+      reading = "点击定位";
+    } else if (view === "volume") {
       if (Number.isFinite(db)) reading = db.toFixed(1) + " dB";
     } else if (Number.isFinite(f) && f > 0) {
       reading = pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz";
@@ -2676,21 +2935,33 @@ function retireImport() {
   importWorker?.terminate();
   importWorker = null;
 }
-function recordingError(message) {
+function sameRetry(before) {
+  return before && page === "feedback" && track === before.take &&
+    Math.round(a * 16000) === before.first && Math.round(b * 16000) === before.last;
+}
+function recordingError(message, before) {
   pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
     <button class="btn solid" data-act="quickRecord">重新录音</button>
     <button class="btn" data-act="import">导入已有录音</button></div>`);
-  modal().querySelector("[data-act=quickRecord]").focus();
+  const button = modal().querySelector("[data-act=quickRecord]");
+  if (before) button.onclick = e => {
+    e.stopPropagation();
+    startQuickRecording(!!sameRetry(before));
+  };
+  button.focus();
 }
 
 // A request, its stream and the later decode share the import dialog. Only
 // the current request may start capture, including after a late permission grant.
-async function startQuickRecording() {
+async function startQuickRecording(retry = false) {
+  const before = retry && page === "feedback" && !isDemo() && !$("#cover")?.open
+    ? retrySlice(track, a, b) : null;
   retireImport();
   pause();
   const limit = 20;
   pop("录一段清唱", `<section class="quickCapture">
     <div class="quickMic">${ic("mic")}</div>
+    ${before ? `<small>再唱刚才这句 · ${retryRange(before)}<br>录完可以听两遍，比较变化</small>` : ""}
     <time class="num">00:00</time>
     <progress aria-label="麦克风输入电平" max="1" value="0"></progress>
     <p id="upload" role="status">等待麦克风授权…</p>
@@ -2723,7 +2994,7 @@ async function startQuickRecording() {
   const fail = message => {
     if (!active()) return;
     retireImport();
-    recordingError(message);
+    recordingError(message, before);
   };
   modal().querySelectorAll("[data-act=close]").forEach(button => button.onclick = retireImport);
   window.addEventListener("pagehide", cancel, options);
@@ -2753,7 +3024,7 @@ async function startQuickRecording() {
       if (!active()) return;
       if (!accepted) return interrupted();
       if (!chunks.length) return fail("录音太短，请再唱一遍。");
-      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true);
+      importAudio(new Blob(chunks, { type: recorder.mimeType }), null, true, before);
     }, options);
     const accept = () => {
       if (!active() || recorder.state !== "recording") return;
@@ -2769,7 +3040,7 @@ async function startQuickRecording() {
     };
     recorder.start();
     const started = performance.now();
-    status.textContent = `正在录音，唱完即可结束。${limit} 秒后自动分析。`;
+    status.textContent = `${before ? "重唱刚才选的那一句。" : "正在录音，唱完即可结束。"}${limit} 秒后自动分析。`;
     finish.hidden = false;
     finish.focus();
     interval = setInterval(() => {
@@ -2835,7 +3106,7 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file, exampleId = null, fromMic = false) {
+async function importAudio(file, exampleId = null, fromMic = false, before = null) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -2844,7 +3115,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
   const fail = (message) => {
     if (!current()) return;
     retireImport();
-    if (fromMic) return recordingError(message);
+    if (fromMic) return recordingError(message, before);
     upload.textContent = message;
   };
   try {
@@ -2887,10 +3158,12 @@ async function importAudio(file, exampleId = null, fromMic = false) {
       makeWave(t);
       tracks.push(t);
       if (exampleId !== null) exampleTracks.set(exampleId, t);
+      if (fromMic && sameRetry(before)) retryPairs.set(t, { before });
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (!fromMic || page !== "feedback") page = "home";
+      if (upload.dataset.practice) page = "feedback";
+      else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -2975,6 +3248,240 @@ function collectionAudition(panel, statusSelector) {
     return node;
   }
   return { play, stop, options, closeAudition };
+}
+
+// Pair only an explicit retry with the exact samples the user selected. A
+// recording name, queue position or the first five seconds are not an identity.
+const retryPairs = new WeakMap();
+const hasRetryPair = take => retryPairs.has(take);
+const retryCards = new WeakMap();
+let cancelRetry;
+function retrySlice(take, start, end) {
+  const first = clamp(Math.round(start * 16000), 0, take.x.length);
+  const last = clamp(Math.round(end * 16000), 0, take.x.length);
+  return { take, first, last };
+}
+function retryRange(clip) {
+  return tm(clip.first / 16000, 1) + " – " + tm(clip.last / 16000, 1);
+}
+function retrySpeed(match) {
+  // Keep very small timing differences out of the directional cue.
+  const delta = Math.round((match.rate - 1) * 100);
+  return Math.abs(delta) < 3 ? 0 : delta;
+}
+function retryChange(match) {
+  const delta = retrySpeed(match);
+  const tempo = delta ? (delta > 0 ? "这遍唱得更快" : "这遍唱得更慢") : "两遍速度接近";
+  const pitch = match.transpose;
+  return tempo + (pitch ? (pitch > 0 ? "，整体唱得更高" : "，整体唱得更低") : "，音高也差不多");
+}
+function retryDialog(result) {
+  const { before, after, match, message } = result;
+  const clip = (n, title, part) => `<button class="btn" data-replay="${n}">
+    ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
+  pop("对比两遍", `<section class="retry-listen">
+    <h3>${esc(message)}</h3>
+    <p>${match ? "只比较两遍里能对上的音。可以听听哪一遍更像你想唱的样子。" :
+      "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
+    <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
+    <div class="spread"><span role="status">点击任意一遍回听</span>${bt("stopRetry", "停止", "pause", "labelBtn", true)}</div>
+    ${match ? `<label>这遍想试什么？
+      <select><option value="0">先听听变化</option><option value="-1">唱慢一点</option>
+      <option value="1">唱快一点</option><option value="2">唱高一点</option><option value="-2">唱低一点</option></select></label>
+      <p class="retry-goal" aria-live="polite"></p>
+      <details><summary>查看比较依据</summary>
+        <p>对上了 ${match.matchedNotes} 个音。这次速度约为上次的 ${Math.round(match.rate * 100)}%，整体音高变化 ${match.transpose > 0 ? "+" : ""}${match.transpose} 个半音。</p>
+        <p>速度变化取整后不足 3% 时显示为接近。去掉整体升降后，逐音音高差的绝对值中位数约为 ${match.medianAbsCents} 音分。只以上一遍作对照，无法判断哪一遍更准。</p>
+      </details>` : ""}
+  </section>`);
+  const panel = $(".retry-listen");
+  const player = collectionAudition(panel, "[role=status]");
+  let active;
+  const indicate = button => {
+    for (const el of panel.querySelectorAll("[data-replay]"))
+      el.classList.toggle("is-playing", el === button);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) indicate(null);
+  }, player.options);
+  panel.onclick = e => {
+    e.stopPropagation();
+    const button = e.target.closest("button");
+    if (!button) return;
+    if (button.dataset.act === "stopRetry") {
+      indicate(null);
+      return player.stop();
+    }
+    if (!button.hasAttribute("data-replay")) return;
+    const n = Number(button.dataset.replay);
+    const part = n ? after : before;
+    active = player.play(part.take.x, part.first, part.last - part.first, n ? "这一次" : "上一次");
+    indicate(active && button);
+    active?.addEventListener("ended", event => {
+      if (event.target === active) indicate(null);
+    }, player.options);
+  };
+  if (!match) return;
+  const goal = panel.querySelector("select");
+  goal.value = result.goal || "0";
+  goal.onchange = () => {
+    result.goal = goal.value;
+    const target = Number(goal.value);
+    const direction = Math.abs(target) === 2 ? match.transpose : retrySpeed(match);
+    panel.querySelector(".retry-goal").textContent = !target ? "轮流听两遍，选出更喜欢的那一遍。" :
+      !direction ? "这两遍在这一点上接近，暂时看不出变化。" :
+      direction * target > 0 ? "和你想试的方向一致。再听听唱起来是否自然。" :
+      "这次的变化方向相反。可以只练这一句，再试一次。";
+  };
+  goal.onchange();
+}
+
+// One disposable worker for both the melody search and fresh evidence on each
+// matched interval. Never publish its output to the selection report.
+function compareRetryClips(before, after, done) {
+  const fallback = message => done({ before, after, message });
+  if (before.take.mode !== "dry" || after.take.mode !== "dry")
+    return fallback("伴奏可能干扰比较，先听两遍");
+  if (before.last - before.first > 20 * 16000) return fallback("上次选段太长，试试选一句再唱");
+  if ([before, after].some(c => c.last - c.first < 16000)) return fallback("录音太短，先听两遍");
+  const failure = "这次没能完成对比，仍可回听";
+  let job, timer, stopped = false;
+  const cancel = () => {
+    stopped = true;
+    clearTimeout(timer);
+    job?.terminate();
+  };
+  const finish = (message, match, clips) => {
+    if (stopped) return;
+    cancel();
+    if (match) done({ before: clips[0], after: clips[1], message, match });
+    else fallback(message);
+  };
+  try {
+    job = makeWorker();
+    timer = setTimeout(() => finish(failure), 20000);
+    job.onerror = job.onmessageerror = () => finish(failure);
+    let match, clips, checked = 0;
+    job.onmessage = ({ data }) => {
+      if (stopped || data.p != null) return;
+      const out = data.out;
+      if (data.error || !out) return finish(failure);
+      if (!match) {
+        if (out.status === "ambiguous") return finish("有几处旋律相似。试着只唱一次这一句");
+        if (out.status !== "ok") return finish("没找到足够多能对上的音。试着从同一个字开始唱完整一句");
+        match = out;
+        clips = [retrySlice(before.take, out.previousStart, out.previousEnd), retrySlice(after.take, out.start, out.end)];
+        clips[0].first = Math.max(clips[0].first, before.first);
+        clips[0].last = Math.min(clips[0].last, before.last);
+        if (clips.some(c => !Number.isFinite(c.last - c.first) || c.last - c.first < 16000)) return finish(failure);
+      } else {
+        const part = clips[checked];
+        if (out.source !== "retry-" + checked || out.mode !== "dry" ||
+            out.start !== part.first / 16000 || out.end !== part.last / 16000) return finish(failure);
+        if (out.metrics?.clipped) return finish("录音可能失真。试着离麦克风远一点再唱");
+        if (!out.eligibility?.referenceRanges?.length || !(out.metrics?.voicedPct >= 35))
+          return finish("连续的歌声太少，先听两遍");
+        if (++checked === clips.length) return finish(retryChange(match), match, clips);
+      }
+      const clip = clips[checked], x = clip.take.x.slice(clip.first, clip.last);
+      job.postMessage({ recheck: true, x, first: clip.first, mode: "dry", entryNote: 67,
+        ctx: { source: "retry-" + checked }, words: [], score: [] }, [x.buffer]);
+    };
+    const previous = before.take.frames.filter(f => f.t >= before.first / 16000 && f.t < before.last / 16000);
+    job.postMessage({ retryCompare: true, previous, current: after.take.frames });
+  } catch {
+    finish(failure);
+  }
+  return cancel;
+}
+
+function showRetry() {
+  // The comparison belongs to this recording. Navigating its sections
+  // only changes the analysis below, including while alignment is pending.
+  const existing = $(".retry-summary");
+  const visible = retryCards.get(existing);
+  if (page === "feedback" && visible?.take === track) {
+    visible.sync?.();
+    return;
+  }
+  cancelRetry?.();
+  cancelRetry = null;
+  $(".retry-summary")?.remove();
+  if (page !== "feedback" || isDemo()) return;
+  const row = $(".feedback-plan .row");
+  if (row && !row.querySelector(".retry-start")) {
+    row.insertAdjacentHTML("beforeend", bt("retry", "再唱一次", "mic", "btn retry-start", true));
+    row.querySelector(".retry-start").onclick = e => {
+      e.stopPropagation();
+      startQuickRecording(true);
+    };
+  }
+  const take = track, pair = retryPairs.get(take);
+  if (!pair) return;
+  const title = $(".result-source, .feedback-plan h1");
+  title.insertAdjacentHTML("afterend", `<div class="retry-summary">
+    <div role="status"><small>和上一次比</small><strong>正在找两遍里相同的旋律…</strong></div>
+    <button class="btn" disabled>${ic("head")}对比两遍</button></div>`);
+  const card = title.nextElementSibling;
+  const view = { take };
+  retryCards.set(card, view);
+  // Only an untouched first view may follow a verified match past a
+  // pitchless intro. Even a seek back to zero counts as a manual choice.
+  let untouched = !pair.visited && a === 0 && b === 5 && take.frames.length >= 500 &&
+    take.frames.slice(0, 500).every(f => f.f === 0);
+  pair.visited = true;
+  const watch = new AbortController(), initial = version;
+  if (untouched) for (const name of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(name, () => { untouched = false; watch.abort(); },
+      { signal: watch.signal, capture: true, passive: true });
+  const render = result => {
+    watch.abort();
+    if (track !== take || !card.isConnected || page !== "feedback") return;
+    pair.result = result;
+    card.querySelector("strong").textContent = result.message;
+    const button = card.querySelector("button");
+    button.disabled = false;
+    if (result.match) {
+      const part = result.after;
+      const start = part.first / 16000, end = part.last / 16000;
+      const locate = document.createElement("button");
+      locate.className = "btn retry-locate";
+      let undoVersion;
+      view.sync = () => {
+        const here = a === start && b === end, undo = undoVersion === version;
+        card.querySelector("small").textContent = here
+          ? (undo ? "已跳过开头 · " : "两遍对比 · ") + "正在看对上的这句"
+          : "下方是另一段 · 对比用的是 " + retryRange(part);
+        locate.hidden = here && !undo;
+        locate.textContent = undo ? "回到开头" : "看对上的这句";
+      };
+      locate.onclick = e => {
+        e.stopPropagation();
+        if (track !== take || !card.isConnected) return;
+        if (undoVersion === version) restoreSelection(true);
+        else if (a !== start || b !== end) choose(start, end);
+        $(".result-top h1").setAttribute("tabindex", "-1");
+        $(".result-top h1").focus();
+      };
+      card.append(locate);
+      card.classList.add("matched");
+      if (untouched && initial === version && start >= b && !playing && !paused && !action &&
+          pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take)) {
+        choose(start, end);
+        undoVersion = version;
+      }
+      view.sync();
+    }
+    button.onclick = e => {
+      e.stopPropagation();
+      retryDialog(result);
+    };
+  };
+  if (pair.result) render(pair.result);
+  else {
+    const stop = compareRetryClips(pair.before, retrySlice(take, 0, take.len), render);
+    cancelRetry = () => { watch.abort(); stop?.(); };
+  }
 }
 
 function showPhrases() {
@@ -3471,9 +3978,18 @@ const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches 
 // The browser keeps a snapshot of the outgoing page. Only the current request
 // may replace the DOM, even when a second gesture arrives before capture.
 let pageTransition = null;
-function transitionPage(update, reverse = false) {
-  pageTransition?.skipTransition();
+function skipPageTransition() {
+  if (!pageTransition) return;
+  // Skipping before the animation starts rejects ready, even if the DOM
+  // update succeeds. Only the deliberate cancellation is expected here.
+  pageTransition.ready.catch(error => {
+    if (error.name !== "AbortError") throw error;
+  });
+  pageTransition.skipTransition();
   pageTransition = null;
+}
+function transitionPage(update, reverse = false) {
+  skipPageTransition();
   document.documentElement.classList.toggle("backwards", reverse);
   if (lessMotion() || !document.startViewTransition) {
     document.documentElement.classList.remove("backwards");
@@ -3521,8 +4037,10 @@ function homePitchPreview(demo) {
     <span class="sampleTimes">${Array.from({length: 6}, (_, j) => `<time>${tm(from + j)}</time>`).join("")}</span>
   </span>`;
 }
+// Keep old #cover bookmarks and the separate introduction available on demand.
 function showCover() {
   pause();
+  $(".discActions")?.remove();
   const cover = document.createElement("dialog"), demo = tracks[0];
   cover.id = "cover";
   cover.setAttribute("aria-label", "声迹练习首页");
@@ -3565,6 +4083,10 @@ function showCover() {
     $("#enterArchive").click();
   };
   cover.showModal();
+  // A bookmarked fragment can focus the dialog itself after autofocus.
+  if (document.readyState !== "complete") window.addEventListener("load", () => {
+    if (document.activeElement === cover) cover.querySelector("#startImport").focus();
+  }, { once: true });
   if (!pageTransition) reveal(cover, "scale(1.015)");
   cover.onclick = e => {
     // The document handler dismisses open popups. A home action can open one itself.
@@ -3946,7 +4468,8 @@ function act(key) {
   switch (key) {
     case "cover":
       pause();
-      transitionPage(() => { history.pushState(null, "", "#cover"); showCover(); }, true);
+      if (page !== "home") act("home", keyboard);
+      else window.scrollTo(0, 0);
       break;
     case "order":
       setOrder((order + 1) % orders.length);
@@ -3996,8 +4519,7 @@ function act(key) {
       };
       if (keyboard) {
         // Keep the keyboard focus on the new view within the same event.
-        pageTransition?.skipTransition();
-        pageTransition = null;
+        skipPageTransition();
         document.documentElement.classList.remove("backwards");
         render();
       } else if (pageTransition || page === "studio" || target === "studio") {
@@ -4216,7 +4738,7 @@ function act(key) {
       startImport();
       break;
     case "quickRecord":
-      startQuickRecording();
+      startQuickRecording(false);
       break;
     case "pick":
       $("#choose").click();
@@ -4269,6 +4791,12 @@ document.addEventListener("click", (e) => {
   let data = btt.dataset;
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
+  // Retry and file fallback replace the current practice step in place.
+  if (modal().open && modal().contains(btt) && modal().querySelector("[data-practice]") &&
+      (data.act === "quickRecord" || data.act === "import")) {
+    act(data.act);
+    return;
+  }
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.mixRow != null) {
     const row = mixRows?.[+data.mixRow];
@@ -4371,9 +4899,9 @@ window.addEventListener("resize", () =>
   }),
 );
 window.addEventListener("popstate", () => {
-  const next = readView();
+  const next = !location.hash ? "home" : readView();
   // Unrelated anchors in the same document do not navigate the player.
-  if (!next && location.hash && location.hash !== "#cover") return;
+  if (!next && location.hash !== "#cover") return;
   if (modal().open) modal().close();
   const cover = $("#cover");
   if (!next) {
@@ -4389,4 +4917,4 @@ window.addEventListener("popstate", () => {
   paint();
 });
 openTrack(0);
-if (!readView()) showCover();
+if (location.hash === "#cover") showCover();
