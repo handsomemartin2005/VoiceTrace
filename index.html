@@ -16461,7 +16461,8 @@ function practiceSummary(d) {
   const chooseAgain = d.unavailable || !d.spot;
   const listen = bt("resultListen", practiceListenLabel(d), "play", chooseAgain ? "btn" : "btn solid", true);
   let next;
-  if (d.short) {
+  if (d.failed) next = bt("reanalyze", "重新分析", "repeat", "btn solid", true);
+  else if (d.short) {
     next = track.len < 1 ? bt("import", "换一段录音", "plus", "btn", true)
       : bt("resultExpand", "扩大选段", "expand", "btn", true);
   } else if (chooseAgain) {
@@ -16488,7 +16489,7 @@ function showResultTools(open) {
 }
 
 function practiceListenLabel(d) {
-  return d.noIssue || d.unavailable ? "听这一段" : d.target || "回听片段";
+  return d.noIssue || d.unavailable || d.failed ? "听这一段" : d.target || "回听片段";
 }
 
 function syncPracticeButtons() {
@@ -16602,34 +16603,58 @@ function check(onResult) {
   }
 
   report = null;
-  let segment = track.x.slice(x1, x2);
-  const fail = () => {
-    if (version !== id) return;
-    worker?.terminate();
+  const take = track, source = "take-" + index, mode = take.mode || "dry";
+  const segment = take.x.slice(x1, x2);
+  let job = null, settled = false;
+  function current() {
+    return !settled && version === id && worker === job && track === take &&
+      "take-" + index === source && (take.mode || "dry") === mode &&
+      Math.round(a * 16000) === x1 && Math.round(b * 16000) === x2;
+  }
+  function finish() {
+    settled = true;
+    job?.terminate();
     worker = null;
+  }
+  function valid(out) {
+    const start = x1 / 16000, end = x2 / 16000;
+    const inside = row => Number.isFinite(row?.start) && Number.isFinite(row.end) &&
+      row.start >= start && row.end <= end && row.start < row.end;
+    return out?.source === source && out.mode === mode && out.sampleRate === 16000 &&
+      out.start === start && out.end === end && out.eligibility?.target?.start === start &&
+      out.eligibility.target.end === end && Array.isArray(out.eligibility.referenceRanges) &&
+      out.eligibility.referenceRanges.every(inside) &&
+      Array.isArray(out.frames) && out.frames.length > 0 && out.frames.every(f =>
+        Number.isFinite(f?.t) && f.t >= start && f.t <= end && Number.isFinite(f.f)) &&
+      Array.isArray(out.events) && out.events.every(e => e && typeof e === "object") &&
+      Number.isFinite(out.metrics?.voicedPct) && Array.isArray(out.limitations) &&
+      Array.isArray(out.highs) && out.highs.every(h => inside(h) && Number.isFinite(h.hz) && h.mix) &&
+      Array.isArray(out.guidance?.issues) && out.guidance.issues.every(inside);
+  }
+  const fail = () => {
+    if (!current()) return;
+    finish();
     report = {
+      failed: true,
       title: "未能分析",
-      issue: "请重新选择片段",
+      issue: "这次没能分析",
       status: "无法判断",
-      why: "仍可保留选区并回听。",
-      how: "尝试选择较短的一段清唱。",
+      why: "没能确认这段声音的分析结果。",
+      how: "录音还在。可以先听这一段，或点「重新分析」再试一次。",
     };
     readout();
   };
   try {
-    worker = makeWorker();
-    worker.onerror = fail;
-    worker.onmessage = (e) => {
-      if (version !== id) return;
-      if (e.data.error) {
-        fail();
-        return;
-      }
-      if (!e.data.out) return;
-      onResult?.(e.data.out);
-      const out = e.data.out;
-      worker.terminate();
-      worker = null;
+    job = worker = makeWorker();
+    job.onerror = job.onmessageerror = fail;
+    job.onmessage = ({ data }) => {
+      if (!current()) return;
+      if (data?.error) return fail();
+      if (Number.isFinite(data?.p) && data.out == null) return;
+      const out = data?.out;
+      if (!valid(out)) return fail();
+      finish();
+      onResult?.(out);
       // Voiced coverage alone cannot establish continuous support for coaching.
       if (out.eligibility.referenceRanges.length === 0) {
         report = {
@@ -16688,12 +16713,12 @@ function check(onResult) {
       };
       readout();
     };
-    worker.postMessage(
+    job.postMessage(
       {
         x: segment,
-        mode: track.mode || "dry",
+        mode,
         entryNote: 67,
-        ctx: { source: "take-" + index, bpm: track.bpm },
+        ctx: { source, bpm: take.bpm },
         words: [],
         score: isDemo() ? track.notes.map((n) => ({ start: n.start, end: n.end, midi: n.n })) : [],
         recheck: true,
@@ -16874,6 +16899,7 @@ function starterTip(issue) {
 function practiceView(d) {
   if (!d) return null;
   if (d.short) return { ...d, how: track.len < 1 ? "换一段长一点的录音，至少留一秒连续的歌声。" : d.how };
+  if (d.failed) return d;
   if (!d.spot) return { ...d, issue: "这次没能分析", how: "选一段短一点的清唱再试。" };
   if (d.unavailable) return { ...d, issue: "没听到足够连续的人声", how: "在有歌声的地方拖选一句，至少留一秒连续的声音。" };
   if (d.tip) return { ...d, issue: d.tip.title, why: d.tip.listen, how: d.tip.practice };
@@ -16910,7 +16936,8 @@ function readout() {
     return;
   }
   const tooShort = d.short && track.len < 1;
-  const next = tooShort ? bt("import", "换一段录音", "plus", "hear", true)
+  const next = d.failed ? bt("reanalyze", "重新分析", "repeat", "hear", true)
+    : tooShort ? bt("import", "换一段录音", "plus", "hear", true)
     : d.short ? bt("sentence", "选整句", "cut", "hear", true)
     : d.unavailable || !d.spot || all(".ruler [data-act=studioLoop]").length ? "" : bt("practice", "循环练这一句", "repeat", "hear", true);
   // The clip includes some lead-in. Label the actual event, as in the detail view.
@@ -19571,6 +19598,14 @@ function act(key) {
       break;
     case "sentence":
       extendSentence();
+      break;
+    case "reanalyze":
+      if (report?.failed) {
+        pause();
+        checkSelection();
+        readout();
+        sync();
+      }
       break;
     case "resultExpand": {
       // Include a short tail even if it is the last partial five-second block.
