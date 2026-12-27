@@ -13,7 +13,7 @@ function block(from, to) {
 function queue(size, random) {
   const tracks = Array.from({ length: size }, () => ({ len: 8 }));
   const p = {
-    tracks, index: 0, Math: Object.assign(Object.create(Math), { random }),
+    tracks, index: 0, page: 'home', Math: Object.assign(Object.create(Math), { random }),
     dismissPhrases: null, track: tracks[0], redraw() {}, syncScope() {}, stop() {}, isDemo: () => false, span: () => 5, paint() {}, checkSelection() {},
     ic() {}, $: key => key === ".replaySelection" ? null : ({ setAttribute() {} }), start() {}, modal: () => ({ open: false })
   };
@@ -24,6 +24,7 @@ function queue(size, random) {
     const i = p.nextInQueue();
     assert(i >= 0 && i < tracks.length);
     p.playTrack(i);
+    assert.deepEqual([p.a, p.b], [0, 5], 'queue playback keeps the first five seconds selected');
     return i;
   };
   return p;
