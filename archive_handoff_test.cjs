@@ -27,8 +27,8 @@ async function check(browser, keyboard, mode) {
   try {
     const page = await context.newPage();
     await page.goto(url);
-    await page.click("#enterArchive");
     await page.click("header [data-act=studio]");
+    await page.waitForSelector(".ruler .times");
     await page.keyboard.press("s");
     if (mode !== "loop" && (await snapshot(page)).loop === "true") await page.keyboard.press("l");
     await page.click(mode === "loop" ? "[data-act=studioLoop]" : "[data-act=studioOnce]");

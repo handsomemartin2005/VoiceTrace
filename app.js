@@ -463,7 +463,8 @@ if(b-a<10){a-=Math.floor((10-b+a)/2);b=a+10}
 if(sp){a=0;b=6000;spectrum(g,l,w-l-6,bottom)}
 if(!pitch&&!sp){a=-65;b=0}
 let yt=v=>bottom-(v-a)/(b-a)*(bottom-9),line=(x,y,u,v,c,z=1)=>{g.strokeStyle=c;g.lineWidth=z;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()};
-g.font='12px Inter, sans-serif';g.textBaseline='middle';g.textAlign='right';
+const face=globalThis.getComputedStyle?.($('plot')).getPropertyValue('--jacket') || '"VT Pen", "VT Brush", sans-serif';
+g.font='13px '+face;g.textBaseline='middle';g.textAlign='right';
 let step=pitch?Math.max(1,Math.ceil((b-a)/8)):sp?1000:10;
 for(let v=Math.ceil(a/step)*step;v<=b;v+=step){
 let y=yt(v);g.fillStyle='#637490';g.fillText(pitch?nn(v):sp?(v?v/1000+'k':'0'):v,l-10,y);line(l,y,w-6,y,sp?'#ffffff22':'#e7ecf6')}
@@ -485,7 +486,7 @@ for(let z of evs)if(z.id.startsWith('review.')&&intersects(z,left,right)){
  }
 }
 markers(g,xp,bottom,left,right);
-let last=-1;g.font='600 13px sans-serif';for(let z of words)if(intersects(z,left,right)){let x=xp((z.start+z.end)/2),str=z.text.slice(0,8),tw=g.measureText(str).width;if(x-tw/2<last+4)continue;last=x+tw/2;g.fillStyle=sp?'#fff':selection&&intersects(z,...selection)?'#3158d0':'#506286';g.fillText(str,x,12)}
+let last=-1;g.font='600 14px '+face;for(let z of words)if(intersects(z,left,right)){let x=xp((z.start+z.end)/2),str=z.text.slice(0,8),tw=g.measureText(str).width;if(x-tw/2<last+4)continue;last=x+tw/2;g.fillStyle=sp?'#fff':selection&&intersects(z,...selection)?'#3158d0':'#506286';g.fillText(str,x,12)}
 g.restore();$('legend').innerHTML=pitch?'<b></b>主旋律 '+(score.length?'<b class="ref"></b>参考音':'')+'<b class="aux"></b>弱证据':sp?'频率 Hz · 亮色表示能量较强':'<b></b>相对电平 dBFS';if(focused?.guidance.issues.length||evs.some(z=>z.id.startsWith('review.')&&intersects(z,left,right)))$('legend').innerHTML+='<b style="background:#e57548"></b>重点复听'}
 function zoom(k,t=(left+right)/2){let span=Math.min(dur,Math.max(.65,(right-left)*k));left=clamp(t-span/2,0,dur-span);right=left+span;draw()}
 // View changes never select audio. In the close view, a 10 ms grid is
@@ -1922,3 +1923,6 @@ let table=rows=>'<table>'+rows.map(row=>'<tr>'+row.map(z=>'<td>'+esc(z)+'</td>')
 download(title+'_练习报告.html','<!doctype html><meta charset="utf-8"><title>声迹 · 练习报告</title><style>body{font:15px/1.7 system-ui;margin:4% auto;max-width:1150px;padding:20px;color:#18284c}td{padding:9px;border-bottom:1px solid #ddd;vertical-align:top}tr:first-child{background:#e2eaff}table{border-collapse:collapse;width:100%}h2{color:#3058e5}tr{break-inside:avoid}</style><h2>声迹　/　全曲练习报告</h2><h1>'+esc(file)+'</h1><p>'+esc($('meta').textContent)+' · 主要音域 '+esc(baseStats.range)+' · 全曲原始复听标记 '+baseStats.flags+' 处</p><p>'+esc($('quality').textContent)+' 声区与音色为未校准候选，喊感无法确认生理发力，原声优先。</p>'+reportIntro()+'<h2>全曲原始复听标记</h2>'+table(rowData.filter((z,i)=>i===0||evs[i-1].id.startsWith('review.')))+(highData.length>1?'<h2>全曲高音与混声</h2><p>起始音 '+nn(entryNote)+'，另含相对高音。支持帧比例不是分类概率。</p>'+table(highData):'')+'<h2>全部片段</h2>'+table(rowData)+(against.length?'<h2>对谱偏差</h2>'+table(nt):'')+'<h2>人工标注</h2>'+table([['开始','结束','特征','确认','笔记'],...marks.map(z=>[z.start,z.end,nameOf(z.id),z.present?'有':'无',z.memo])])+'<h2>研究参考</h2>'+papers.map(([t,u])=>'<p><a href="'+esc(u)+'">'+esc(t)+'</a></p>').join(''),'text/html;charset=utf-8')})});
 newSlots();installSection();
 openDemo();
+
+// Redraw cached axes once the offline lettering has replaced fallback glyphs.
+document.fonts?.ready.then(()=>{plotKey=null;draw()});
