@@ -215,9 +215,12 @@ const tunes = [
 ];
 // Display generated scale degrees. No recordings or lyric files are bundled.
 const solfege = tunes.map((row) => row.map((note) => "哆·来·咪发·嗦·啦·西"[note % 12]).join(""));
+// Each built-in sleeve is costly to paint and encode. Keep it once, only
+// after a visible page asks for that particular record.
+const demoArt = [];
 const tracks = [0, 1, 2].map((i) => ({
   name: ["暮色航线", "蓝色回声", "林间来信"][i],
-  art: sleeve(i),
+  get art() { return demoArt[i] ??= sleeve(i); },
   lines: solfege,
   len: 40,
   bpm: 96,
@@ -323,15 +326,27 @@ function notesFor(t) {
 }
 function buildDemo(t) {
   if (t.x) return;
-  let notes = (t.notes = notesFor(t)),
-    x = (t.x = new Float32Array(t.len * 16000)),
-    frames = (t.frames = []);
-  for (let k = 0; k < t.len * 100; k++) frames.push({ t: k / 100, f: 0, db: -80 });
+  t.x = new Float32Array(t.len * 16000);
+  t.frames = demoFrames(t, t.x, 0, t.len);
+  makeWave(t);
+}
+
+// The home preview needs only 100 Hz pitch samples for its own five
+// seconds. Use the very same envelope and pitch function as full playback,
+// without allocating or summing the waveform until someone needs audio.
+function demoFrames(t, x, from, to) {
+  const notes = t.notes ??= notesFor(t);
+  const frames = Array.from({length: (to - from) * 100}, (_, k) =>
+    ({ t:(from * 100 + k) / 100, f:0, db:-80 }));
+  const step = x ? 1 : 160;
   let ph = 0;
   for (let [i, n] of notes.entries()) {
+    if (n.start >= to || n.end <= from) continue;
+    const begin = Math.ceil(Math.round(Math.max(from, n.start) * 16000) / step) * step;
+    const end = Math.round(Math.min(to, n.end) * 16000);
     let last = notes[i - 1]?.n || n.n,
-      next = notes[i + 1]?.n || n.n;
-    for (let j = Math.round(n.start * 16000); j < Math.round(n.end * 16000); j++) {
+        next = notes[i + 1]?.n || n.n;
+    for (let j = begin; j < end; j += step) {
       let u = j / 16000 - n.start,
         h = n.end - j / 16000,
         amt = n.j === 6 ? 0.21 : 0.085,
@@ -354,6 +369,9 @@ function buildDemo(t) {
       if (n.i === 4 && n.j === 6)
         env *=
           1 - 0.52 * Math.exp(-(((u - 0.46) / 0.09) ** 2)) - 0.51 * Math.exp(-(((u - 1.04) / 0.11) ** 2));
+      if (j % 160 === 0)
+        frames[j / 160 - from * 100] = { t: j / 16000, f: env > 0.14 ? f : 0, db: 20 * Math.log10(env * 0.2 + 0.00001) };
+      if (!x) continue;
       ph += (2 * pi * f) / 16000;
       x[j] =
         env *
@@ -362,11 +380,9 @@ function buildDemo(t) {
           0.035 * sin(ph * 3) +
           0.023 * sin(ph * 4) +
           0.006 * sin(ph * 5));
-      if (j % 160 === 0)
-        frames[j / 160] = { t: j / 16000, f: env > 0.14 ? f : 0, db: 20 * Math.log10(env * 0.2 + 0.00001) };
     }
   }
-  makeWave(t);
+  return frames;
 }
 // Downsample peaks for the timeline, retaining the original samples for the Worker.
 function makeWave(t) {
@@ -4405,7 +4421,7 @@ function reveal(node, transform) {
 function homePitchPreview(demo) {
   const from = 15, until = 20;
   let pen = "M", path = "";
-  for (const { t, f } of demo.frames) {
+  for (const { t, f } of demo.frames || demoFrames(demo, null, from, until)) {
     if (t < from) continue;
     if (t >= until) break;
     if (!f) {
@@ -4431,6 +4447,9 @@ function homePitchPreview(demo) {
 }
 // Keep old #cover bookmarks and the separate introduction available on demand.
 function showCover() {
+  // Preserve a real history entry for the first library, recording or
+  // archive navigation, even when the underlying deck was never painted.
+  document.body.dataset.screen ||= "home";
   pause();
   $(".discActions")?.remove();
   const cover = document.createElement("dialog"), demo = tracks[0];
@@ -4501,7 +4520,7 @@ function showCover() {
         openTrack(0);
       } else {
         page = id === "startLibrary" ? "library" : "home";
-        paint();
+        enterFromCover();
       }
       if (!e.detail) ($("#trackQuery") || $(".mast")).focus({ preventScroll: true });
     });
@@ -5335,8 +5354,13 @@ window.addEventListener("popstate", () => {
   }
   if (next === "sing") singOrigin = practiceOrigin();
   page = next;
-  paint();
+  enterFromCover();
 });
-openTrack(0);
+
+function enterFromCover() {
+  if ($("footer .play")) paint();
+  else openTrack(0);
+}
+if (location.hash !== "#cover") openTrack(0);
+else showCover();
 document.fonts?.ready.then(() => redraw());
-if (location.hash === "#cover") showCover();
