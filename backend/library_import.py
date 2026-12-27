@@ -128,18 +128,15 @@ def register(db, rows, grant):
             continue
         item = row.item
         try:
-            path, digest, _ = library._inspect(local(item.file))
-            if digest != row.digest:
-                raise Error("changed", "预览后内容已变，请重新确认来源并预览。")
-            result = library.register_file(
-                db, path, title=item.title if item.work_id is None else None,
+            result, registered = library._register_file(
+                db, local(item.file), title=item.title if item.work_id is None else None,
                 work_id=item.work_id, version=item.version, permission=grant.permission,
-                grant_ref=reference)
+                grant_ref=reference, expected_digest=row.digest)
             if result.duplicate:
                 row.status = f"跳过重复 · #{result.recording_id}"
             else:
                 row.status = f"已登记 · #{result.recording_id}"
-                added[result.recording_id] = (path, digest, grant.permission, reference)
+                added[result.recording_id] = registered
         except Error as exc:
             row.status = str(exc)
         except sqlite3.Error:
