@@ -1184,6 +1184,7 @@ function practicePage() {
 function practiceSummary(d) {
   // A failed selection has no verdict. Continue with other candidates.
   if (d && pendingPick?.version === version) pendingPick.selected?.();
+  const keepListen = ["resultListen", "retryPending"].includes(document.activeElement?.dataset.act);
   const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
   const standard = a === part * 5 && b === Math.min(a + 5, track.len);
   $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
@@ -1203,7 +1204,15 @@ function practiceSummary(d) {
   $(".result-evidence").innerHTML = d ? bt("detail", "分析依据", "right", "labelBtn", true) : "";
   const controls = $(".result-actions");
   controls.replaceChildren();
-  if (!d) return;
+  if (!d) {
+    $(".result-top p").textContent = "不用等结果，现在就能听这一段。";
+    $(".result-trace").innerHTML = sectionPanel();
+    controls.innerHTML = bt("resultListen", "先听这一段", "play", "btn solid", true);
+    paintSectionWait();
+    syncPracticeButtons();
+    if (keepListen) focusSectionListen();
+    return;
+  }
   const newRecording = d.unavailable || d.clipped;
   const recordFirst = whole && newRecording;
   const chooseAgain = recordFirst || d.unavailable || !d.spot;
@@ -1230,6 +1239,7 @@ function practiceSummary(d) {
     };
   }
   syncPracticeButtons();
+  if (keepListen) focusSectionListen();
 }
 
 function showResultTools(open) {
@@ -1240,6 +1250,7 @@ function showResultTools(open) {
 }
 
 function practiceListenLabel(d) {
+  if (!d) return "先听这一段";
   return d.noIssue || d.unavailable || d.failed ? "听这一段" : d.target || "回听片段";
 }
 
@@ -1261,7 +1272,7 @@ function syncPracticeButtons() {
       !(control && $(".practice-pick [data-pick]")))
     showResultTools(true);
   const listen = $(".local-result [data-act=resultListen]");
-  if (!listen || !report) return;
+  if (!listen) return;
   function toggle(button, active, label, icon) {
     if (!button) return;
     button.toggleAttribute("data-playing", active);
@@ -1274,10 +1285,12 @@ function syncPracticeButtons() {
   toggle(listen, playing && hearing, hearing ? verb + (action === "once" ? "试听" : "回听") : practiceListenLabel(report), "play");
   toggle($("[data-act=resultLoop]"), playing && looping, looping ? verb + "循环" : "循环练这句", looping ? "play" : "repeat");
   const slow = $("[data-act=resultSpeed]");
-  toggle(slow, false, rate === 1 ? "调慢到 0.75×" : "恢复原速", "sequence");
-  slow.title = rate === 1 ? "只放慢这份录音，听起来会低一些" : "用录音时的速度和音高回听";
-  slow.setAttribute("aria-description", slow.title);
-  slow.classList.toggle("adjusted", rate !== 1);
+  if (slow) {
+    toggle(slow, false, rate === 1 ? "调慢到 0.75×" : "恢复原速", "sequence");
+    slow.title = rate === 1 ? "只放慢这份录音，听起来会低一些" : "用录音时的速度和音高回听";
+    slow.setAttribute("aria-description", slow.title);
+    slow.classList.toggle("adjusted", rate !== 1);
+  }
   const hint = $(".result-rate");
   const message = rate === 1 ? "" : rate + "× " + (rate < 1 ? "慢放，听起来会低一些" : "快放，听起来会高一些") +
     "。录音和曲线没变。" + (temporaryRate ? "换一份录音会恢复原速。" : "");
@@ -1539,6 +1552,8 @@ function paint() {
 // Each selection owns one Worker. Ignore replies from retired jobs.
 function check(onResult) {
   let id = ++version;
+  if (sectionWait) clearTimeout(sectionWait.timer);
+  sectionWait = null;
   if (worker) worker.terminate();
   worker = null;
   const x1 = Math.round(a * 16000),
@@ -1671,6 +1686,7 @@ function check(onResult) {
       };
       readout();
     };
+    watchSection(job, id);
     job.postMessage(
       {
         x: segment,
@@ -1687,6 +1703,63 @@ function check(onResult) {
   } catch {
     fail();
   }
+}
+// A stalled job may still finish. Only a user's explicit retry replaces it.
+let sectionWait;
+function watchSection(job, id) {
+  if (!job.addEventListener) return;
+  const current = () => version === id && worker === job && !report;
+  const state = sectionWait = { value: null, stalled: false };
+  function arm() {
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      if (!current()) return;
+      state.stalled = true;
+      paintSectionWait();
+    }, 8000);
+  }
+  arm();
+  job.addEventListener("message", ({ data }) => {
+    if (!current()) {
+      clearTimeout(state.timer);
+      return;
+    }
+    const p = data?.p;
+    if (!Number.isFinite(p) || p < 0 || p > 1 || p <= (state.value ?? -1)) return;
+    state.value = p;
+    state.stalled = false;
+    arm();
+    paintSectionWait();
+  });
+}
+function sectionPanel() {
+  return `<div class="analysis-wait">
+    <div class="wait-caption" aria-live="off"><span>正在本机分析</span><strong class="num"></strong></div>
+    <div role="progressbar" aria-label="这一段的分析进度"><i></i></div>
+    <div class="wait-recovery" hidden>
+      <span role="status">有一会儿没动了。可以继续等，或再试一次。</span>
+      ${bt("retryPending", "重新分析", "repeat", "btn", true)}
+    </div>
+  </div>`;
+}
+function paintSectionWait() {
+  const panel = $(".analysis-wait");
+  if (!panel || !sectionWait) return;
+  const { value, stalled } = sectionWait, bar = panel.querySelector('[role="progressbar"]');
+  if (value != null) {
+    const percent = value === 1 ? 100 : Math.min(99, Math.round(value * 100));
+    if (bar.getAttribute("aria-valuenow") !== String(percent)) {
+      bar.setAttribute("aria-valuenow", percent);
+      bar.firstElementChild.style.width = percent + "%";
+      panel.querySelector("strong").textContent = percent + "%";
+    }
+  }
+  const recovery = panel.querySelector(".wait-recovery");
+  if (!stalled && recovery.contains(document.activeElement)) focusSectionListen();
+  recovery.hidden = !stalled;
+}
+function focusSectionListen() {
+  $(".local-result [data-act=resultListen], .ruler [data-act=studioOnce]")?.focus({ preventScroll: true });
 }
 // Keep corrections on this recording, separate from the original analysis.
 const feedbackByTrack = new WeakMap();
@@ -1900,9 +1973,11 @@ function readout() {
   $("[data-act=redoSelection]").disabled = !history?.future.length;
   const d = practiceView(report);
   if (!d) {
-    $(".digest").innerHTML = "<section><h2>正在分析选区…</h2><p>正在本机听这一段</p></section>";
+    $(".digest").innerHTML = sectionPanel();
+    paintSectionWait();
     return;
   }
+  if (document.activeElement?.dataset.act === "retryPending") focusSectionListen();
   const tooShort = d.short && track.len < 1;
   const next = d.failed ? bt("reanalyze", "重新分析", "repeat", "hear", true)
     : tooShort ? bt("import", "换一段录音", "plus", "hear", true)
@@ -5060,6 +5135,13 @@ function act(key) {
       if (report?.spot) {
         start(...report.spot, "spot", a);
       } else start(a, b, "spot", a);
+      break;
+    case "retryPending":
+      if (!report && sectionWait?.stalled) {
+        checkSelection();
+        readout();
+        focusSectionListen();
+      }
       break;
     case "sentence":
       extendSentence();

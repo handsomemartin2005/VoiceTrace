@@ -4780,6 +4780,43 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   margin-right: 8px;
 }
 .result-legend strong { color: var(--brand) }
+.analysis-wait {
+  display: grid;
+  gap: 14px;
+  margin-block: 18px;
+  padding: clamp(14px, 3vw, 28px);
+  border-radius: 16px;
+  background: linear-gradient(110deg, #ffb27c0e, #ffffff03);
+  border: 1px solid #ffbb8a20;
+  color: var(--mid);
+}
+.digest .analysis-wait { grid-column: 1 / -1; margin-block: 0 }
+.wait-caption, .wait-recovery:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wait-caption strong { color: var(--brand); font-size: 19px }
+.analysis-wait [role=progressbar] {
+  height: 8px;
+  overflow: hidden;
+  background: #ffffff12;
+  border-radius: 8px;
+}
+.analysis-wait i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), #ffdc9c);
+}
+.wait-recovery { font-size: 14px; line-height: 1.6 }
+.wait-recovery .btn { min-height: 44px; border-color: #ffc29366; color: var(--brand) }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .analysis-wait i { transition: width .22s ease-out }
+}
 .result-plot {
   display: grid;
   position: relative;
