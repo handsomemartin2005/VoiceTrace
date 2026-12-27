@@ -868,7 +868,7 @@ function words(force = false, time = pos) {
 }
 // The practice view shows the active selection only. Rechecked frame timestamps
 // and review positions already use the recording clock, including after a jump.
-function practiceTrace(d) {
+function practiceTrace(d, host) {
   const frames = d.short ? track.frames : d.frames;
   if (!frames) return "";
   const points = [], x = t => (t - a) * 1000 / (b - a);
@@ -899,10 +899,124 @@ function practiceTrace(d) {
     `<svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="当前片段音高曲线">
       ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
     </svg>` : "<span>暂时看不清连续音高</span>";
-  return `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : "音高曲线 · 线越高，唱的音越高"}</span>
+  const interactive = path.includes("L");
+  host.innerHTML = `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : "音高曲线 · 线越高，唱的音越高"}</span>
       ${row ? `<strong>重点听　${row.label}</strong>` : ""}</div>
-    <div class="result-plot">${curve}<i hidden></i></div>
-    <div class="result-scale num"><span>${tm(a, 1)}</span><span>${tm((a + b) / 2, 1)}</span><span>${tm(b, 1)}</span></div>`;
+    <div class="result-plot">${curve}
+      ${interactive ? `<div class="trace-seek" role="slider" tabindex="0" aria-label="选择试听起点"
+        aria-valuemin="${a}" aria-valuemax="${Math.max(a,b-.01)}" aria-valuenow="${a}" aria-describedby="traceKeys">
+        <div class="trace-wash"></div><time class="num" aria-hidden="true" hidden></time>
+      </div>` : ""}
+      <i hidden aria-hidden="true"><b hidden></b></i></div>
+    <div class="result-scale num"><span>${tm(a, 1)}</span>
+      ${interactive ? '<span class="trace-tip">点曲线，从这里听</span>' : `<span>${tm((a+b)/2, 1)}</span>`}
+      <span>${tm(b, 1)}</span></div>
+    ${interactive ? '<span hidden id="traceKeys">用左右方向键选位置，按回车试听，空格暂停，退出键取消。</span>' : ""}`;
+  bindTrace(host, points, n => 50 - (n - middle) * 100 / extent);
+}
+
+// One cursor per mounted chart. The main player's clock remains the only
+// source of playback progress. Dragging moves a preview, never the selection.
+const traceClocks = new WeakMap();
+function bindTrace(host, points, y) {
+  const line = host.querySelector(".result-plot i"), bead = line.firstElementChild;
+  const seek = host.querySelector(".trace-seek"), clock = seek?.querySelector("time");
+  const tip = host.querySelector(".trace-tip"), wash = host.querySelector(".trace-wash");
+  const id = version, last = Math.max(a, b - .01);
+  let pointer, preview, aim = a;
+  function noteAt(time) {
+    // Locate neighboring points in the rendered trace. Never bridge a
+    // silent frame or a pitch jump, even when a drag skips many samples.
+    let lo = 0, hi = points.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (points[mid].t <= time) lo = mid + 1;
+      else hi = mid;
+    }
+    const left = points[lo - 1], right = points[lo];
+    if (left?.n == null) return null;
+    if (left.t === time) return left.n;
+    if (right?.n == null || Math.abs(left.n - right.n) >= 5) return null;
+    return left.n + (right.n - left.n) * (time - left.t) / (right.t - left.t);
+  }
+  function draw(playhead) {
+    const time = preview ?? playhead;
+    line.hidden = time < a || time > b || (preview == null && !playing && !paused && seekPreview == null);
+    if (seek) {
+      clock.hidden = line.hidden;
+      wash.hidden = line.hidden;
+      seek.classList.toggle("preview", preview != null);
+    }
+    if (line.hidden) return;
+    const ratio = (time - a) / (b - a), pct = 100 * ratio + "%";
+    line.style.left = pct;
+    if (!seek) return;
+    const note = noteAt(time);
+    bead.hidden = note == null;
+    if (!bead.hidden) bead.style.top = y(note) + "%";
+    wash.style.transform = "scaleX(" + ratio + ")";
+    clock.style.left = "clamp(3.4em, " + pct + ", 100% - 3.4em)";
+    clock.textContent = tm(time, 1);
+  }
+  traceClocks.set(host, draw);
+  draw(pos);
+  if (!seek) return;
+  function move(t) {
+    aim = preview = clamp(Math.round(t * 16000) / 16000, a, last);
+    seek.setAttribute("aria-valuenow", aim);
+    seek.setAttribute("aria-valuetext", tm(aim, 1) + "，按回车试听");
+    tip.textContent = pointer != null ? "松开试听" : "从这里听";
+    draw(pos);
+  }
+  function cancel() {
+    preview = pointer = null;
+    tip.textContent = "点曲线，从这里听";
+    draw(pos);
+  }
+  function hear() {
+    cancel();
+    if (version === id && seek.isConnected && page === "feedback" && !modal().open && !$("#cover")?.open)
+      start(aim, b, "spot", a);
+  }
+  function locate(e) {
+    const box = seek.getBoundingClientRect();
+    move(a + (b - a) * (e.clientX - box.left) / box.width);
+  }
+  seek.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0 || pointer != null) return;
+    pointer = e.pointerId;
+    seek.setPointerCapture(pointer);
+    locate(e);
+  };
+  seek.onpointermove = e => {
+    if (pointer === e.pointerId || (pointer == null && e.pointerType === "mouse" && !playing && !e.buttons))
+      locate(e);
+  };
+  seek.onpointerleave = () => { if (pointer == null) cancel(); };
+  seek.onpointercancel = seek.onlostpointercapture = e => { if (pointer === e.pointerId) cancel(); };
+  seek.onpointerup = e => {
+    if (pointer !== e.pointerId) return;
+    locate(e);
+    hear();
+  };
+  seek.onblur = cancel;
+  seek.onkeydown = e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const step = e.shiftKey ? 1 : .1;
+    const targets = { Home:a, End:last, ArrowLeft:aim-step, ArrowRight:aim+step,
+      ArrowDown:aim-step, ArrowUp:aim+step, PageUp:aim+1, PageDown:aim-1 };
+    if (Object.hasOwn(targets, e.key)) move(targets[e.key]);
+    else if (e.key === "Escape") cancel();
+    else if (e.key === "Enter" || e.key === " ") {
+      if (!e.repeat) {
+        if (e.key === " " && playing) pause();
+        else if (e.key === " " && preview == null && paused && action === "spot") play();
+        else hear();
+      }
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 }
 
 function practicePage() {
@@ -943,7 +1057,9 @@ function practiceSummary(d) {
   const retry = part + 1 < count ? "换下一段试试，也可以重新录一段清唱。" : "重新选一段，或录一段连续的清唱。";
   $(".result-top p").textContent = d?.unavailable ? d.why + retry :
     d?.noIssue ? "听一遍，试着跟唱，再对比起音和收尾。" : d?.how || "";
-  $(".result-trace").innerHTML = d ? practiceTrace(d) : "";
+  const trace = $(".result-trace");
+  trace.replaceChildren();
+  if (d) practiceTrace(d, trace);
   $(".result-context").hidden = !!d?.short;
   $(".result-evidence").innerHTML = d ? bt("detail", "分析依据", "right", "labelBtn", true) : "";
   const controls = $(".result-actions");
@@ -1506,11 +1622,7 @@ function update() {
   $("#now").textContent = tm(time);
   if ($("#pin")) $("#pin").style.left = percent;
   if (page === "feedback") {
-    const cursor = $(".result-plot i");
-    if (cursor) {
-      cursor.hidden = time < a || time > b || (!playing && !paused && seekPreview == null);
-      if (!cursor.hidden) cursor.style.left = (time - a) * 100 / (b - a) + "%";
-    }
+    traceClocks.get($(".result-trace"))?.(time);
   }
   if (page === "sing") {
     words(false, time);
@@ -3644,9 +3756,9 @@ function bindDesk(browse) {
     return scrollY + innerHeight >= document.documentElement.scrollHeight - 2 &&
       (!paper || paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2);
   };
-  const blocked = "canvas,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
+  const blocked = "canvas,.trace-seek,.case,.waveBox,.chart,.over,select,input,.lyrics,.library";
   desk.onwheel = e => {
-    if (e.ctrlKey || modal().open || $("#cover")?.open || e.target.closest(".waveBox,.case,.chart,.over,select,input")) return;
+    if (e.ctrlKey || modal().open || $("#cover")?.open || e.target.closest(".trace-seek,.waveBox,.case,.chart,.over,select,input")) return;
     // Wheel events are pixels, lines or pages. Lock a gesture to one axis,
     // including inertia that arrives after paint() has replaced the content.
     if (!wheel || e.timeStamp - wheel.time > 180) wheel = { x: 0, y: 0, direction: 0 };
