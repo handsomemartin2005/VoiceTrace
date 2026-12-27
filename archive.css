@@ -4380,6 +4380,49 @@ footer .middle { padding-bottom: 10px }
   #pitchLesson [role=status] { margin-top: 3px }
 }
 
+#pitchLesson { position: relative }
+.lessonProgress {
+  position: absolute; inset: 0 0 auto;
+  background: #84d8cc16;
+  height: 3px;
+}
+.lessonProgress i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--lesson-progress, .3333));
+  background: linear-gradient(90deg, #4dbea5, var(--mint));
+  box-shadow: 0 0 10px #7ae9c342;
+}
+.lessonActions [data-lesson-record] {
+  margin-inline-start: auto;
+  color: #282127;
+  border-color: transparent;
+  background: var(--brand);
+  font-weight: 650;
+}
+#pitchLesson [data-lesson-record]:hover { background: #ffd3b0 }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .lessonProgress i { transition: transform .32s cubic-bezier(.2,.85,.3,1) }
+  body:not(.quiet) .lessonSteps button { transition: color .18s, background-color .18s }
+  body:not(.quiet) [data-lesson-record]:not([hidden]) { animation: lesson-ready .24s ease-out }
+}
+@keyframes lesson-ready { from { opacity: .25; transform: translateY(4px) } }
+@media (max-width: 700px) {
+  .lessonContent .lessonActions { flex-wrap: wrap }
+  #pitchLesson .lessonActions [data-lesson-record] { flex: 1 0 100% }
+}
+@media (min-width: 490px) and (max-height: 490px), (min-width: 601px) {
+  #pitchLesson .lessonActions { flex-wrap: nowrap }
+  #pitchLesson .lessonActions [data-lesson-record] { flex: 0 1 auto }
+}
+@media (max-width: 489px) and (max-height: 660px) {
+  .lessonContent .lessonPlot { height: 14dvh }
+  .lessonContent .lessonTimes { margin: 4px 0 8px }
+  #pitchLesson .lessonContent h3 { margin-top: 6px }
+  #pitchLesson [role=status] { margin-top: 4px }
+}
+
 .prefs label, .queueList button {
   display: flex;
   width: 100%;
