@@ -34,7 +34,7 @@ const { chromium } = require("playwright");
     await play.press("Space");
     await label(play, "继续播放整曲");
     await control("studio").click();
-    await control("only").click();
+    await control("studioOnce").click();
     await label(play, "暂停播放");
     await play.press("Enter");
     await label(play, "继续播放选区");

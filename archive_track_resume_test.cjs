@@ -62,7 +62,7 @@ const { chromium } = require('playwright');
     await verify(first);
     await library(1);
     await verify(second);
-    await act('only');
+    await act('studioOnce');
     await page.waitForFunction(t => +document.querySelector('#progress').value > Number(t) + .05, second.position);
     await act('play');
     await act('marks');

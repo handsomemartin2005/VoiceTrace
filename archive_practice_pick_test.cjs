@@ -145,7 +145,7 @@ function fixture(duration, blocks = []) {
     assert.equal(await times(), '00:05.00 – 00:10.00');
     assert.deepEqual(await clips(), []);
 
-    for (const [input, mode] of [[fixture(.4, ['hard']), 'dry'], [fixture(5), 'dry'], [fixture(5, ['hard']), 'mix']]) {
+    for (const [input, mode] of [[fixture(.4, ['hard']), 'dry'], [fixture(5), 'dry'], [fixture(4.9, ['steady']), 'dry'], [fixture(5, ['hard']), 'mix']]) {
       await open(input, mode);
       assert.equal(await picker.count(), 0);
       assert.deepEqual(await requests(), []);
