@@ -14,7 +14,7 @@ vm.createContext(scope);
 vm.runInContext(src.slice(src.indexOf('function retrySlice('), src.indexOf('function retryDialog(')) +
   src.slice(src.indexOf('function validRetryMatch('), src.indexOf('function showRetry(')), scope);
 const good = {status:'ok', previousStart:2.1, previousEnd:4.1, start:.1, end:1.7,
-  rate:1.25, transpose:2, matchedNotes:8, coverage:1, comparedSeconds:1.9, medianAbsCents:12};
+  rate:1.25, transpose:2, matchedNotes:8, coverage:1, comparedSeconds:1.6, medianAbsCents:12};
 const take = () => ({
   x:new Float32Array(160000), mode:'dry',
   frames:Array.from({length:1000}, (_, i) => ({t:i/100, f:220, db:-12})),
@@ -36,7 +36,7 @@ function begin() {
 const send = out => job.onmessage({data:{out}});
 function section() {
   const {x, first, ctx} = request, start = first / 16000, end = (first + x.length) / 16000;
-  const frames = Array.from({length:Math.ceil(x.length/160)}, (_,i) => ({t:(first + 160*i)/16000, f:220, db:-12}));
+  const frames = Array.from({length:Math.ceil(x.length/160)}, (_,i) => ({t:(first + 160*i)/16000, f:220, db:-12, conf:.95}));
   return {source:ctx.source, mode:'dry', start, end, sampleRate:16000, frames,
     eligibility:{target:{start,end},referenceRanges:[{start,end}]},
     metrics:{sampleCount:x.length, frameCount:frames.length, voicedFrames:frames.length, voicedPct:100, clipped:false}};
@@ -59,6 +59,9 @@ for (const change of [
   {matchedNotes:1}, {matchedNotes:8.2}, {matchedNotes:'8'}, {matchedNotes:401},
   {previousStart:1.9}, {previousEnd:6.01}, {end:10.01}, {start:-.01}, {start:.9},
   {start:null}, {end:NaN}, {coverage:1.01}, {coverage:.6}, {comparedSeconds:0}, {status:'unknown'},
+  // Durations must agree on both clocks. One sample beyond a clip is not rounding.
+  {comparedSeconds:600}, {comparedSeconds:.07}, {matchedNotes:160},
+  {previousEnd:4.1-1/16000}, {end:1.7-1/16000}, {rate:1.3}, {matchedNotes:19, end:1.7},
 ]) {
   begin(); send({...good, ...change}); failed();
 }
@@ -69,6 +72,11 @@ for (const damage of [
   o => o.source = 'take-0', o => o.mode = 'mix', o => o.sampleRate = 48000,
   o => o.eligibility.target.start += .1, o => o.eligibility.referenceRanges[0].end += .1,
   o => o.eligibility.referenceRanges = Array(1), o => o.eligibility = null,
+  o => { o.frames[0].conf = NaN; }, o => { delete o.frames[0].conf; },
+  o => o.frames.forEach(f => { f.f = 0; }),
+  o => o.frames.forEach(f => { f.db = -70; }),
+  o => o.frames.forEach(f => { f.conf = .52; }),
+  o => { o.frames.at(-1).f = 50; }, o => { o.frames[0].f = 1651; },
 ]) for (const previous of [true, false]) {
   begin(); send(good);
   if (!previous) send(section());
@@ -89,6 +97,24 @@ for (const reason of ['clipped','silent']) {
   else out.eligibility.referenceRanges = [];
   send(out); assert(!results[0].retryable && !results[0].match);
   assert.match(results[0].message, reason === 'clipped' ? /失真/ : /歌声/);
+}
+// Exact limits and microsecond rounding. Keep a real gap and a partial last frame.
+for (const change of [
+  {comparedSeconds:1.600001},
+  {rate:.8, comparedSeconds:1.1},
+  {previousEnd:4.1-1/16000, end:1.7-1/16000, comparedSeconds:1.55},
+]) {
+  begin(); send({...good, ...change});
+  for (let i = 0; i < 2; i++) {
+    const part = section();
+    part.frames[0].f = 1650;
+    part.frames[0].conf = .53;
+    part.frames[1].f = 0;
+    part.metrics.voicedFrames--;
+    part.metrics.voicedPct = Math.round(100 * part.metrics.voicedFrames / part.frames.length);
+    send(part);
+  }
+  assert(results[0].match);
 }
 begin(); send(good); send(section()); send(section());
 assert.equal(results.length, 1); assert.equal(results[0].match, good);

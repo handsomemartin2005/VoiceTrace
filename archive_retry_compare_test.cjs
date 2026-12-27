@@ -55,11 +55,13 @@ async function installMocks(page) {
           pairs.push(data.previous[0]?.t);
           if (useCase === "real") return super.postMessage(data, ...args);
           const from = data.previous[0].t, lead = useCase.startsWith("intro") ? 5.4 : .1;
+          const previousStart = from + .1, previousEnd = Math.min(from + 2.1, data.previous.at(-1).t + .01);
           const reply = () => this.onmessage({ data: { out: {
-            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart: from + .1,
-            previousEnd: Math.min(from + 2.1, data.previous.at(-1).t + .01),
+            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart, previousEnd,
             matchedNotes: 8, transpose: 2, rate: useCase === "badMatch" ? 0 : 1.25,
-            medianAbsCents: 12, coverage: 1, comparedSeconds: 1.4
+            medianAbsCents: 12, coverage: 1,
+            // A follow-up retry may select only 1.6 s from the preceding take.
+            comparedSeconds: Math.min(1.4, (previousEnd - previousStart) / 1.25)
           } } });
           if (useCase === "late" || useCase === "introHold") window.releaseRetry = reply;
           else queueMicrotask(reply);
@@ -67,7 +69,7 @@ async function installMocks(page) {
           const { first, x } = data, start = first/16000, end = (first+x.length)/16000;
           const frameCount = Math.ceil(x.length/160), voicedFrames = Math.round(frameCount*.9);
           const frames = Array.from({length:frameCount}, (_, i) =>
-            ({t:(first+160*i)/16000, f:i<voicedFrames ? 220 : 0, db:-20}));
+            ({t:(first+160*i)/16000, f:i<voicedFrames ? 220 : 0, db:-20, conf:.95}));
           if (useCase === "badClip" && data.ctx.source === "retry-1") frames.pop();
           queueMicrotask(() => this.onmessage({data:{out:{
             source:data.ctx.source, mode:data.mode, start, end, frames, sampleRate:16000,

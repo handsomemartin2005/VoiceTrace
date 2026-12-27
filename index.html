@@ -20872,15 +20872,22 @@ function retryDialog(result) {
 function validRetryMatch(out, before, after) {
   const fits = (start, end, clip) => Number.isFinite(start) && Number.isFinite(end) &&
     start >= clip.first / 16000 && start < end && end < (clip.last + 160) / 16000;
-  return out.status === "ok" && fits(out.previousStart, out.previousEnd, before) &&
-    fits(out.start, out.end, after) &&
-    Number.isInteger(out.transpose) && Math.abs(out.transpose) <= 12 &&
-    Number.isFinite(out.rate) && out.rate >= 1 / 1.54 && out.rate <= 1 / .61 &&
+  if (out.status !== "ok" || !fits(out.previousStart, out.previousEnd, before) ||
+      !fits(out.start, out.end, after) || !Number.isFinite(out.rate) ||
+      !Number.isFinite(out.comparedSeconds)) return false;
+  // worker.js reports overlap in the new take's seconds. align.js keeps
+  // notes >= 85 ms and needs >= 80 ms of overlap on the previous clock
+  // per matched row. Allow for its microsecond rounding and the rate change.
+  const previous = out.previousEnd - out.previousStart, current = out.end - out.start;
+  const overlap = out.comparedSeconds * out.rate, epsilon = 3e-6;
+  return Number.isInteger(out.transpose) && Math.abs(out.transpose) <= 12 &&
+    out.rate >= 1 / 1.54 && out.rate <= 1 / .61 &&
     Number.isInteger(out.matchedNotes) && out.matchedNotes >= 7 &&
-    out.matchedNotes <= Math.ceil(Math.min(before.last - before.first, after.last - after.first) / 160) &&
+    out.matchedNotes * .085 <= Math.min(previous, current) + epsilon &&
     Number.isFinite(out.medianAbsCents) && out.medianAbsCents >= 0 && out.medianAbsCents <= 48 &&
     Number.isFinite(out.coverage) && out.coverage >= .7 && out.coverage <= 1 &&
-    Number.isFinite(out.comparedSeconds) && out.comparedSeconds > 0;
+    out.comparedSeconds <= current + epsilon && overlap <= previous + epsilon &&
+    overlap + epsilon >= out.matchedNotes * (.08 - 1e-6);
 }
 function validRetryEvidence(out, clip, index) {
   const { first, last } = clip, start = first / 16000, end = last / 16000;
@@ -20896,12 +20903,15 @@ function validRetryEvidence(out, clip, index) {
     if (!Number.isFinite(range?.start) || !Number.isFinite(range.end) ||
         range.start < start || range.start >= range.end || range.end > end) return false;
   }
+  let voiced = 0;
   for (let i = 0; i < count; i++) {
     const f = frames[i];
-    if (f?.t !== (first + 160 * i) / 16000 || !Number.isFinite(f.db) || !Number.isFinite(f.f) || f.f < 0)
-      return false;
+    if (f?.t !== (first + 160 * i) / 16000 || !Number.isFinite(f.db) ||
+        !Number.isFinite(f.f) || f.f < 0 || !Number.isFinite(f.conf)) return false;
+    // Same dry-mode count as VoiceSection.run. Do not trust the summary alone.
+    if (f.f > 50 && f.f <= 1650 && f.db > -70 && f.conf >= .53) voiced++;
   }
-  return true;
+  return voiced === metrics.voicedFrames;
 }
 // One disposable worker for both the melody search and fresh evidence on each
 // matched interval. Never publish its output to the selection report.
