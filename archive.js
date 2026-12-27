@@ -2074,7 +2074,7 @@ function redraw() {
       if (!black) {
         ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
         if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
-          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
+          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 13, "right");
           lastLabelY = y;
         }
       }
@@ -2083,14 +2083,14 @@ function redraw() {
       ln(L, y, w, y, "#ffffff17");
       const labelY = clamp(y, T + 8, H - 7);
       if (lastLabelY - labelY >= 13) {
-        txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
+        txt(n + "", L - 10, labelY, "#a6a7af", 13, "right");
         lastLabelY = labelY;
       }
     }
   }
-  txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
+  txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 12);
   // Prefer centered labels; beside a handle, try its outer edge first.
-  const tickSize = 12;
+  const tickSize = 14;
   let lastLabelEnd = L;
   font(tickSize, true);
   for (let n = Math.ceil((lo - 0.00001) / (tick / 4)); (n * tick) / 4 <= hi; n++) {
@@ -4354,4 +4354,5 @@ window.addEventListener("popstate", () => {
   paint();
 });
 openTrack(0);
+document.fonts?.ready.then(() => redraw());
 if (!readView()) showCover();
