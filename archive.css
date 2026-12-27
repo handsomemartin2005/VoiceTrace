@@ -4611,10 +4611,14 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 }
 @media (prefers-reduced-motion: no-preference) {
   body:not(.quiet) .trace-seek time { animation: trace-reveal .14s ease-out }
-  body:not(.quiet) .result-plot svg { animation: trace-draw .32s ease-out }
+  /* The recording flow fades in the outer SVG. Only reveal the line here. */
+  body:not(.quiet) .result-plot svg path { animation: trace-draw .32s ease-out }
 }
 @keyframes trace-reveal { from { opacity: .35; transform: translate(-50%, 3px) } }
-@keyframes trace-draw { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+@keyframes trace-draw {
+  from { clip-path: inset(0 100% 0 0) view-box }
+  to { clip-path: inset(0) view-box }
+}
 .result-actions, .result-more { flex-wrap: wrap; margin-top: 18px; gap: 12px }
 #resultTools { display: flex; gap: 8px 18px; justify-content: flex-end; flex-wrap: wrap }
 .result-actions button, .result-more button, #resultTools button {

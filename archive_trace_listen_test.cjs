@@ -70,6 +70,12 @@ function fixture(seconds = 4) {
       }), 'hint follows the local UI type and fits between both times');
     };
     await checkScale();
+    const motion = selector => el('.result-plot ' + selector).evaluate(n => getComputedStyle(n).animationName);
+    assert.equal(await motion('svg path'), 'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.equal(await motion('svg path'), 'trace-draw');
+    assert.doesNotMatch(await motion('svg'), /trace-draw/, 'leave recording feedback on its own layer');
+    await page.emulateMedia({reducedMotion:'reduce'});
     const box = await slider.boundingBox();
     const point = fraction => [box.x + fraction * box.width, box.y + .5 * box.height];
     await page.mouse.move(...point(.1));
