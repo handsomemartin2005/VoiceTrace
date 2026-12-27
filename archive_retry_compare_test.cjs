@@ -209,6 +209,8 @@ async function exercise(page) {
   await click('.retry-summary button');
   const dialog = at('.retry-listen');
   assert.match(await dialog.innerText(), /00:05\.10 – 00:07\.10/);
+  assert.equal(await at('.retry-summary button').innerText(), '对比两遍');
+  assert.equal(await at('#popup h2').innerText(), '对比两遍');
   await orderedReplay(page);
   await page.evaluate(() => { clips.length = 0 });
   await click('[data-replay="0"]');
@@ -228,9 +230,35 @@ async function exercise(page) {
   assert.equal(await dialog.locator('select').inputValue(), '2');
   await page.keyboard.press('Escape');
   await retry('real');
-  assert.match(await summary(), /没找到足够/);
+  assert.match(await summary(), /没能自动对上.*有高有低.*同一处/);
+  assert.doesNotMatch(await summary(), /同一个字/);
+  const manual = at('.retry-summary button');
+  await page.setViewportSize({width:320,height:568});
+  assert.equal(await manual.innerText(), '分别回听');
+  assert.equal(await page.locator('.retry-locate').count(), 0);
+  const plays = await page.evaluate(() => clips.length);
+  await manual.press('Enter');
+  assert.equal(await at('#popup h2').innerText(), '分别回听');
+  assert.match(await dialog.innerText(), /结尾.*哪一遍/);
+  assert.doesNotMatch(await dialog.innerText(), /更快|更慢|更高|更低|音分|半音/);
+  assert.equal(await dialog.locator('select, details, [data-act=retryBoth]').count(), 0);
+  assert.equal(await dialog.locator('[data-replay]').count(), 2);
+  assert(await dialog.evaluate(el => {
+    const d = el.closest('dialog');
+    return d.scrollWidth <= d.clientWidth + 1 &&
+      [...el.querySelectorAll('[data-replay]')].every(b =>
+        b.getBoundingClientRect().height >= 44 && b.getBoundingClientRect().bottom <= innerHeight);
+  }));
+  assert.equal(await page.evaluate(() => clips.length), plays, 'opening manual replay stays silent');
+  for (const i of [0, 1]) {
+    await dialog.locator('[data-replay="' + i + '"]').press('Enter');
+    await dialog.locator('[data-act=stopRetry]').click();
+    assert.equal(await page.evaluate(() => clips.length), plays + i + 1);
+  }
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1366,height:768});
   await retry('clipped');
-  assert.match(await summary(), /失真/);
+  assert.match(await summary(), /失真.*分别回听/s);
   await retry('late');
   await page.waitForFunction(() => !!window.releaseRetry);
   await home();
@@ -238,7 +266,7 @@ async function exercise(page) {
   await page.evaluate(() => releaseRetry());
   assert.equal(await page.locator('.retry-summary').count(), 0);
   await retry('match');
-  assert.match(await summary(), /伴奏/);
+  assert.match(await summary(), /伴奏.*分别回听/s);
   await click('.retry-summary button');
   assert.equal(await dialog.locator('[data-act=retryBoth]').count(),0);
   assert.equal(await dialog.locator('[data-replay]').count(),2);
