@@ -2087,8 +2087,10 @@ function stretchPhrase(x, y) {
   let previous = 0;
   for (let out = hop; out + hop < y.length; out += hop) {
     const size = Math.min(2 * hop, y.length - out);
-    // Anchor to the original clock every time. Local shifts must not accumulate.
-    const target = Math.min(Math.round(out * .75), x.length - size);
+    // Anchor the peak of each overlap window to the recording clock.
+    // Aligning the start instead puts the target (1 - 0.75) * hop
+    // samples ahead at the peak, i.e. 5 ms at 16 kHz.
+    const target = Math.min(Math.round((out + hop) * .75) - hop, x.length - size);
     const lo = Math.max(previous + 1, target - search);
     const hi = Math.min(x.length - size, target + search);
     let best = target, score = -Infinity;

@@ -1,5 +1,5 @@
 'use strict';
-// Fixed tones, silence and a deterministic Web Audio clock. No microphone or files.
+// Synthetic tones, glides, vibrato, silence and a deterministic Web Audio clock. No microphone or files.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
@@ -76,6 +76,37 @@ for (const f of [65.4, 110, 220, 261.63, 440, 523.25, 880, 1046.5]) {
   assert(Math.abs(measured(y) / f - 1) < .01, f + ' Hz');
   assert.deepEqual(x, original);
 }
+
+// A steady-tone average can hide timing errors on glides and vibrato.
+// Phase is measured in cycles. Compare four output cycles at a time
+// with the mean frequency over the same span on the recording clock.
+function movingPitch(phase) {
+  const x = Float32Array.from({length:1.6 * hz},
+    (_, i) => .4 * Math.sin(2 * Math.PI * phase(i / hz)));
+  load(x);
+  p.start(0, p.track.len, 'once');
+  const y = last().buffer.getChannelData(0), crossings = [], errors = [];
+  for (let i = 1; i < y.length; i++) {
+    if (!(y[i - 1] < 0 && y[i] >= 0)) continue;
+    const sample = i - 1 - y[i - 1] / (y[i] - y[i - 1]);
+    const end = sample * .75 / hz;
+    if (end < .12 || end > 1.48) continue;
+    crossings.push(end);
+    if (crossings.length < 5) continue;
+    // The original clock advances by 0.75 s per second of playback.
+    const expected = phase(end) - phase(crossings.at(-5));
+    errors.push(Math.abs(1200 * Math.log2(4 * .75 / expected)));
+  }
+  assert(errors.length > 200);
+  return errors.sort((a, b) => a - b)[Math.ceil(.95 * errors.length) - 1];
+}
+const slope = Math.log(4) / 1.6, speed = 2 * Math.PI * 5;
+const up = movingPitch(t => 110 * Math.expm1(slope * t) / slope);
+const down = movingPitch(t => -440 * Math.expm1(-slope * t) / slope);
+const vibrato = movingPitch(t => 440 * t - 13 * Math.cos(speed * t) / speed);
+console.log('Moving pitch P95 (cents)', {up, down, vibrato});
+assert(up < 10 && down < 10 && vibrato < 12, 'follow changes at their original position');
+
 // No adjacent sound leaking into a silent phrase. Keep an odd final sample.
 const guarded = clip(6);
 guarded.fill(0, hz, hz * 5 + 1);
