@@ -4688,6 +4688,53 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
 .retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
 .retry-listen .btn small { margin-top: 5px }
+#popup:has(.retry-listen) { border-radius: 18px; max-height: 96dvh }
+#popup:has(.retry-listen) [data-act=close] { min-width: 44px; min-height: 44px }
+.retry-transport i { width: 11px; height: 11px; border-radius: 2px; background: currentColor }
+.retry-clips .btn {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 56px;
+}
+.retry-clips .btn::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--brand);
+  transform: scaleX(var(--played, 0));
+  transform-origin: left;
+}
+.retry-sequence {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.retry-transport:not([hidden]) {
+  flex: none;
+  min-height: 44px;
+  min-width: 112px;
+  justify-content: center;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-weight: 600;
+  background: var(--brand);
+  color: #28190e;
+}
+.retry-transport[hidden] { display: none }
+.retry-transport[data-act=stopRetry] {
+  color: var(--ink);
+  border: 1px solid var(--border);
+  background: #ffac7412;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-listen button { transition: color .18s, background-color .18s, border-color .18s, transform .15s }
+  body:not(.quiet) .retry-listen button:active { transform: scale(.97) }
+}
 .retry-listen :is(summary, .labelBtn, select), .retry-summary .btn { min-height: 44px }
 .retry-listen summary { color: var(--sub); padding-top: 10px }
 .retry-listen .is-playing { color: var(--brand); border-color: currentColor; background: #ff986414 }
@@ -4714,6 +4761,22 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   .retry-summary > div { flex-basis: 100% }
   .retry-summary .btn { flex: 1 1 0; padding: 5px 3px; font-size: 14px; justify-content: center }
   .retry-listen label select { width: 100% }
+  #popup:has(.retry-listen) { padding: 12px 15px }
+  .retry-clips { gap: 8px }
+  .retry-listen .retry-clips .btn { flex-basis: 100%; padding: 7px 10px }
+  .retry-clips .btn > span {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .retry-listen .retry-clips small { margin-top: 0 }
+  .retry-listen label { margin: 8px 0; gap: 6px; padding-top: 10px }
+  .retry-listen > p { margin: 7px 0 10px }
+  .retry-listen .retry-goal { margin: 6px 0 }
+  .retry-sequence { margin-top: 8px }
 }
 .feedback-page {
   width: min(1100px, 92vw);
