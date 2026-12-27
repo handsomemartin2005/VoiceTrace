@@ -4922,6 +4922,27 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   background: var(--mint); border-color: var(--mint); color: var(--base);
 }
 .result-actions [data-act=resultSpeed] { margin-left: auto }
+.result-actions [data-act=resultSpeed].adjusted {
+  color: var(--mint);
+  background: #77e7bf10;
+  box-shadow: inset 0 0 0 1px #77e7bf52;
+}
+.result-rate:not([hidden]) {
+  display: block;
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-left: 2px solid var(--mint);
+  background: #77e7bf09;
+  border-radius: 0 10px 10px 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .result-rate:not([hidden]) { animation: rate-tip .2s ease-out }
+}
+@keyframes rate-tip { from { opacity: .4; transform: translateY(-3px) } }
 .result-more {
   border-top: 1px solid var(--hair);
   padding-top: 8px;
