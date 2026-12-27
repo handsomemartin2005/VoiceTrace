@@ -30,7 +30,27 @@ async function exercise(browser, mobile) {
   const sing = at('.albumtop').getByRole('button', { name: '跟着唱' });
   const back = at('.albumtop').getByRole('button', { name: '回到练习' });
   const tools = at('.tools');
+  const checkGuide = async () => {
+    const hint = await at('#chartGuide').innerText();
+    const name = await at('.chart').getAttribute('aria-label');
+    if (mobile) {
+      assert.doesNotMatch(hint + name, /滚轮|上滚|下滚/);
+      assert.match(hint, /下图.*选.*起.*止/);
+      assert.match(name, /拖动起点或终点/);
+    } else {
+      assert.match(hint, /滚轮调长短/);
+      assert.match(name, /下滚扩选，上滚缩短/);
+    }
+    assert(await at('#chartGuide').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [...el.children].every(child => {
+        const rect = child.getBoundingClientRect();
+        return rect.left >= Math.max(0, box.left) - 1 && rect.right <= Math.min(innerWidth, box.right) + 1;
+      });
+    }), 'both chart hints fit the toolbar');
+  };
   await at('.chart').waitFor();
+  await checkGuide();
   assert.match(await tools.innerText(), /点唱名/);
   assert.match(await at('.chart').getAttribute('aria-label'), /唱名/);
   await at('header [data-act=import]').click();
@@ -38,9 +58,13 @@ async function exercise(browser, mobile) {
   await at('#popup').waitFor({ state: 'hidden' });
   await at('.result-more [data-act=studio]:visible, header [data-act=studio]:visible').last().click();
   await back.waitFor();
+  // Large touch screens and narrow mouse windows still need their own controls.
+  await page.setViewportSize({ width: mobile ? 1024 : 390, height: 844 });
+  await checkGuide();
   await at('[data-layout=pro]').click();
   for (const width of mobile ? [320, 390] : [1024, 1366]) {
     await page.setViewportSize({ width, height: mobile ? 844 : 768 });
+    await checkGuide();
     assert(await at('.albumtop .meta').evaluate(n => n.scrollWidth <= n.clientWidth + 1),
       'track duration must remain readable at ' + width);
     for (const label of [back.locator('span'), sing.locator('span'), at('#actual'), at('#chartGuide')]) {
