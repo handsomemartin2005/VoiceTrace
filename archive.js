@@ -3103,7 +3103,11 @@ function showRetry() {
   // The comparison belongs to this recording. Navigating its sections
   // only changes the analysis below, including while alignment is pending.
   const existing = $(".retry-summary");
-  if (page === "feedback" && existing && retryCards.get(existing) === track) return;
+  const visible = retryCards.get(existing);
+  if (page === "feedback" && visible?.take === track) {
+    visible.sync?.();
+    return;
+  }
   cancelRetry?.();
   cancelRetry = null;
   $(".retry-summary")?.remove();
@@ -3123,27 +3127,54 @@ function showRetry() {
     <div role="status"><small>和上一次比</small><strong>正在找两遍里相同的旋律…</strong></div>
     <button class="btn" disabled>${ic("head")}对比两遍</button></div>`);
   const card = title.nextElementSibling;
-  retryCards.set(card, take);
+  const view = { take };
+  retryCards.set(card, view);
+  // Only an untouched first view may follow a verified match past a
+  // pitchless intro. Even a seek back to zero counts as a manual choice.
+  let untouched = !pair.visited && a === 0 && b === 5 && take.frames.length >= 500 &&
+    take.frames.slice(0, 500).every(f => f.f === 0);
+  pair.visited = true;
+  const watch = new AbortController(), initial = version;
+  if (untouched) for (const name of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(name, () => { untouched = false; watch.abort(); },
+      { signal: watch.signal, capture: true, passive: true });
   const render = result => {
-    if (track !== take || !card.isConnected) return;
+    watch.abort();
+    if (track !== take || !card.isConnected || page !== "feedback") return;
     pair.result = result;
     card.querySelector("strong").textContent = result.message;
     const button = card.querySelector("button");
     button.disabled = false;
     if (result.match) {
       const part = result.after;
-      card.querySelector("small").textContent = "对比上一次 · 本次 " + retryRange(part);
+      const start = part.first / 16000, end = part.last / 16000;
       const locate = document.createElement("button");
       locate.className = "btn retry-locate";
-      locate.textContent = "看对上的这句";
+      let undoVersion;
+      view.sync = () => {
+        const here = a === start && b === end, undo = undoVersion === version;
+        card.querySelector("small").textContent = here
+          ? (undo ? "已跳过开头 · " : "两遍对比 · ") + "正在看对上的这句"
+          : "下方是另一段 · 对比用的是 " + retryRange(part);
+        locate.hidden = here && !undo;
+        locate.textContent = undo ? "回到开头" : "看对上的这句";
+      };
       locate.onclick = e => {
         e.stopPropagation();
         if (track !== take || !card.isConnected) return;
-        choose(part.first / 16000, part.last / 16000);
+        if (undoVersion === version) restoreSelection(true);
+        else if (a !== start || b !== end) choose(start, end);
         $(".result-top h1").setAttribute("tabindex", "-1");
         $(".result-top h1").focus();
       };
       card.append(locate);
+      card.classList.add("matched");
+      if (untouched && initial === version && start >= b && !playing && !paused && !action &&
+          pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take)) {
+        choose(start, end);
+        undoVersion = version;
+      }
+      view.sync();
     }
     button.onclick = e => {
       e.stopPropagation();
@@ -3151,7 +3182,10 @@ function showRetry() {
     };
   };
   if (pair.result) render(pair.result);
-  else cancelRetry = compareRetryClips(pair.before, retrySlice(take, 0, take.len), render);
+  else {
+    const stop = compareRetryClips(pair.before, retrySlice(take, 0, take.len), render);
+    cancelRetry = () => { watch.abort(); stop?.(); };
+  }
 }
 
 function showPhrases() {

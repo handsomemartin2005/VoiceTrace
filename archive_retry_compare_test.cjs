@@ -13,6 +13,8 @@ function fixture(seconds) {
   wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28);
   wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
   wav.write('data', 36); wav.writeUInt32LE(frames * 2, 40);
+  for (let i = 0; i < frames; i++)
+    wav.writeInt16LE(Math.round(7000 * Math.sin(440 * Math.PI * i / 16000)), 44 + 2 * i);
   return { name:'合成测试.wav', mimeType:'audio/wav', buffer:wav };
 }
 
@@ -26,10 +28,12 @@ async function installMocks(page) {
         const ctx = mic.ctx ??= new AudioContext();
         await ctx.resume();
         const dest = ctx.createMediaStreamDestination();
-        const silent = ctx.createConstantSource();
-        silent.offset.value = 0;
-        silent.connect(dest);
-        silent.start();
+        const tone = ctx.createOscillator(), level = ctx.createGain();
+        tone.frequency.value = 220;
+        level.gain.value = .24;
+        tone.connect(level).connect(dest);
+        tone.start(ctx.currentTime + (useCase.startsWith("intro") ? 5.25 : .05));
+        tone.stop(ctx.currentTime + 9);
         const track = dest.stream.getAudioTracks()[0];
         mic.tracks.push(track);
         return dest.stream;
@@ -50,12 +54,12 @@ async function installMocks(page) {
         if (data.retryCompare) {
           pairs.push(data.previous[0]?.t);
           if (useCase === "real") return super.postMessage(data, ...args);
-          const from = data.previous[0].t;
+          const from = data.previous[0].t, lead = useCase.startsWith("intro") ? 5.4 : .1;
           const reply = () => this.onmessage({ data: { out: {
-            status: "ok", start: .1, end: 1.7, previousStart: from + .1, previousEnd: from + 2.1,
+            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart: from + .1, previousEnd: from + 2.1,
             matchedNotes: 8, transpose: 2, rate: 1.25, medianAbsCents: 12
           } } });
-          if (useCase === "late") window.releaseRetry = reply;
+          if (useCase === "late" || useCase === "introHold") window.releaseRetry = reply;
           else queueMicrotask(reply);
         } else if (data.ctx?.source?.startsWith("retry-")) {
           queueMicrotask(() => this.onmessage({data:{out:{
@@ -81,14 +85,14 @@ async function exercise(page) {
     await at('.feedback-page').waitFor();
   };
   const retry = async (mode, start = '.retry-start, .result-retry') => {
-    await page.evaluate(value => { useCase = value }, mode);
+    await page.evaluate(value => { useCase = value; window.releaseRetry = null; }, mode);
     await click(start);
     await at('#quickFinish').waitFor();
-    await page.waitForTimeout(2150);
+    await page.waitForTimeout(mode.startsWith('intro') ? 7500 : 2150);
     await click('#quickFinish');
     await at('#popup').waitFor({ state:'hidden' });
     await at('.retry-summary').waitFor();
-    if (mode !== 'late') await at('.retry-summary button:enabled').waitFor();
+    if (!['late','introHold'].includes(mode)) await at('.retry-summary button:enabled').waitFor();
     assert(await page.evaluate(() => testMic.tracks.every(t => t.readyState === 'ended')));
   };
   const home = () => click('header [data-act=cover]');
@@ -147,6 +151,30 @@ async function exercise(page) {
   await retry('match');
   assert.match(await summary(), /伴奏/);
   assert.equal(await page.evaluate(() => pairs.length), 4);
+  await home();
+  await take('dry');
+  const clock = () => at('.result-source .times').innerText();
+  const match = '00:05.40 – 00:07.00', intro = '00:00.00 – 00:05.00';
+  await retry('intro');
+  assert.equal(await clock(), match, 'untouched silent opening follows the comparison');
+  await at('.result-evidence button').waitFor();
+  assert.doesNotMatch(await at('.result-top h1').innerText(), /听不清/);
+  assert.match(await summary(), /正在看.*对上/);
+  assert.equal(await page.locator('body.running').count(), 0);
+  await click('.retry-locate');
+  assert.equal(await clock(), intro, 'undo automatic navigation');
+  assert.match(await summary(), /另一段/);
+  await click('.retry-locate');
+  assert.equal(await clock(), match);
+  await at('.result-retry').waitFor();
+  await retry('introHold');
+  await page.waitForFunction(() => !!window.releaseRetry);
+  await at('.result-top h1').click();
+  await page.evaluate(() => releaseRetry());
+  await at('.retry-locate').waitFor();
+  assert.equal(await clock(), intro, 'earlier interaction takes priority over a delayed match');
+  await click('.retry-locate');
+  assert.equal(await clock(), match);
 }
 
 (async () => {
@@ -164,6 +192,6 @@ async function exercise(page) {
     await page.goto(pathToFileURL(__dirname + '/index.html').href);
     await exercise(page);
     assert.deepEqual(errors, []);
-    console.log('PASS retry pairing, playback, goals, selection clocks, real silence, clipping and stale results');
+    console.log('PASS retry pairing, playback, goals, selection clocks, late starts, clipping and stale results');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1 });
