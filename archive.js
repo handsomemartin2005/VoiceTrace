@@ -2640,10 +2640,13 @@ function retireImport() {
   importWorker = null;
 }
 function recordingError(message) {
+  const lesson = $("#upload")?.dataset.lesson;
   pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
     <button class="btn solid" data-act="quickRecord">重新录音</button>
     <button class="btn" data-act="import">导入已有录音</button></div>`);
-  modal().querySelector("[data-act=quickRecord]").focus();
+  const retry = modal().querySelector("[data-act=quickRecord]");
+  if (lesson) retry.onclick = recordFromLesson;
+  retry.focus();
 }
 
 // A request, its stream and the later decode share the import dialog. Only
@@ -2854,6 +2857,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
       retireImport();
       modal().close();
       if (!fromMic || page !== "feedback") page = "home";
+      if (fromMic && upload.dataset.lesson) page = "feedback";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -3734,15 +3738,25 @@ function lessonPitchChart(demo, first, end) {
       `<span style="left:${i * 20}%">${tm(first + i)}</span>`).join("")}</div>`;
 }
 
+// Keep the choice on this request only. Cancelling a lesson must never
+// redirect a later import, or use the demo as the previous performance.
+function recordFromLesson(event) {
+  event.stopPropagation();
+  startQuickRecording();
+  const output = modal().querySelector("#upload");
+  if (output) output.dataset.lesson = "true";
+}
+
 function startPitchLesson() {
   const demo = tracks[0], first = 15, end = 20;
   buildDemo(demo);
   const steps = [
     ["听一句", "听听最后一个音", "曲线越高，唱的音越高。听这五秒，留意最后一秒的声音。", "听这 5 秒"],
     ["看变化", "最后一个音往下滑了", "看右侧高亮处，约 00:19.3 开始下滑。这是示范里的收尾方式。", "听最后一秒"],
-    ["跟着练", "换你来唱", "跟着唱一遍，再试着把尾音唱平。比较两种收尾，挑你喜欢的。这里不录音。", "循环练这句"],
+    ["跟着练", "换你来唱", "跟着唱，试试让最后一个音保持一样高。点「录下清唱」会停掉示范，允许麦克风后开始录音。", "循环练这句"],
   ];
   pop("五秒入门练习", `<section id="pitchLesson">
+    <div class="lessonProgress" aria-hidden="true"><i></i></div>
     <div class="lessonSteps" role="group" aria-label="练习步骤">
     ${steps.map(([label], i) => `<button data-step="${i}"><small>0${i+1}</small>${label}</button>`).join("")}
     </div>
@@ -3750,7 +3764,10 @@ function startPitchLesson() {
       <div class="lessonSource">${image(demo)}${esc(demo.name)} · 合成示范</div>
       <h3 aria-live="polite"></h3><p></p>
       ${lessonPitchChart(demo, first, end)}
-      <div class="row"><button class="btn solid" data-listen></button><button class="btn" data-advance></button></div>
+      <div class="row lessonActions">
+        <button class="btn solid" data-listen></button><button class="btn" data-advance></button>
+        <button class="btn" data-lesson-record hidden>${ic("mic")}录下清唱</button>
+      </div>
       <div role="status"></div>
     </div>
   </section>`);
@@ -3775,6 +3792,9 @@ function startPitchLesson() {
     panel.querySelector("h3").textContent = steps[step][1];
     panel.querySelector("p").textContent = steps[step][2];
     advance.textContent = step === 2 ? "重新开始" : "下一步";
+    panel.querySelector("[data-lesson-record]").hidden = step !== 2;
+    panel.style.setProperty("--lesson-progress", (step + 1) / steps.length);
+    if (!lessMotion()) reveal(panel.querySelector("h3"), "translateY(4px)");
     status.textContent = "";
     modal().scrollTop = 0;
     listen.focus({ preventScroll: true });
@@ -3812,6 +3832,10 @@ function startPitchLesson() {
     const button = event.target.closest("button");
     if (button === listen) hear();
     else if (button === advance) show((step + 1) % steps.length);
+    else if (button?.hasAttribute("data-lesson-record") && step === 2) {
+      closeAudition();
+      recordFromLesson(event);
+    }
     else if (button?.dataset.step != null) show(+button.dataset.step);
   }, options);
   document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); }, options);
