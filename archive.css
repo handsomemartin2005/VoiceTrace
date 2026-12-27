@@ -2833,7 +2833,8 @@ dialog .drop.dragging .dropHint {
 .quickCapture:is([data-input=signal], [data-input=processing]) .quickMic { background: var(--mint) }
 .quickCapture:is([data-input=signal], [data-input=processing]) progress { accent-color: var(--mint) }
 .quickCapture[data-input=signal] .micHint { color: var(--mint) }
-.quickCapture[data-input=quiet] .micHint, .quickCapture[data-ending] .micLeft { color: var(--gold) }
+.quickCapture:is([data-input=quiet], [data-input=muted]) .micHint, .quickCapture[data-ending] .micLeft { color: var(--gold) }
+.quickCapture[data-input=muted] .quickMic { background: var(--gold) }
 @media (prefers-reduced-motion: no-preference) {
   body:not(.quiet) .quickCapture[data-input=signal] .quickMic::after {
     content: ""; pointer-events: none; position: absolute; inset: 0;
