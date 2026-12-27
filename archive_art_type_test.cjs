@@ -21,8 +21,10 @@ async function checkGlyphs(page, go) {
   }
   async function check(selector, name = 'VT Brush', min = 1) {
     const faces = await fonts(selector);
-    assert(faces.some(f => f.isCustomFont && f.familyName === name && f.glyphCount >= min),
-      selector + ' ' + JSON.stringify(faces));
+    // One name can span several independently decoded Unicode ranges.
+    const used = faces.filter(f => f.isCustomFont && f.familyName === name)
+      .reduce((sum, f) => sum + f.glyphCount, 0);
+    assert(used >= min, selector + ' ' + JSON.stringify(faces));
   }
 
   // Canvas has no DOM text nodes. Check the real drawing call, then use
