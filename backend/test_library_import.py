@@ -76,6 +76,31 @@ class ImportTests(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in songs], before)
         self.assertTrue(other.exists())
 
+    def test_registration_reads_once_before_lock_and_returns_committed_snapshot(self):
+        original = pcm(self.media / "初录.wav", 1)
+        changed = pcm(self.media / "预览后改动.wav", 2)
+        items = [ui.Item(f, f.stem, "练习") for f in (original, changed)]
+        inspect = ui.library._inspect
+
+        def check_unlocked(path):
+            self.assertFalse(self.db.in_transaction)
+            return inspect(path)
+
+        with patch.object(ui.library, "_inspect", side_effect=check_unlocked) as read:
+            rows = ui.preview(self.db, items, GRANT)
+            self.assertEqual(read.call_count, 2)
+            read.reset_mock()
+            pcm(changed, 3)
+            added = ui.register(self.db, rows, GRANT)
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual([Path(call.args[0]) for call in read.call_args_list], [original, changed])
+        self.assertIn("已变", rows[1].status)
+        self.assertEqual(len(added), 1)
+        self.assertEqual(added, ui.snapshot(self.db))
+        ui.remove(self.db, added)
+        self.assertFalse(ui.snapshot(self.db))
+        self.assertTrue(original.exists())
+
     def test_permission_before_inspection_and_local_only(self):
         item = ui.Item(pcm(self.media / "片段.wav"), "测试", "初录")
         with patch.object(ui.library, "_inspect", side_effect=AssertionError("unexpected audio read")):

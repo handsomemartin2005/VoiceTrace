@@ -16,6 +16,7 @@ async function desktop(page) {
   }
   const initial = await page.locator('#interval').innerText();
   await wheel('.identity', 110, 'studio');
+  await page.getByRole('button', { name: '专业', exact: true }).click();
   await wheel('.chart', 110, 'studio');
   await wheel('.albumtop', 110, 'feedback');
   await page.locator('.feedback-page [data-act=detail]').click();

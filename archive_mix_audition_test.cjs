@@ -41,6 +41,7 @@ const { chromium } = require('playwright');
     const play = n => el('[data-mix-row]').nth(n).click();
     const clips = () => page.evaluate(() => window.clips);
     const latest = async () => (await clips()).at(-1);
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     await el('.albumtop [data-act=mixMap]').waitFor();
     await click('mixMap');
     assert.deepEqual(await clips(), []);
