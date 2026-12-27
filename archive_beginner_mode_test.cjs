@@ -21,6 +21,18 @@ async function exercise(browser, mobile) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route(/^https?:/, route => route.abort());
+  await page.addInitScript(() => {
+    const proto = CanvasRenderingContext2D.prototype, scale = proto.scale, fillText = proto.fillText;
+    proto.scale = function(...args) {
+      if (this.canvas.closest('.chart')) window.axisLabels = [];
+      return scale.apply(this,args);
+    };
+    proto.fillText = function(...args) {
+      if (this.canvas.closest('.chart')) window.axisLabels.push(args[0]);
+      return fillText.apply(this,args);
+    };
+  });
+  const axis = () => page.evaluate(() => window.axisLabels);
   await page.goto(pathToFileURL(__dirname + '/index.html').href + '#studio');
   const el = selector => page.locator(selector);
   const button = name => page.getByRole('button', { name, exact: true });
@@ -50,13 +62,31 @@ async function exercise(browser, mobile) {
     await el('#popup').waitFor({ state: 'hidden' });
     await el('.result-more [data-act=studio]:visible, header [data-act=studio]:visible').last().tap();
     await el('.digest [data-act=detail]').waitFor();
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const control of [button('听一遍'), button('循环练习')]) {
+      assert(await control.evaluate(n => {
+        const box = n.getBoundingClientRect(), footer = document.querySelector('footer').getBoundingClientRect();
+        return box.height >= 44 && box.top >= 0 && box.bottom <= footer.top &&
+          n.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      }), 'both buttons fit above the player without scrolling');
+    }
   }
   for (const width of mobile ? [320, 390] : [1024, 1366]) {
     await page.setViewportSize({ width, height: mobile ? 844 : 768 });
     await checkMode(true);
     assert.match(await el('.tools').innerText(), /曲线越高，音越高/);
+    const names = await axis();
+    assert(names.includes('高') && names.includes('低') && !names.includes('音名'), 'simple pitch scale');
+    if (mobile) assert(!await el('.digest [data-act=spot]').isVisible(), 'same range uses one listen button');
     await enter(el('[data-view=volume]'));
     assert.match(await el('.tools').innerText(), /曲线越高，声音越响/);
+    const volume = await axis();
+    assert(volume.includes('响') && volume.includes('轻') && !volume.includes('dB'));
+    if (!mobile) {
+      const chart = el('.chart');
+      await chart.hover({position:{x:240,y:80}});
+      assert.doesNotMatch(await chart.locator('.hover').textContent(),/dB|Hz/);
+    }
     await enter(el('[data-view=pitch]'));
     for (const control of [button('听一遍'), button('循环练习'), button('回到练习')]) {
       const box = await control.boundingBox();
@@ -64,6 +94,11 @@ async function exercise(browser, mobile) {
     }
     await enter(pro);
     await checkMode(false);
+    assert((await axis()).includes('音名'));
+    if (mobile) assert(await el('.digest [data-act=spot]').isVisible());
+    await enter(el('[data-view=volume]'));
+    assert((await axis()).includes('dB'));
+    await enter(el('[data-view=pitch]'));
     await enter(basic);
   }
   const original = await range();
