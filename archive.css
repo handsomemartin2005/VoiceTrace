@@ -2667,6 +2667,52 @@ dialog .drop.dragging {
 dialog .drop.dragging .dropHint {
   color: var(--warn);
 }
+.audioImport {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+}
+.audioImport label { font-weight: 650; font-size: 16px }
+.audioImport #kind {
+  width: 100%; min-height: 44px; padding: 0 10px;
+  border-color: var(--border); border-radius: 10px; font: inherit;
+}
+.audioImport #kind:disabled { opacity: 1; color: var(--mid) }
+.audioImport :is(#kindHint, .drop, .importLimits) { grid-column: 1 / -1 }
+.audioImport #kindHint, .audioImport .importLimits {
+  margin: 10px 0 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--mid);
+}
+.audioImport .importLimits { margin: 12px 0 0 }
+.audioImport #kindHint span + span,
+.audioImport:has([value=mix]:checked) #kindHint span:first-child { display: none }
+.audioImport:has([value=mix]:checked) #kindHint span + span { display: inline }
+.audioImport #importProgress {
+  width: 86%; height: 6px;
+  margin: 16px auto 5px;
+  accent-color: var(--mint);
+}
+#popup:has(.audioImport) { border-radius: 18px }
+#popup .audioImport .drop { border-radius: 14px; background-color: var(--selected) }
+.audioImport .btn { min-height: 44px }
+.audioImport #cancelImport { min-height: 44px; margin: 0 auto }
+.audioImport .drop:has(progress[hidden]) #cancelImport,
+.audioImport .drop:has(progress:not([hidden])) .dropHint { display: none }
+.audioImport .drop:has(progress:not([hidden])) { padding-bottom: 4px }
+@media (max-width: 560px) {
+  .audioImport { grid-template-columns: minmax(0, 1fr); margin-top: 12px }
+  .audioImport label { margin-bottom: 6px }
+  #popup .audioImport .drop { padding: 16px 8px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .audioImport .drop { transition: border-color .16s, background-color .16s }
+  body:not(.quiet) .audioImport #kindHint span { animation: import-hint .2s ease-out }
+}
+@keyframes import-hint { from { opacity: .35 } }
 .quickEntry {
   width: 100%;
   min-height: 44px;
@@ -2700,6 +2746,34 @@ dialog .drop.dragging .dropHint {
   width: min(210px, 100%);
   accent-color: var(--brand);
 }
+.quickCapture .micInfo {
+  display: flex; align-items: center; justify-content: center; gap: 6px 14px;
+  flex-wrap: wrap; margin-top: 8px; font-size: 14px; line-height: 1.5;
+}
+.quickCapture #upload { text-wrap: balance }
+.quickCapture .micHint { color: var(--ink) }
+@media (max-width: 380px) {
+  .quickCapture .micInfo { font-size: 13px; gap: 4px 8px }
+  .quickCapture #upload { font-size: 14px }
+}
+.quickCapture .micLeft { color: var(--sub); white-space: nowrap }
+.quickCapture .quickMic { position: relative }
+.quickCapture:is([data-input=signal], [data-input=processing]) .quickMic { background: var(--mint) }
+.quickCapture:is([data-input=signal], [data-input=processing]) progress { accent-color: var(--mint) }
+.quickCapture[data-input=signal] .micHint { color: var(--mint) }
+.quickCapture[data-input=quiet] .micHint, .quickCapture[data-ending] .micLeft { color: var(--gold) }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .quickCapture[data-input=signal] .quickMic::after {
+    content: ""; pointer-events: none; position: absolute; inset: 0;
+    border: 2px solid var(--mint); border-radius: 50%; animation: vt-input-ring .55s ease-out both;
+  }
+  body:not(.quiet) .quickCapture[data-input=processing] .quickMic .ic,
+  body:not(.quiet) .result-actions button[data-playing] .ic { animation: vt-sound-in .22s ease-out }
+  body:not(.quiet) .result-plot svg { animation: vt-trace-in .24s ease-out }
+}
+@keyframes vt-input-ring { from { opacity: .7 } to { opacity: 0; transform: scale(1.6) } }
+@keyframes vt-trace-in { from { opacity: .2 } to { opacity: 1 } }
+@keyframes vt-sound-in { from { transform: scale(.75) } 70% { transform: scale(1.1) } }
 .quickCapture small {
   color: var(--sub);
   display: block;
@@ -4352,6 +4426,49 @@ footer .middle { padding-bottom: 10px }
   #pitchLesson [role=status] { margin-top: 3px }
 }
 
+#pitchLesson { position: relative }
+.lessonProgress {
+  position: absolute; inset: 0 0 auto;
+  background: #84d8cc16;
+  height: 3px;
+}
+.lessonProgress i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--lesson-progress, .3333));
+  background: linear-gradient(90deg, #4dbea5, var(--mint));
+  box-shadow: 0 0 10px #7ae9c342;
+}
+.lessonActions [data-lesson-record] {
+  margin-inline-start: auto;
+  color: #282127;
+  border-color: transparent;
+  background: var(--brand);
+  font-weight: 650;
+}
+#pitchLesson [data-lesson-record]:hover { background: #ffd3b0 }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .lessonProgress i { transition: transform .32s cubic-bezier(.2,.85,.3,1) }
+  body:not(.quiet) .lessonSteps button { transition: color .18s, background-color .18s }
+  body:not(.quiet) [data-lesson-record]:not([hidden]) { animation: lesson-ready .24s ease-out }
+}
+@keyframes lesson-ready { from { opacity: .25; transform: translateY(4px) } }
+@media (max-width: 700px) {
+  .lessonContent .lessonActions { flex-wrap: wrap }
+  #pitchLesson .lessonActions [data-lesson-record] { flex: 1 0 100% }
+}
+@media (min-width: 490px) and (max-height: 490px), (min-width: 601px) {
+  #pitchLesson .lessonActions { flex-wrap: nowrap }
+  #pitchLesson .lessonActions [data-lesson-record] { flex: 0 1 auto }
+}
+@media (max-width: 489px) and (max-height: 660px) {
+  .lessonContent .lessonPlot { height: 14dvh }
+  .lessonContent .lessonTimes { margin: 4px 0 8px }
+  #pitchLesson .lessonContent h3 { margin-top: 6px }
+  #pitchLesson [role=status] { margin-top: 4px }
+}
+
 .prefs label, .queueList button {
   display: flex;
   width: 100%;
@@ -4689,6 +4806,9 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 .result-actions .btn { min-height: 48px; padding: 10px 20px }
 .result-actions .btn:not(.solid) { border-color: var(--hair); background: #ffffff08 }
 .result-actions .btn:not(.solid):hover { border-color: var(--brand) }
+.result-actions .btn[data-playing], .result-actions .btn[data-playing]:not(.solid) {
+  background: var(--mint); border-color: var(--mint); color: var(--base);
+}
 .result-actions [data-act=resultSpeed] { margin-left: auto }
 .result-more {
   border-top: 1px solid var(--hair);
