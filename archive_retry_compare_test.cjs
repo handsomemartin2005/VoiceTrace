@@ -56,16 +56,24 @@ async function installMocks(page) {
           if (useCase === "real") return super.postMessage(data, ...args);
           const from = data.previous[0].t, lead = useCase.startsWith("intro") ? 5.4 : .1;
           const reply = () => this.onmessage({ data: { out: {
-            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart: from + .1, previousEnd: from + 2.1,
-            matchedNotes: 8, transpose: 2, rate: 1.25, medianAbsCents: 12
+            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart: from + .1,
+            previousEnd: Math.min(from + 2.1, data.previous.at(-1).t + .01),
+            matchedNotes: 8, transpose: 2, rate: useCase === "badMatch" ? 0 : 1.25,
+            medianAbsCents: 12, coverage: 1, comparedSeconds: 1.4
           } } });
           if (useCase === "late" || useCase === "introHold") window.releaseRetry = reply;
           else queueMicrotask(reply);
         } else if (data.ctx?.source?.startsWith("retry-")) {
+          const { first, x } = data, start = first/16000, end = (first+x.length)/16000;
+          const frameCount = Math.ceil(x.length/160), voicedFrames = Math.round(frameCount*.9);
+          const frames = Array.from({length:frameCount}, (_, i) =>
+            ({t:(first+160*i)/16000, f:i<voicedFrames ? 220 : 0, db:-20}));
+          if (useCase === "badClip" && data.ctx.source === "retry-1") frames.pop();
           queueMicrotask(() => this.onmessage({data:{out:{
-            source:data.ctx.source, mode:data.mode, start:data.first/16000,
-            end:(data.first+data.x.length)/16000,
-            eligibility:{referenceRanges:[{}]}, metrics:{voicedPct:90, clipped:useCase==="clipped"}
+            source:data.ctx.source, mode:data.mode, start, end, frames, sampleRate:16000,
+            eligibility:{target:{start,end}, referenceRanges:[{start,end}]},
+            metrics:{sampleCount:x.length, frameCount, voicedFrames,
+              voicedPct:Math.round(100*voicedFrames/frameCount), clipped:useCase==="clipped"}
           }}}));
         } else super.postMessage(data, ...args);
       }
@@ -270,6 +278,40 @@ async function exercise(page) {
   assert.equal(await clock(), intro, 'earlier interaction takes priority over a delayed match');
   await click('.retry-locate');
   assert.equal(await clock(), match);
+
+  // Fail first during alignment, then during the second clip's independent
+  // recheck. Keep both original recordings and ignore the retired worker.
+  await home();
+  await take('dry');
+  await click('.result-nav [data-act=next]');
+  await retry('badMatch');
+  await page.setViewportSize({width:320, height:568});
+  const again = at('.retry-again'), source = await clock();
+  const baseline = await page.evaluate(() => [testMic.calls, clips.length]);
+  assert.match(await summary(), /没能完成对比.*分别回听/s);
+  assert.doesNotMatch(await summary(), /更快|更慢|更高|更低|接近/);
+  assert(await again.evaluate(b => b.getBoundingClientRect().height >= 44 &&
+    b.parentElement.scrollWidth <= b.parentElement.clientWidth + 1));
+  await click('.retry-summary button');
+  assert.equal(await dialog.locator('[data-replay]').count(), 2);
+  assert.equal(await dialog.locator('[data-act=retryBoth]').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { useCase = 'badClip'; });
+  await again.press('Enter');
+  await again.waitFor();
+  assert.match(await summary(), /没能完成对比/);
+  await page.evaluate(() => { useCase = 'late'; });
+  await again.press('Enter');
+  await page.waitForFunction(() => !!window.releaseRetry);
+  assert.equal(await again.count(), 0);
+  assert(await at('.retry-summary button').isDisabled());
+  await page.evaluate(() => releaseRetry());
+  await at('.retry-summary.matched').waitFor();
+  assert.match(await summary(), /更快.*更高/);
+  assert.equal(await clock(), source);
+  assert.deepEqual(await page.evaluate(() => pairs.slice(-3)), [5,5,5]);
+  assert.deepEqual(await page.evaluate(() => [testMic.calls, clips.length]), baseline);
+  assert(await at('.retry-summary button').evaluate(b => b === document.activeElement));
 }
 
 (async () => {

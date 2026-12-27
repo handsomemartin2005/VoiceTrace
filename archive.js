@@ -3940,15 +3940,51 @@ function retryDialog(result) {
   goal.onchange();
 }
 
+// Validate only the existing worker contract. A frame can extend less than
+// one hop beyond the selection when its final 10 ms are incomplete.
+function validRetryMatch(out, before, after) {
+  const fits = (start, end, clip) => Number.isFinite(start) && Number.isFinite(end) &&
+    start >= clip.first / 16000 && start < end && end < (clip.last + 160) / 16000;
+  return out.status === "ok" && fits(out.previousStart, out.previousEnd, before) &&
+    fits(out.start, out.end, after) &&
+    Number.isInteger(out.transpose) && Math.abs(out.transpose) <= 12 &&
+    Number.isFinite(out.rate) && out.rate >= 1 / 1.54 && out.rate <= 1 / .61 &&
+    Number.isInteger(out.matchedNotes) && out.matchedNotes >= 7 &&
+    out.matchedNotes <= Math.ceil(Math.min(before.last - before.first, after.last - after.first) / 160) &&
+    Number.isFinite(out.medianAbsCents) && out.medianAbsCents >= 0 && out.medianAbsCents <= 48 &&
+    Number.isFinite(out.coverage) && out.coverage >= .7 && out.coverage <= 1 &&
+    Number.isFinite(out.comparedSeconds) && out.comparedSeconds > 0;
+}
+function validRetryEvidence(out, clip, index) {
+  const { first, last } = clip, start = first / 16000, end = last / 16000;
+  const { metrics, frames, eligibility } = out, count = Math.ceil((last - first) / 160);
+  if (out.source !== "retry-" + index || out.mode !== "dry" || out.sampleRate !== 16000 ||
+      out.start !== start || out.end !== end || eligibility?.target?.start !== start ||
+      eligibility.target.end !== end || !Array.isArray(eligibility.referenceRanges) ||
+      metrics?.sampleCount !== last - first || metrics.frameCount !== count ||
+      !Number.isInteger(metrics.voicedFrames) || metrics.voicedFrames < 0 || metrics.voicedFrames > count ||
+      metrics.voicedPct !== Math.round(100 * metrics.voicedFrames / count) ||
+      typeof metrics.clipped !== "boolean" || !Array.isArray(frames) || frames.length !== count) return false;
+  for (const range of eligibility.referenceRanges) {
+    if (!Number.isFinite(range?.start) || !Number.isFinite(range.end) ||
+        range.start < start || range.start >= range.end || range.end > end) return false;
+  }
+  for (let i = 0; i < count; i++) {
+    const f = frames[i];
+    if (f?.t !== (first + 160 * i) / 16000 || !Number.isFinite(f.db) || !Number.isFinite(f.f) || f.f < 0)
+      return false;
+  }
+  return true;
+}
 // One disposable worker for both the melody search and fresh evidence on each
 // matched interval. Never publish its output to the selection report.
 function compareRetryClips(before, after, done) {
-  const fallback = message => done({ before, after, message });
+  const fallback = (message, retryable = false) => done({ before, after, message, retryable });
   if (before.take.mode !== "dry" || after.take.mode !== "dry")
     return fallback("伴奏可能干扰比较，先听两遍");
   if (before.last - before.first > 20 * 16000) return fallback("上次选段太长，试试选一句再唱");
   if ([before, after].some(c => c.last - c.first < 16000)) return fallback("录音太短，先听两遍");
-  const failure = "这次没能完成对比，仍可回听";
+  const failure = "这次没能完成对比，两遍录音都还在";
   let job, timer, stopped = false;
   const cancel = () => {
     stopped = true;
@@ -3959,7 +3995,7 @@ function compareRetryClips(before, after, done) {
     if (stopped) return;
     cancel();
     if (match) done({ before: clips[0], after: clips[1], message, match });
-    else fallback(message);
+    else fallback(message, message === failure);
   };
   try {
     job = makeWorker();
@@ -3967,12 +4003,15 @@ function compareRetryClips(before, after, done) {
     job.onerror = job.onmessageerror = () => finish(failure);
     let match, clips, checked = 0;
     job.onmessage = ({ data }) => {
-      if (stopped || data.p != null) return;
-      const out = data.out;
-      if (data.error || !out) return finish(failure);
+      if (stopped) return;
+      if (data?.error) return finish(failure);
+      if (Number.isFinite(data?.p) && data.out == null) return;
+      const out = data?.out;
+      if (!out) return finish(failure);
       if (!match) {
         if (out.status === "ambiguous") return finish("有几处旋律相似。试着只唱一次这一句");
-        if (out.status !== "ok") return finish("没找到足够多能对上的音。试着从同一个字开始唱完整一句");
+        if (out.status === "insufficient") return finish("没找到足够多能对上的音。试着从同一个字开始唱完整一句");
+        if (!validRetryMatch(out, before, after)) return finish(failure);
         match = out;
         clips = [retrySlice(before.take, out.previousStart, out.previousEnd), retrySlice(after.take, out.start, out.end)];
         clips[0].first = Math.max(clips[0].first, before.first);
@@ -3980,16 +4019,19 @@ function compareRetryClips(before, after, done) {
         if (clips.some(c => !Number.isFinite(c.last - c.first) || c.last - c.first < 16000)) return finish(failure);
       } else {
         const part = clips[checked];
-        if (out.source !== "retry-" + checked || out.mode !== "dry" ||
-            out.start !== part.first / 16000 || out.end !== part.last / 16000) return finish(failure);
-        if (out.metrics?.clipped) return finish("录音可能失真。试着离麦克风远一点再唱");
-        if (!out.eligibility?.referenceRanges?.length || !(out.metrics?.voicedPct >= 35))
+        if (!validRetryEvidence(out, part, checked)) return finish(failure);
+        if (out.metrics.clipped) return finish("录音可能失真。试着离麦克风远一点再唱");
+        if (!out.eligibility.referenceRanges.length || out.metrics.voicedPct < 35)
           return finish("连续的歌声太少，先听两遍");
         if (++checked === clips.length) return finish(retryChange(match), match, clips);
       }
       const clip = clips[checked], x = clip.take.x.slice(clip.first, clip.last);
-      job.postMessage({ recheck: true, x, first: clip.first, mode: "dry", entryNote: 67,
-        ctx: { source: "retry-" + checked }, words: [], score: [] }, [x.buffer]);
+      try {
+        job.postMessage({ recheck: true, x, first: clip.first, mode: "dry", entryNote: 67,
+          ctx: { source: "retry-" + checked }, words: [], score: [] }, [x.buffer]);
+      } catch {
+        finish(failure);
+      }
     };
     const previous = before.take.frames.filter(f => f.t >= before.first / 16000 && f.t < before.last / 16000);
     job.postMessage({ retryCompare: true, previous, current: after.take.frames });
@@ -4045,6 +4087,30 @@ function showRetry() {
     card.querySelector("strong").textContent = result.message;
     const button = card.querySelector("button");
     button.disabled = false;
+    const status = card.querySelector("[role=status]");
+    if (result.retryable) {
+      button.innerHTML = ic("head") + "分别回听";
+      const again = document.createElement("button");
+      again.className = "btn retry-again";
+      again.innerHTML = ic("repeat") + "重新对比";
+      again.onclick = e => {
+        e.stopPropagation();
+        if (!again.isConnected || page !== "feedback" || track !== take) return;
+        again.remove();
+        cancelRetry?.();
+        untouched = false;
+        pair.result = null;
+        button.disabled = true;
+        button.onclick = null;
+        button.innerHTML = ic("head") + "对比两遍";
+        status.querySelector("strong").textContent = "正在重新对比这两遍…";
+        status.tabIndex = -1;
+        status.focus({ preventScroll: true });
+        compare();
+      };
+      card.append(again);
+    }
+    if (document.activeElement === status) button.focus({ preventScroll: true });
     if (result.match) {
       const part = result.after;
       const start = part.first / 16000, end = part.last / 16000;
@@ -4081,11 +4147,12 @@ function showRetry() {
       retryDialog(result);
     };
   };
-  if (pair.result) render(pair.result);
-  else {
+  function compare() {
     const stop = compareRetryClips(pair.before, retrySlice(take, 0, take.len), render);
     cancelRetry = () => { watch.abort(); stop?.(); };
   }
+  if (pair.result) render(pair.result);
+  else compare();
 }
 
 function showPhrases() {

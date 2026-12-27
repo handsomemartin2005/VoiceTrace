@@ -4747,6 +4747,7 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 }
 @keyframes retry-reveal { from { opacity: .35 } }
 .retry-summary .btn { border-radius: 11px }
+.retry-summary .retry-again { color: var(--mint); background: #6cdbbf12; border-color: #6cdbbf66 }
 .retry-summary.matched .btn:first-of-type {
   background: #ffac7419; border-color: #ffac7466; color: var(--ink);
 }
