@@ -2667,6 +2667,52 @@ dialog .drop.dragging {
 dialog .drop.dragging .dropHint {
   color: var(--warn);
 }
+.audioImport {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+}
+.audioImport label { font-weight: 650; font-size: 16px }
+.audioImport #kind {
+  width: 100%; min-height: 44px; padding: 0 10px;
+  border-color: var(--border); border-radius: 10px; font: inherit;
+}
+.audioImport #kind:disabled { opacity: 1; color: var(--mid) }
+.audioImport :is(#kindHint, .drop, .importLimits) { grid-column: 1 / -1 }
+.audioImport #kindHint, .audioImport .importLimits {
+  margin: 10px 0 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--mid);
+}
+.audioImport .importLimits { margin: 12px 0 0 }
+.audioImport #kindHint span + span,
+.audioImport:has([value=mix]:checked) #kindHint span:first-child { display: none }
+.audioImport:has([value=mix]:checked) #kindHint span + span { display: inline }
+.audioImport #importProgress {
+  width: 86%; height: 6px;
+  margin: 16px auto 5px;
+  accent-color: var(--mint);
+}
+#popup:has(.audioImport) { border-radius: 18px }
+#popup .audioImport .drop { border-radius: 14px; background-color: var(--selected) }
+.audioImport .btn { min-height: 44px }
+.audioImport #cancelImport { min-height: 44px; margin: 0 auto }
+.audioImport .drop:has(progress[hidden]) #cancelImport,
+.audioImport .drop:has(progress:not([hidden])) .dropHint { display: none }
+.audioImport .drop:has(progress:not([hidden])) { padding-bottom: 4px }
+@media (max-width: 560px) {
+  .audioImport { grid-template-columns: minmax(0, 1fr); margin-top: 12px }
+  .audioImport label { margin-bottom: 6px }
+  #popup .audioImport .drop { padding: 16px 8px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .audioImport .drop { transition: border-color .16s, background-color .16s }
+  body:not(.quiet) .audioImport #kindHint span { animation: import-hint .2s ease-out }
+}
+@keyframes import-hint { from { opacity: .35 } }
 .quickEntry {
   width: 100%;
   min-height: 44px;

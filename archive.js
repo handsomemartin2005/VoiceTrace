@@ -3002,6 +3002,9 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  const selector = $("#kind"), progress = $("#importProgress");
+  if (selector) selector.disabled = false;
+  if (progress) progress.hidden = true;
   discardCapture?.();
   discardCapture = null;
   importWorker?.terminate();
@@ -3173,15 +3176,36 @@ function startImport() {
   retireImport();
   pop(
     "导入本地音频",
-    `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>` +
+    `<section class="audioImport">
+      <label for="kind">录音里能听到什么？</label>
+      <select id="kind" aria-describedby="kindHint">
+        <option value="dry">只有人声 · 清唱</option>
+        <option value="mix">人声和音乐 · 带伴奏</option>
+      </select>
+      <p id="kindHint">
+        <span>耳机里有音乐，录音里只有你唱的声音，也选清唱。</span>
+        <span>音高曲线可能跟着乐器走，记得听听人声。</span>
+      </p>
+      <div class="drop">
+        <button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button>
+        <p class="dropHint">或将一个音频文件拖到这里</p>
+        <progress id="importProgress" aria-label="导入进度" max="1" hidden></progress>
+        <p id="upload" role="status">WAV、MP3、M4A、FLAC</p>
+        <button id="cancelImport" class="labelBtn">取消导入</button>
+      </div>
+      <p class="importLimits">时长 0.1 秒至 ${maxImportMinutes} 分钟，最大 ${maxImportMiB} MiB。仅在本机分析，关闭页面后清空。</p>
+    </section>` +
     `<button class="btn quickEntry" data-act="quickRecord">${ic("mic")}录一段清唱</button>`,
   );
   // A dialog's close event is queued. Invalidate before that event so a
   // completed Worker cannot commit between the user's click and cleanup.
   modal().querySelector('[data-act="close"]').onclick = retireImport;
-  const upload = $("#upload");
-  upload.setAttribute("role", "status");
-  upload.insertAdjacentHTML("beforebegin", '<p class="dropHint">或将一个音频文件拖到这里</p>');
+  const cancel = $("#cancelImport");
+  if (cancel) cancel.onclick = e => {
+    e.stopPropagation();
+    retireImport();
+    modal().close();
+  };
 }
 // Prevent the browser from opening a dropped file over the current session.
 // Only the open import dialog accepts files. Leave text drags to the browser.
@@ -3229,10 +3253,20 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
     upload.textContent = message;
   };
   try {
-    const kind = fromMic ? "dry" : $("#kind").value;
+    const selector = !fromMic && $("#kind"), bar = !fromMic && $("#importProgress");
+    const kind = fromMic ? "dry" : selector.value;
+    // The file, its decoder and its analysis must all use the same choice.
+    // Replacing the file or leaving the dialog retires this lock as well.
+    if (selector) selector.disabled = true;
+    if (bar) {
+      // Avoid the browser's travelling indicator in reduced-motion mode.
+      if (lessMotion()) bar.value = 0;
+      else bar.removeAttribute("value");
+      bar.hidden = false;
+    }
     if (file.size > maxImportMiB * 1024 * 1024) throw Error(`请选择不超过 ${maxImportMiB} MiB 的音频。`);
     pause();
-    if (!fromMic) upload.textContent = "正在解码…";
+    if (!fromMic) upload.textContent = "正在读取录音…";
     const ctx = engine(), bytes = await file.arrayBuffer();
     if (!current()) return;
     const buf = await ctx.decodeAudioData(bytes);
@@ -3248,7 +3282,7 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
     node.start();
     let x = (await off.startRendering()).getChannelData(0);
     if (!current()) return;
-    upload.textContent = fromMic ? "正在分析，马上就能回听。" : "正在提取音高…";
+    upload.textContent = fromMic ? "正在分析，马上就能回听。" : "正在分析声音…";
     const progress = fromMic && $(".quickCapture progress");
     const percent = fromMic && $(".micLeft");
     const worker = (importWorker = makeWorker());
@@ -3260,7 +3294,10 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
         if (fromMic) {
           progress.value = data.p;
           percent.textContent = Math.round(data.p * 100) + "%";
-        } else upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
+        } else {
+          if (bar) bar.value = data.p;
+          upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
+        }
         return;
       }
       let t = {
