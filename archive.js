@@ -382,7 +382,7 @@ function makeWave(t) {
 }
 const image = (t, size = "album") => `<img alt="" src="${t.art}" class="${size}">`;
 const serial = (n = index) => String(n + 1).padStart(3, "0"),
-  alias = () => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][track.kind];
+  alias = (item = track) => ["DUSK ROUTE", "BLUE ECHO", "FOREST LETTER", "LOCAL TAKE"][item.kind];
 function updateMarkCount() {
   renderMarks();
   if ($("#fav")) $("#fav").textContent = marks.length || "";
@@ -438,22 +438,50 @@ function head() {
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
+function discInk(i) {
+  const item = tracks[i];
+  return `${image(item, "labelArt")}
+ <svg class="discPrint" viewBox="0 0 450 450">
+ <defs><path id="ring" d="M225 225m-205 0a205 205 0 1 1 410 0a205 205 0 1 1 -410 0"/></defs>
+ <circle cx="225" cy="225" r="214" stroke="#fff8" fill="none" stroke-width=".75"/>
+ <text fill="#fff" font-size="7.5" letter-spacing="2.2"><textPath href="#ring">VT-${serial(i)}　•　VOICETRACE AUDIO ARCHIVE　 / 　${alias(item)}　　+　　 16 KHZ　　/　　MONO　　　　　✳　　　　　　　　　　　　　V O C A L　　 L A B　　　/　　　S O U N D　　 S T U D I E S　　　✳　　　　　0 1　　　–　　　${serial(i)}</textPath></text>
+ <g fill="#fffbea" text-anchor="middle"><text x="228" y="352" font-size="${item.kind === 2 ? 21 : 25}" font-weight="650" letter-spacing="6">${alias(item)}</text>
+ <text x="226" y="376" font-size="9" letter-spacing="4">V T　/　${serial(i)}</text></g>
+ </svg>`;
+}
+function discPalette(item) {
+  const [tray, glow] = [
+    ["#dfc9ae", "#99422769"], ["#bac8d5", "#524ca987"],
+    ["#b7c8b9", "#31735c78"], ["#d8bdc2", "#863d6173"],
+  ][item.kind];
+  document.body.style.setProperty("--tray", tray);
+  document.body.style.setProperty("--disc-glow", glow);
+}
+// Leave the player, selection, current title and spinning print element alone.
+// A real selection first restores the outgoing sleeve for the swap animation.
+function displaySleeve(i) {
+  const box = $(".case");
+  if (!box || +box.dataset.disc === i) return;
+  const item = tracks[i], number = serial(i);
+  box.dataset.disc = i;
+  box.querySelector(".print").innerHTML = discInk(i);
+  box.querySelector(".press b").textContent = "VT / " + number;
+  box.querySelector(".press span").textContent = alias(item);
+  box.querySelector(".binding b").textContent = "VT-" + number;
+  $(".catalog strong").textContent = "VT–" + number;
+  $(".catalog small").textContent = i === index ? "ARCHIVE　/　音轨编号" : "PREVIEW　/　预览";
+  $(".catalog .skip span").textContent = pad(i + 1) + "　/　" + pad(tracks.length);
+  discPalette(item);
+}
 function cabinet() {
   const next = (step) => tracks[(index + step) % tracks.length];
   return `<section class="cabinet">
  <div class="unit">
  <div class="shadow"></div>
- ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b><span>${esc(next(n).name)}</span><span class="peek" aria-hidden="true">${image(next(n))}<span>VT–${serial((index+n)%tracks.length)}<strong>${esc(next(n).name)}</strong></span></span></button>`).join("")}
- <div class="case" title="拖动查看唱片，滚轮切换音轨">
+ ${[2, 1].map((n) => `<button class="spine s${n}" data-track="${(index + n) % tracks.length}" title="切换到 ${esc(next(n).name)}"><b>VT — ${serial((index + n) % tracks.length)}</b><span>${esc(next(n).name)}</span></button>`).join("")}
+ <div class="case" data-disc="${index}" title="拖动查看唱片，滚轮切换音轨">
  <div class="plate"></div><div class="tray"></div>
- <div class="disc"><div class="print">${image(track, "labelArt")}
- <svg class="discPrint" viewBox="0 0 450 450">
- <defs><path id="ring" d="M225 225m-205 0a205 205 0 1 1 410 0a205 205 0 1 1 -410 0"/></defs>
- <circle cx="225" cy="225" r="214" stroke="#fff8" fill="none" stroke-width=".75"/>
- <text fill="#fff" font-size="7.5" letter-spacing="2.2"><textPath href="#ring">VT-${serial()}　•　VOICETRACE AUDIO ARCHIVE　 / 　${alias()}　　+　　 16 KHZ　　/　　MONO　　　　　✳　　　　　　　　　　　　　V O C A L　　 L A B　　　/　　　S O U N D　　 S T U D I E S　　　✳　　　　　0 1　　　–　　　${serial()}</textPath></text>
- <g fill="#fffbea" text-anchor="middle"><text x="228" y="352" font-size="${track.kind === 2 ? 21 : 25}" font-weight="650" letter-spacing="6">${alias()}</text>
- <text x="226" y="376" font-size="9" letter-spacing="4">V T　/　${serial()}</text></g>
- </svg></div><div class="hub"></div></div>
+ <div class="disc"><div class="print">${discInk(index)}</div><div class="hub"></div></div>
  <div class="binding"><b>VT-${serial()}</b><span>VOICE TRACE　+　</span></div>
  <svg class="mold" viewBox="0 0 620 460" fill="none" stroke="currentColor" stroke-width="1.35">
  <path d="M59 420V64l28-28h90l13-11h57l8 9h135l11-9h41l10 9h125l16 16v328l-44 44H95M60 78H46V41L66 21h108M450 24h114l10-8h23v28M515 432h38l50-50v-24M69 411V93M54 105V394"/>
@@ -464,9 +492,8 @@ function cabinet() {
  </div>
  <div class="catalog"><div><small>ARCHIVE　/　音轨编号</small><strong>VT–${serial()}</strong><button data-act="previewDiscs" aria-haspopup="dialog" aria-label="预览后排唱片">预览</button></div><div class="skip"><button data-act="lastDisc" aria-label="上一张唱片">←</button><span>${pad(index + 1)}　/　${pad(tracks.length)}</span><button data-act="nextDisc" aria-label="下一张唱片">→</button></div></div></section>`;
 }
-function previewDiscs(preferred) {
+function previewDiscs() {
   const choices = [1, 2].map(step => (index + step) % tracks.length);
-  if (preferred === choices[1]) choices.reverse();
   pop("后排唱片", `<div class="discChoices">${choices.map(i =>
     `<article>${image(tracks[i])}<div><small>VT–${serial(i)}</small>
       <strong>${esc(tracks[i].name)}</strong></div>
@@ -479,6 +506,19 @@ function previewDiscs(preferred) {
 }
 function bindCase() {
   const box = $(".case");
+  for (const spine of all(".spine")) {
+    const i = +spine.dataset.track;
+    const preview = () => { if (box.isConnected) displaySleeve(i); };
+    const restore = () => {
+      if (box.isConnected && +box.dataset.disc === i) displaySleeve(index);
+    };
+    // Replacing the cabinet can send pointerenter to the next spine under
+    // a stationary cursor. Wait for real movement before previewing it.
+    spine.onpointermove = e => { if (e.pointerType !== "touch" && !e.buttons) preview(); };
+    spine.onpointerleave = () => { if (!spine.matches(":focus-visible")) restore(); };
+    spine.onfocus = () => { if (spine.matches(":focus-visible")) preview(); };
+    spine.onblur = restore;
+  }
   let from = null;
   box.onpointerdown = (e) => {
     from = [e.clientX, e.clientY];
@@ -1290,7 +1330,7 @@ function paint() {
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
   document.body.classList.toggle("focus", page === "sing");
-  document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
+  discPalette(track);
   head();
   bottom();
   pendingPick?.cancel();
@@ -2053,12 +2093,9 @@ function switchDisc(i, direction = 0, fromBeginning = false, previous = null) {
   const outgoing = $(".case");
   if (!outgoing?.offsetWidth || i === index || lessMotion())
     return openTrack(i, fromBeginning, previous);
-  // Measure the stationary spine before paint replaces the cabinet. A preview can
-  // still be moving, so use the position of its actual artwork when visible.
   const spine = direction ? null : $('.spine[data-track="' + i + '"]');
-  const preview = spine?.querySelector(".peek");
-  const from = preview && parseFloat(getComputedStyle(preview).opacity) > 0
-    ? preview.querySelector("img").getBoundingClientRect() : spine?.getBoundingClientRect();
+  const from = spine?.getBoundingClientRect();
+  displaySleeve(index);
   const oldTray = getComputedStyle(outgoing).getPropertyValue("--tray");
   for (const motion of outgoing.getAnimations()) motion.cancel();
   for (const motion of outgoing.querySelector(".disc").getAnimations()) motion.cancel();
@@ -4785,8 +4822,6 @@ document.addEventListener("click", (e) => {
     redraw();
   }
   if (data.track != null) {
-    if (btt.matches(".spine") && matchMedia("(max-width: 900px)").matches)
-      return previewDiscs(+data.track);
     if (btt.closest(".library")) {
       const i = +data.track;
       const previous = i === index ? practicePosition() : practicePositions.get(tracks[i]);

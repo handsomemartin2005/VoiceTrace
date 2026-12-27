@@ -1715,7 +1715,7 @@ dialog .drop {
 }
 body {
   background:
-    radial-gradient(ellipse 54% 74% at 24% 50%, #99422769, transparent 85%),
+    radial-gradient(ellipse 54% 74% at 24% 50%, var(--disc-glow, #99422769), transparent 85%),
     linear-gradient(138deg, #161d25, #1c1c24 60%, var(--base));
   background-attachment: fixed;
   color: var(--ink);
@@ -3987,30 +3987,14 @@ body:has(#cover[open]) { overflow: hidden }
 .spine > span:first-of-type { overflow: hidden; text-overflow: ellipsis; max-width: 36% }
 .spine b { font-size: .86em; flex: none }
 .spine:is(:hover,:focus-visible) { z-index: 2; background: #ffefd2; color: #20251f }
-.peek {
-  position: absolute;
-  bottom: 105%;
-  left: 5%;
-  width: 62%;
-  display: flex;
-  align-items: center;
-  gap: 3cqw;
-  padding: 2cqw;
-  background: var(--paper);
-  border: 1px solid var(--border);
-  color: var(--ink);
-  box-shadow: 0 1cqw 4cqw #24171042;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-22%, 22%);
-  transition: transform .35s cubic-bezier(.18,.8,.22,1), opacity .2s;
+.unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3% }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .case .labelArt { animation: print-in .26s ease-out }
 }
-.s2 .peek { left: auto; right: 5%; transform: translate(22%, 22%) }
-.peek img.album { width: 20cqw; height: 20cqw; border-radius: 50% }
-.peek > span { min-width: 0; text-align: left; letter-spacing: .06em }
-.peek strong { display: block; font-size: 1.38em; overflow: hidden; text-overflow: ellipsis }
-.spine:is(:hover,:focus-visible) .peek { transform: none; opacity: 1 }
-.unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
+@keyframes print-in {
+  from { opacity: .72; transform: scale(1.045) rotate(-4deg) }
+  to { opacity: 1; transform: none }
+}
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
 
 /* Keep the record as the first screen. Practice shortcuts remain available
@@ -4087,7 +4071,6 @@ body:has(#cover[open]) { overflow: hidden }
     font-size: 14px;
   }
   .spine { touch-action: pan-y pinch-zoom }
-  .spine:hover:not(:focus-visible) .peek { opacity: 0 }
 }
 @media (max-width: 650px) {
   .cabinet { height: calc(71vw + 50px) }
@@ -4114,7 +4097,6 @@ body:has(#cover[open]) { overflow: hidden }
   .spine { padding-left: 25%; height: 9%; top: 105% }
   .s2 { top: 115% }
   .spine b { display: none }
-  .peek strong { font-size: 1.1em }
 }
 
 .paper { touch-action: pan-y pinch-zoom; user-select: none }
