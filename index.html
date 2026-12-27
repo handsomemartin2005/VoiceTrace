@@ -19118,7 +19118,7 @@ function syncScope() {
     if (!playing && !paused) caption = (pos >= track.len - .01 ? "从头听整首" : "从这里听到结尾") + " · " + mode;
     else if (selection || scope === "once")
       caption = status + (selection && loop ? "选区循环" : "听一遍") + " · " + tm(a, 1) + " – " + tm(b, 1);
-    else if (scope === "spot" && document.body.dataset.studioMode === "beginner")
+    else if (scope === "spot" && document.body.dataset?.studioMode === "beginner")
       caption = (playing ? "片段一次" : "按播放键继续") + " · 听到 " + tm(until, 1) + " 停";
   }
   $("#playScope").textContent = caption;
@@ -19142,7 +19142,7 @@ const idlePlayback = new WeakMap();
 function syncStudioButtons() {
   // The ruler starts at the selection boundary. The card and the footer
   // resume the preview from its playhead, even when it covers the same notes.
-  const hearing = document.body.dataset.studioMode === "beginner" && !!studioPlayback("spot");
+  const hearing = document.body.dataset?.studioMode === "beginner" && !!studioPlayback("spot");
   for (const button of all(".ruler .listen, .ruler [data-act=context], .digest [data-act=spot], .digest [data-act=practice]")) {
     const mode = studioPlayback(button.dataset.act);
     const restart = hearing && button.dataset.act === "studioOnce";
