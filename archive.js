@@ -754,11 +754,11 @@ function studio() {
      <span class="ghosttxt" id="legend"><i class="ghost"></i>参考音符</span>
      ${demo ? "<span>点唱名听单音</span>" : ""}
    </div>
-   <div id="chartGuide"><span>放大后，拖动上图找位置</span><span>在下图拖选一段</span></div>
+   <div id="chartGuide"><span>放大后，拖动上图找位置</span><span>下图拖选，滚轮调长短</span></div>
    <div class="row">${demo ? bt("ref", "显示或隐藏参考音符", "piano") : ""}<div class="divider"></div><div class="zoom">${bt("less", "缩小", "minus")}<output></output>${bt("more", "放大", "plus")}</div>${bt("focusRange", "聚焦选区", "target")}${bt("fit", "适应全曲", "fit")}</div>
  </div>
  <div class="over" title="点击波形定位，放大后拖动查看其他位置"><canvas></canvas><div class="markRail" role="group" aria-label="本轨收藏"></div><div class="needle"></div></div>
- <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围${demo ? "，点击唱名回听单音" : ""}" aria-describedby="actual chartGuide"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
+ <div class="chart" tabindex="0" aria-label="音轨，单击定位，拖动选取范围，指向选区内的音，下滚扩选，上滚缩短${demo ? "，点击唱名回听单音" : ""}" aria-describedby="actual chartGuide"><canvas></canvas><div class="needle"></div><span class="grip" data-edge="a" aria-hidden="true">起</span><span class="grip" data-edge="b" aria-hidden="true">止</span><div hidden class="hover"></div></div>
  <div class="ruler"><div class="row"><span class="selname row">${ic("cut")}<span id="pname"></span></span><span class="times num"><span role="slider" tabindex="0" aria-label="选区起点" data-boundary="start"></span> – <span role="slider" tabindex="0" aria-label="选区终点" data-boundary="end"></span></span><span class="selectionHistory"><button data-act="undoSelection" title="撤销选区" aria-label="撤销选区">↶</button><button data-act="redoSelection" title="恢复选区" aria-label="恢复选区">↷</button></span><span class="dur"></span></div><div class="row selectionActions">
    ${bt("studioOnce", "听一遍", "play", "mini listen", true)}
    ${bt("studioLoop", "循环练习", "repeat", "mini listen", true)}
@@ -1735,7 +1735,7 @@ function restoreSelection(back) {
   const [left, right] = from.pop();
   choose(left, right, false, true, false);
 }
-function choose(l, r, audio = false, center = true, remember = true) {
+function choose(l, r, audio = false, center = true, remember = true, wheelEdit = false) {
   if (browseLine !== null) browseTo(null);
   showQueueSelection("");
   if (rounds) audio = false;
@@ -1753,7 +1753,7 @@ function choose(l, r, audio = false, center = true, remember = true) {
   b = right;
   pos = a;
   if (center) offset = (a + b - span()) / 2;
-  checkSelection();
+  checkSelection(wheelEdit);
   readout();
   redraw();
   sync();
@@ -1779,8 +1779,21 @@ const cueNames = new Map([
   ["pitch.vibrato", ["颤音", "颤音"]],
 ]);
 let currentCues = [];
-function checkSelection() {
+let wheelCheck;
+function checkSelection(defer = false) {
+  clearTimeout(wheelCheck);
   currentCues = [];
+  if (defer && b - a >= 1) {
+    // Invalidate immediately. Copy samples and start a worker only after
+    // the wheel settles. Every non-wheel selection clears this timer too.
+    const expected = ++version, take = track;
+    worker?.terminate();
+    worker = report = null;
+    wheelCheck = setTimeout(() => {
+      if (version === expected && track === take) checkSelection();
+    }, 120);
+    return;
+  }
   const take = track, source = "take-" + index;
   check((out) => {
     // The selection worker already converts event times to absolute recording seconds.
@@ -2230,7 +2243,40 @@ function bindGraph() {
     if (drag.edge === "b") return Math.max(t, a + 0.01);
     return t;
   }
+  // Resize in samples. Keep the point under the mouse fixed for the
+  // whole burst, including after the view follows an expanding selection.
+  let burst;
+  chart.addEventListener("wheel", e => {
+    if (!geo || drag || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.cancelable ||
+        Math.abs(e.deltaX) >= Math.abs(e.deltaY) || modal().open || $("#cover")?.open) return;
+    const x = px(e);
+    if (x < geo.L) return;
+    e.preventDefault();
+    hover.hidden = true;
+    const lo = Math.round(a * 16000), hi = Math.round(b * 16000);
+    const fresh = !burst || e.timeStamp - burst.at > 260 || burst.lo !== lo || burst.hi !== hi ||
+      Math.abs(x - burst.x) > 5 || burst.version !== version;
+    if (fresh) {
+      const pointer = Math.round(geo.time(x) * 16000);
+      const anchor = pointer >= lo && pointer <= hi ? pointer : Math.round((lo + hi) / 2);
+      burst = { x, anchor, ratio: (anchor - lo) / (hi - lo), lo, hi, version, changed: false };
+    }
+    burst.at = e.timeStamp;
+    const scale = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 200 : 1;
+    const delta = clamp(e.deltaY * scale, -240, 240), old = hi - lo;
+    const step = Math.max(1, Math.abs(Math.round(old * Math.expm1(delta * .002))));
+    const length = clamp(old + Math.sign(delta) * step, 160, track.x.length);
+    if (length === old) return;
+    const left = clamp(Math.round(burst.anchor - burst.ratio * length), 0, track.x.length - length);
+    const right = left + length;
+    if (length / 16000 > span()) zoom = 10 / Math.min(track.len, length / 16000 * 1.18);
+    if (left / 16000 < geo.lo || right / 16000 > geo.hi)
+      offset = (left + right) / 32000 - span() / 2;
+    choose(left / 16000, right / 16000, false, false, !burst.changed, true);
+    Object.assign(burst, { lo: left, hi: right, version, changed: true });
+  }, { passive: false });
   chart.onpointerdown = (e) => {
+    burst = null;
     const grip = e.target.closest(".grip");
     if (drag || e.button || (!grip && px(e) < geo.L)) return;
     const coord = px(e), left = Math.abs(geo.x(a) - coord), right = Math.abs(geo.x(b) - coord);
