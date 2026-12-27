@@ -16447,10 +16447,11 @@ function practiceSummary(d) {
   $(".result-nav span").textContent = !standard ? "自选片段" : "第 " + (part + 1) + " 段 / " + count;
   $(".result-nav [data-act=prev]").disabled = part === 0;
   $(".result-nav [data-act=next]").disabled = part + 1 >= count;
-  const title = d?.unavailable ? "这段听不清连续的人声" : d?.noIssue ? "这一段可以直接跟练" : d?.issue;
+  const whole = a === 0 && b === track.len;
+  const title = d?.unavailable && !d.clipped ? "这段听不清连续的人声" : d?.noIssue ? "这一段可以直接跟练" : d?.issue;
   $(".result-top h1").textContent = title || "正在分析这一段…";
   const retry = part + 1 < count ? "换下一段试试，也可以重新录一段清唱。" : "重新选一段，或录一段连续的清唱。";
-  $(".result-top p").textContent = d?.unavailable ? d.why + retry :
+  $(".result-top p").textContent = d?.unavailable && !whole && !d.clipped ? d.why + retry :
     d?.noIssue ? "听一遍，试着跟唱，再对比起音和收尾。" : d?.how || "";
   $(".result-trace").innerHTML = d ? practiceTrace(d) : "";
   $(".result-context").hidden = !!d?.short;
@@ -16458,18 +16459,24 @@ function practiceSummary(d) {
   const controls = $(".result-actions");
   controls.replaceChildren();
   if (!d) return;
-  const chooseAgain = d.unavailable || !d.spot;
+  const newRecording = d.unavailable || d.clipped;
+  const recordFirst = whole && newRecording;
+  const chooseAgain = recordFirst || d.unavailable || !d.spot;
   const listen = bt("resultListen", practiceListenLabel(d), "play", chooseAgain ? "btn" : "btn solid", true);
   let next;
   if (d.short) {
     next = track.len < 1 ? bt("import", "换一段录音", "plus", "btn", true)
       : bt("resultExpand", "扩大选段", "expand", "btn", true);
+  } else if (recordFirst) {
+    next = bt("quickRecord", "重新录音", "mic", "btn solid result-retry", true);
   } else if (chooseAgain) {
     next = part + 1 < count ? bt("next", "换下一段", "right", "btn solid", true)
       : bt("studio", "重新选段", "cut", "btn solid", true);
   } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
   controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
-  if (typeof startQuickRecording === "function") {
+  if (newRecording) {
+    if (!recordFirst) controls.insertAdjacentHTML("beforeend", bt("quickRecord", "重新录音", "mic", "labelBtn result-retry", true));
+  } else if (typeof startQuickRecording === "function") {
     controls.insertAdjacentHTML("beforeend", `<button class="labelBtn result-retry">${ic("mic")}再唱一次</button>`);
     $(".result-retry").onclick = e => {
       e.stopPropagation();
@@ -16634,6 +16641,7 @@ function check(onResult) {
       if (out.eligibility.referenceRanges.length === 0) {
         report = {
           frames: out.frames,
+          clipped: out.metrics?.clipped === true,
           title: "暂不判断",
           issue: "发声依据不足",
           status: "仅供回听",
@@ -16663,6 +16671,7 @@ function check(onResult) {
         reliable = out.metrics.voicedPct >= 35;
       report = {
         frames: out.frames,
+        clipped: out.metrics?.clipped === true,
         noIssue: reliable && !ad,
         title: reliable ? (highs ? "逐段查看" : m?.result || "无持续高音") : "暂不判断",
         note: highs ? highs.length + " 段" : h ? pitch(Math.round(midi(h.hz))) : "",
@@ -16875,7 +16884,17 @@ function practiceView(d) {
   if (!d) return null;
   if (d.short) return { ...d, how: track.len < 1 ? "换一段长一点的录音，至少留一秒连续的歌声。" : d.how };
   if (!d.spot) return { ...d, issue: "这次没能分析", how: "选一段短一点的清唱再试。" };
-  if (d.unavailable) return { ...d, issue: "没听到足够连续的人声", how: "在有歌声的地方拖选一句，至少留一秒连续的声音。" };
+  // A missing coaching point does not guarantee a clean recording. Keep
+  // the original report and its evidence available in the detail dialog.
+  if (d.clipped) return { ...d, noIssue: false, issue: "这段录得太响，声音可能失真",
+    why: "有些声音超过了录音能保留的范围，听起来可能发硬。",
+    how: "把麦克风拿远一点，或调低录音音量，再录同一句听听。" };
+  if (d.unavailable) return { ...d, issue: "没听到足够连续的人声",
+    how: a === 0 && b === track.len ? "确认麦克风收到声音，再连续唱一句，至少 1 秒。" : "在有歌声的地方拖选一句，至少留一秒连续的声音。" };
+  if (track.mode === "mix") return { ...d, noIssue: false,
+    issue: "这段有伴奏，先听听人声",
+    why: "曲线也可能跟着乐器走，单看这条线不能判断你唱得准不准。",
+    how: "音乐也会影响曲线。想听清自己的变化，可以关掉伴奏再录一句清唱。" };
   if (d.tip) return { ...d, issue: d.tip.title, why: d.tip.listen, how: d.tip.practice };
   if (d.limited) return { ...d, why: "这段能听清的歌声比较短。", how: "换到人声更清楚的地方，再选一句听听。" };
   if (d.reviews?.length) return { ...d, issue: "听听这里和前后有什么不同", why: "先听这一小段，再打开依据核对原始提示。", how: "照常唱一遍，和刚才这一句对比。" };
@@ -19698,6 +19717,8 @@ function act(key) {
         pop(
           "判断依据",
           `<p>${tm(a, 1)} – ${tm(b, 1)}　${sec(b - a)}</p>
+          ${report.clipped ? "<p>录音可能失真，请先听原声。下面的判断可能受录音音量影响。</p>" :
+            track.mode === "mix" ? "<p>这里包含伴奏，曲线和判断也可能来自乐器。</p>" : ""}
           ${report.note && !report.highs ? `<details class="voiceInfo"><summary>查看高音、力度和音色</summary>
             <h3>${esc(report.title)}</h3>
             <div class="attrs"><span>${esc(report.note)}</span><span>力度 ${esc(report.strength || "暂不判断")}</span>
