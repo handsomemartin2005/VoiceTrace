@@ -23,8 +23,16 @@ function fixture(seconds) {
 async function exercise(p) {
   const result = p.locator('.feedback-page');
   const press = key => result.locator('[data-act=' + key + ']').first().click();
-  async function take(duration, kind) {
+  async function openArchiveImport() {
+    const fromPractice = await result.isVisible();
     await p.locator('header [data-act=import]').click();
+    const target = p.locator('#importTarget');
+    assert.equal(await target.locator('input:checked').inputValue(), fromPractice ? 'feedback' : 'home');
+    // This scenario deliberately enters practice via the archive and studio.
+    await target.locator('input[value=home]').check();
+  }
+  async function take(duration, kind) {
+    await openArchiveImport();
     await p.selectOption('#kind', kind);
     await p.setInputFiles('#choose', fixture(duration));
     await p.locator('#popup').waitFor({ state: 'hidden' });
@@ -108,7 +116,7 @@ async function exercise(p) {
   for (let i = 0; i < input.length; i++) {
     sample.buffer.writeInt16LE(Math.round(30000 * input[i]), 44 + (80000 + i) * 2);
   }
-  await p.locator('header [data-act=import]').click();
+  await openArchiveImport();
   await p.setInputFiles('#choose', sample);
   await p.locator('#popup').waitFor({ state: 'hidden' });
   await p.locator('header [data-act=studio]').click();
