@@ -6083,6 +6083,53 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
 .retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
 .retry-listen .btn small { margin-top: 5px }
+#popup:has(.retry-listen) { border-radius: 18px; max-height: 96dvh }
+#popup:has(.retry-listen) [data-act=close] { min-width: 44px; min-height: 44px }
+.retry-transport i { width: 11px; height: 11px; border-radius: 2px; background: currentColor }
+.retry-clips .btn {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 56px;
+}
+.retry-clips .btn::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--brand);
+  transform: scaleX(var(--played, 0));
+  transform-origin: left;
+}
+.retry-sequence {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.retry-transport:not([hidden]) {
+  flex: none;
+  min-height: 44px;
+  min-width: 112px;
+  justify-content: center;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-weight: 600;
+  background: var(--brand);
+  color: #28190e;
+}
+.retry-transport[hidden] { display: none }
+.retry-transport[data-act=stopRetry] {
+  color: var(--ink);
+  border: 1px solid var(--border);
+  background: #ffac7412;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-listen button { transition: color .18s, background-color .18s, border-color .18s, transform .15s }
+  body:not(.quiet) .retry-listen button:active { transform: scale(.97) }
+}
 .retry-listen :is(summary, .labelBtn, select), .retry-summary .btn { min-height: 44px }
 .retry-listen summary { color: var(--sub); padding-top: 10px }
 .retry-listen .is-playing { color: var(--brand); border-color: currentColor; background: #ff986414 }
@@ -6109,6 +6156,22 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   .retry-summary > div { flex-basis: 100% }
   .retry-summary .btn { flex: 1 1 0; padding: 5px 3px; font-size: 14px; justify-content: center }
   .retry-listen label select { width: 100% }
+  #popup:has(.retry-listen) { padding: 12px 15px }
+  .retry-clips { gap: 8px }
+  .retry-listen .retry-clips .btn { flex-basis: 100%; padding: 7px 10px }
+  .retry-clips .btn > span {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .retry-listen .retry-clips small { margin-top: 0 }
+  .retry-listen label { margin: 8px 0; gap: 6px; padding-top: 10px }
+  .retry-listen > p { margin: 7px 0 10px }
+  .retry-listen .retry-goal { margin: 6px 0 }
+  .retry-sequence { margin-top: 8px }
 }
 .feedback-page {
   width: min(1100px, 92vw);
@@ -20060,10 +20123,13 @@ function retryDialog(result) {
     ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
   pop("对比两遍", `<section class="retry-listen">
     <h3>${esc(message)}</h3>
-    <p>${match ? "只比较两遍里能对上的音。可以听听哪一遍更像你想唱的样子。" :
+    <p>${match ? "只比两遍能对上的音。哪一遍更像你想唱的样子？" :
       "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
     <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
-    <div class="spread"><span role="status">点击任意一遍回听</span>${bt("stopRetry", "停止", "pause", "labelBtn", true)}</div>
+    <div class="retry-sequence">
+      <span role="status">${match ? "上一次 → 这一次" : "点上面任意一遍回听"}</span>
+      <button class="retry-transport" type="button"></button>
+    </div>
     ${match ? `<label>这遍想试什么？
       <select><option value="0">先听听变化</option><option value="-1">唱慢一点</option>
       <option value="1">唱快一点</option><option value="2">唱高一点</option><option value="-2">唱低一点</option></select></label>
@@ -20075,30 +20141,83 @@ function retryDialog(result) {
   </section>`);
   const panel = $(".retry-listen");
   const player = collectionAudition(panel, "[role=status]");
-  let active;
-  const indicate = button => {
-    for (const el of panel.querySelectorAll("[data-replay]"))
-      el.classList.toggle("is-playing", el === button);
-  };
+  const cards = [...panel.querySelectorAll("[data-replay]")];
+  const transport = panel.querySelector(".retry-transport"), status = panel.querySelector("[role=status]");
+  let active, frame, gap;
+
+  function control(busy) {
+    const label = busy || !match ? "停止" : "连听两遍";
+    transport.hidden = !match && !busy;
+    transport.dataset.act = busy || !match ? "stopRetry" : "retryBoth";
+    labelAction(transport, label);
+    transport.innerHTML = (busy ? '<i aria-hidden="true"></i>' : ic("head")) + label;
+  }
+  function clearActive() {
+    // Stopping a Web Audio source also queues "ended". Retire it before
+    // stopping or switching clips, including during the gap between them.
+    active = null;
+    clearTimeout(gap);
+    gap = 0;
+    cancelAnimationFrame(frame);
+    for (const card of cards) {
+      card.classList.remove("is-playing");
+      card.style.removeProperty("--played");
+    }
+  }
+  function stop() {
+    const between = !!gap;
+    clearActive();
+    player.stop();
+    if (between) status.textContent = "已停止";
+    control(false);
+  }
+  function listen(n, together) {
+    clearActive();
+    if (document.hidden || !panel.isConnected || !panel.closest("dialog[open]")) return stop();
+    const part = n ? after : before, card = cards[n];
+    const node = player.play(part.take.x, part.first, part.last - part.first, n ? "这一次" : "上一次");
+    control(!!node);
+    if (!node) return;
+    active = node;
+    card.classList.add("is-playing");
+    const began = node.context.currentTime;
+    const quiet = document.body.classList.contains("quiet") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let shown;
+    const tick = () => {
+      if (active !== node) return;
+      const fraction = Math.min(1, (node.context.currentTime - began) / node.buffer.duration);
+      const position = quiet ? Math.floor(fraction * 10) / 10 : fraction;
+      if (shown !== position) {
+        card.style.setProperty("--played", position);
+        shown = position;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    node.addEventListener("ended", () => {
+      if (active !== node) return;
+      clearActive();
+      if (together && n === 0) {
+        status.textContent = "接着听这次…";
+        gap = setTimeout(() => listen(1, true), 350);
+      } else {
+        control(false);
+        if (together) status.textContent = "两遍都听完了";
+      }
+    }, { ...player.options, once: true });
+  }
+  control(false);
+  player.options.signal.addEventListener("abort", clearActive, { once: true });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) indicate(null);
+    if (document.hidden) stop();
   }, player.options);
   panel.onclick = e => {
     e.stopPropagation();
     const button = e.target.closest("button");
     if (!button) return;
-    if (button.dataset.act === "stopRetry") {
-      indicate(null);
-      return player.stop();
-    }
-    if (!button.hasAttribute("data-replay")) return;
-    const n = Number(button.dataset.replay);
-    const part = n ? after : before;
-    active = player.play(part.take.x, part.first, part.last - part.first, n ? "这一次" : "上一次");
-    indicate(active && button);
-    active?.addEventListener("ended", event => {
-      if (event.target === active) indicate(null);
-    }, player.options);
+    if (button.dataset.act === "stopRetry") return stop();
+    if (button.dataset.act === "retryBoth" && match) return listen(0, true);
+    if (button.hasAttribute("data-replay")) listen(Number(button.dataset.replay), false);
   };
   if (!match) return;
   const goal = panel.querySelector("select");
@@ -20107,7 +20226,7 @@ function retryDialog(result) {
     result.goal = goal.value;
     const target = Number(goal.value);
     const direction = Math.abs(target) === 2 ? match.transpose : retrySpeed(match);
-    panel.querySelector(".retry-goal").textContent = !target ? "轮流听两遍，选出更喜欢的那一遍。" :
+    panel.querySelector(".retry-goal").textContent = !target ? "听听两遍的开头和收尾，哪一遍更自然？" :
       !direction ? "这两遍在这一点上接近，暂时看不出变化。" :
       direction * target > 0 ? "和你想试的方向一致。再听听唱起来是否自然。" :
       "这次的变化方向相反。可以只练这一句，再试一次。";

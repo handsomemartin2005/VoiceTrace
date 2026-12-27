@@ -73,6 +73,94 @@ async function installMocks(page) {
   });
 }
 
+// Use the actual Web Audio end events. A stopped source also fires "ended".
+async function orderedReplay(page) {
+  const panel = page.locator('.retry-listen');
+  const both = panel.locator('[data-act=retryBoth]');
+  const stop = panel.locator('[data-act=stopRetry]');
+  const count = () => page.evaluate(() => clips.length);
+  const reset = () => page.evaluate(() => { clips.length = 0; });
+  assert.equal(await both.count(), 1, 'a matched pair can be heard with one click');
+  await reset();
+  for (const width of [320,390,1366]) {
+    await page.setViewportSize({ width, height:width === 320 ? 568 : 768 });
+    assert(await panel.evaluate(el => {
+      const d = el.closest('dialog');
+      return d.scrollWidth <= d.clientWidth + 1 &&
+        [...el.querySelectorAll('button')].every(b => b.getBoundingClientRect().height >= 44) &&
+        el.querySelector('[data-act=retryBoth]').getBoundingClientRect().bottom <= innerHeight;
+    }));
+  }
+  assert.equal(await count(), 0, 'opening the comparison must stay silent');
+  await both.focus();
+  await page.keyboard.press('Enter');
+  await panel.locator('[data-replay="0"].is-playing').waitFor();
+  await page.waitForFunction(() => {
+    const n = document.querySelector('.retry-listen .is-playing');
+    const v = Number(n?.style.getPropertyValue('--played'));
+    return v > 0 && v < 1;
+  });
+  assert(await stop.evaluate(n => n === document.activeElement));
+  await panel.locator('[data-replay="1"].is-playing').waitFor();
+  await both.waitFor();
+  assert.deepEqual(await page.evaluate(() => clips), [2,1.6]);
+  assert.match(await panel.innerText(), /两遍都听完/);
+  await reset();
+  await both.click();
+  await stop.click();
+  await page.waitForTimeout(120);
+  assert.deepEqual(await page.evaluate(() => clips), [2], 'stop may not advance to the next clip');
+  await both.click();
+  await panel.locator('[data-replay="1"]').click();
+  await both.waitFor();
+  assert.deepEqual(await page.evaluate(() => clips), [2,2,1.6], 'a manual choice wins over the pair');
+  await reset();
+  // Stop during the gap, before a delayed second clip can begin.
+  await page.evaluate(() => {
+    const panel = document.querySelector('.retry-listen');
+    const observer = new MutationObserver(() => {
+      if (!panel.querySelector('[role=status]').textContent.includes('接着听')) return;
+      observer.disconnect();
+      panel.querySelector('[data-act=stopRetry]').click();
+    });
+    observer.observe(panel.querySelector('[role=status]'),{ childList:true });
+  });
+  await both.click();
+  await both.waitFor();
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => clips), [2]);
+  assert.match(await panel.innerText(), /已停止/);
+  await reset();
+  await both.click();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {configurable:true, value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  await both.waitFor();
+  await page.waitForTimeout(150);
+  assert.equal(await count(), 1);
+  assert.equal(await panel.locator('.is-playing').count(), 0);
+  await both.click();
+  await page.keyboard.press('Escape');
+  await page.locator('.retry-summary button').first().click();
+  await both.waitFor();
+  assert.equal(await count(), 2, 'closing may not leave a delayed playback behind');
+  assert.equal(await panel.locator('.is-playing').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-act=resultMore]').click();
+  await page.locator('footer [data-act=mute]').click();
+  await page.locator('.retry-summary button').first().click();
+  await reset();
+  await both.click();
+  assert.match(await panel.innerText(), /音量已关闭/);
+  assert.equal(await count(), 0);
+  await page.keyboard.press('Escape');
+  await page.locator('footer [data-act=mute]').click();
+  await page.locator('[data-act=resultMore]').click();
+  await page.locator('.retry-summary button').first().click();
+}
+
 async function exercise(page) {
   const at = s => page.locator(s).first();
   const click = s => at(s).click();
@@ -121,6 +209,7 @@ async function exercise(page) {
   await click('.retry-summary button');
   const dialog = at('.retry-listen');
   assert.match(await dialog.innerText(), /00:05\.10 – 00:07\.10/);
+  await orderedReplay(page);
   await page.evaluate(() => { clips.length = 0 });
   await click('[data-replay="0"]');
   await click('[data-replay="1"]');
@@ -150,6 +239,12 @@ async function exercise(page) {
   assert.equal(await page.locator('.retry-summary').count(), 0);
   await retry('match');
   assert.match(await summary(), /伴奏/);
+  await click('.retry-summary button');
+  assert.equal(await dialog.locator('[data-act=retryBoth]').count(),0);
+  assert.equal(await dialog.locator('[data-replay]').count(),2);
+  await click('[data-replay="1"]');
+  await click('[data-act=stopRetry]');
+  await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => pairs.length), 4);
   await home();
   await take('dry');
