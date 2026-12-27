@@ -3999,6 +3999,19 @@ function compareRetryClips(before, after, done) {
   return cancel;
 }
 
+// Both ranges are half-open sample intervals. Touching an endpoint does not
+// mean the singer can see any of the matched audio in the current chart.
+function retryWindow(part, first, last) {
+  const from = Math.max(first, part.first), to = Math.min(last, part.last);
+  if (from >= to) return { state: "apart" };
+  if (first === part.first && last === part.last) return { state: "same" };
+  return {
+    state: from === part.first && to === part.last ? "inside" : "partial",
+    left: (from - first) / (last - first),
+    right: (last - to) / (last - first),
+  };
+}
+
 function showRetry() {
   // The comparison belongs to this recording. Navigating its sections
   // only changes the analysis below, including while alignment is pending.
@@ -4052,12 +4065,20 @@ function showRetry() {
       locate.className = "btn retry-locate";
       let undoVersion;
       view.sync = () => {
-        const here = a === start && b === end, undo = undoVersion === version;
+        const region = retryWindow(part, Math.round(a * 16000), Math.round(b * 16000));
+        const here = region.state === "same", undo = undoVersion === version;
+        const inside = region.state === "inside", overlap = inside || region.state === "partial";
         card.querySelector("small").textContent = here
           ? (undo ? "已跳过开头 · " : "两遍对比 · ") + "正在看对上的这句"
-          : "下方是另一段 · 对比用的是 " + retryRange(part);
+          : (inside ? "对比的是这段里的 " : overlap ? "只看到一部分 · 对比 " : "下方是另一段 · 对比 ") + retryRange(part);
+        // The plot is replaced on each report. Keep the bounds on its stable parent.
+        card.toggleAttribute("data-overlap", overlap);
+        if (overlap) {
+          card.parentElement.style.setProperty("--match-left", region.left * 100 + "%");
+          card.parentElement.style.setProperty("--match-right", region.right * 100 + "%");
+        }
         locate.hidden = here && !undo;
-        locate.textContent = undo ? "回到开头" : "看对上的这句";
+        locate.textContent = undo ? "回到开头" : inside ? "只看对上的这句" : "看对上的这句";
       };
       locate.onclick = e => {
         e.stopPropagation();
