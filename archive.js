@@ -215,9 +215,12 @@ const tunes = [
 ];
 // Display generated scale degrees. No recordings or lyric files are bundled.
 const solfege = tunes.map((row) => row.map((note) => "哆·来·咪发·嗦·啦·西"[note % 12]).join(""));
+// Each built-in sleeve is costly to paint and encode. Keep it once, only
+// after a visible page asks for that particular record.
+const demoArt = [];
 const tracks = [0, 1, 2].map((i) => ({
   name: ["暮色航线", "蓝色回声", "林间来信"][i],
-  art: sleeve(i),
+  get art() { return demoArt[i] ??= sleeve(i); },
   lines: solfege,
   len: 40,
   bpm: 96,
@@ -323,15 +326,27 @@ function notesFor(t) {
 }
 function buildDemo(t) {
   if (t.x) return;
-  let notes = (t.notes = notesFor(t)),
-    x = (t.x = new Float32Array(t.len * 16000)),
-    frames = (t.frames = []);
-  for (let k = 0; k < t.len * 100; k++) frames.push({ t: k / 100, f: 0, db: -80 });
+  t.x = new Float32Array(t.len * 16000);
+  t.frames = demoFrames(t, t.x, 0, t.len);
+  makeWave(t);
+}
+
+// The home preview needs only 100 Hz pitch samples for its own five
+// seconds. Use the very same envelope and pitch function as full playback,
+// without allocating or summing the waveform until someone needs audio.
+function demoFrames(t, x, from, to) {
+  const notes = t.notes ??= notesFor(t);
+  const frames = Array.from({length: (to - from) * 100}, (_, k) =>
+    ({ t:(from * 100 + k) / 100, f:0, db:-80 }));
+  const step = x ? 1 : 160;
   let ph = 0;
   for (let [i, n] of notes.entries()) {
+    if (n.start >= to || n.end <= from) continue;
+    const begin = Math.ceil(Math.round(Math.max(from, n.start) * 16000) / step) * step;
+    const end = Math.round(Math.min(to, n.end) * 16000);
     let last = notes[i - 1]?.n || n.n,
-      next = notes[i + 1]?.n || n.n;
-    for (let j = Math.round(n.start * 16000); j < Math.round(n.end * 16000); j++) {
+        next = notes[i + 1]?.n || n.n;
+    for (let j = begin; j < end; j += step) {
       let u = j / 16000 - n.start,
         h = n.end - j / 16000,
         amt = n.j === 6 ? 0.21 : 0.085,
@@ -354,6 +369,9 @@ function buildDemo(t) {
       if (n.i === 4 && n.j === 6)
         env *=
           1 - 0.52 * Math.exp(-(((u - 0.46) / 0.09) ** 2)) - 0.51 * Math.exp(-(((u - 1.04) / 0.11) ** 2));
+      if (j % 160 === 0)
+        frames[j / 160 - from * 100] = { t: j / 16000, f: env > 0.14 ? f : 0, db: 20 * Math.log10(env * 0.2 + 0.00001) };
+      if (!x) continue;
       ph += (2 * pi * f) / 16000;
       x[j] =
         env *
@@ -362,11 +380,9 @@ function buildDemo(t) {
           0.035 * sin(ph * 3) +
           0.023 * sin(ph * 4) +
           0.006 * sin(ph * 5));
-      if (j % 160 === 0)
-        frames[j / 160] = { t: j / 16000, f: env > 0.14 ? f : 0, db: 20 * Math.log10(env * 0.2 + 0.00001) };
     }
   }
-  makeWave(t);
+  return frames;
 }
 // Downsample peaks for the timeline, retaining the original samples for the Worker.
 function makeWave(t) {
@@ -428,9 +444,8 @@ function head() {
       event.stopPropagation();
       if (button.id === "startDemo") return startPitchLesson();
       if (button.id === "startRecord") startQuickRecording();
-      else startImport();
-      // Only this entry point opens feedback on success. Adding a track to
-      // the archive or cancelling a dialog must leave its context intact.
+      else startImport(true);
+      // Preserve the shortcut for microphone fallback. Files have their own destination.
       const step = modal().querySelector("#upload, .quickActions");
       if (step) step.dataset.practice = "true";
     };
@@ -1149,7 +1164,7 @@ function practicePage() {
       </div>
       <div class="result-trace"></div>
       <div class="result-actions"></div>
-      <small class="result-rate" hidden>变速会改变回听音高，曲线显示原始音高。</small>
+      <small class="result-rate" role="status" hidden></small>
       <div class="result-more">
         <span class="result-evidence"></span>
         ${bt("studio", "完整分析", "studio", "labelBtn", true)}
@@ -1178,6 +1193,7 @@ function practiceGrid(take, seconds = 0) {
 function practiceSummary(d) {
   // A failed selection has no verdict. Continue with other candidates.
   if (d && pendingPick?.version === version) pendingPick.selected?.();
+  const keepListen = ["resultListen", "retryPending"].includes(document.activeElement?.dataset.act);
   const { count, part, range } = practiceGrid(track, a);
   const { first, last } = range(part);
   const standard = a === first / 16000 && b === last / 16000;
@@ -1205,7 +1221,15 @@ function practiceSummary(d) {
   $(".result-evidence").innerHTML = d ? bt("detail", "分析依据", "right", "labelBtn", true) : "";
   const controls = $(".result-actions");
   controls.replaceChildren();
-  if (!d) return;
+  if (!d) {
+    $(".result-top p").textContent = "不用等结果，现在就能听这一段。";
+    $(".result-trace").innerHTML = sectionPanel();
+    controls.innerHTML = bt("resultListen", "先听这一段", "play", "btn solid", true);
+    paintSectionWait();
+    syncPracticeButtons();
+    if (keepListen) focusSectionListen();
+    return;
+  }
   const newRecording = d.unavailable || d.clipped;
   const recordFirst = whole && newRecording;
   const chooseAgain = recordFirst || d.unavailable || !d.spot;
@@ -1232,6 +1256,7 @@ function practiceSummary(d) {
     };
   }
   syncPracticeButtons();
+  if (keepListen) focusSectionListen();
 }
 
 function showResultTools(open) {
@@ -1242,6 +1267,7 @@ function showResultTools(open) {
 }
 
 function practiceListenLabel(d) {
+  if (!d) return "先听这一段";
   return d.noIssue || d.unavailable || d.failed ? "听这一段" : d.target || "回听片段";
 }
 
@@ -1263,7 +1289,7 @@ function syncPracticeButtons() {
       !(control && $(".practice-pick [data-pick]")))
     showResultTools(true);
   const listen = $(".local-result [data-act=resultListen]");
-  if (!listen || !report) return;
+  if (!listen) return;
   function toggle(button, active, label, icon) {
     if (!button) return;
     button.toggleAttribute("data-playing", active);
@@ -1276,9 +1302,17 @@ function syncPracticeButtons() {
   toggle(listen, playing && hearing, hearing ? verb + (action === "once" ? "试听" : "回听") : practiceListenLabel(report), "play");
   toggle($("[data-act=resultLoop]"), playing && looping, looping ? verb + "循环" : "循环练这句", looping ? "play" : "repeat");
   const slow = $("[data-act=resultSpeed]");
-  toggle(slow, false, rate === 1 ? "慢放 0.75×" : "恢复原速", "sequence");
-  slow.title = "慢放会同时降低音高，曲线显示原始音高";
-  $(".result-rate").hidden = rate === 1;
+  if (slow) {
+    toggle(slow, false, rate === 1 ? "调慢到 0.75×" : "恢复原速", "sequence");
+    slow.title = rate === 1 ? "只放慢这份录音，听起来会低一些" : "用录音时的速度和音高回听";
+    slow.setAttribute("aria-description", slow.title);
+    slow.classList.toggle("adjusted", rate !== 1);
+  }
+  const hint = $(".result-rate");
+  const message = rate === 1 ? "" : rate + "× " + (rate < 1 ? "慢放，听起来会低一些" : "快放，听起来会高一些") +
+    "。录音和曲线没变。" + (temporaryRate ? "换一份录音会恢复原速。" : "");
+  hint.hidden = !message;
+  if (hint.textContent !== message) hint.textContent = message;
 }
 
 function feedbackPage() {
@@ -1536,6 +1570,8 @@ function paint() {
 // Each selection owns one Worker. Ignore replies from retired jobs.
 function check(onResult) {
   let id = ++version;
+  if (sectionWait) clearTimeout(sectionWait.timer);
+  sectionWait = null;
   if (worker) worker.terminate();
   worker = null;
   const x1 = Math.round(a * 16000),
@@ -1668,6 +1704,7 @@ function check(onResult) {
       };
       readout();
     };
+    watchSection(job, id);
     job.postMessage(
       {
         x: segment,
@@ -1684,6 +1721,63 @@ function check(onResult) {
   } catch {
     fail();
   }
+}
+// A stalled job may still finish. Only a user's explicit retry replaces it.
+let sectionWait;
+function watchSection(job, id) {
+  if (!job.addEventListener) return;
+  const current = () => version === id && worker === job && !report;
+  const state = sectionWait = { value: null, stalled: false };
+  function arm() {
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      if (!current()) return;
+      state.stalled = true;
+      paintSectionWait();
+    }, 8000);
+  }
+  arm();
+  job.addEventListener("message", ({ data }) => {
+    if (!current()) {
+      clearTimeout(state.timer);
+      return;
+    }
+    const p = data?.p;
+    if (!Number.isFinite(p) || p < 0 || p > 1 || p <= (state.value ?? -1)) return;
+    state.value = p;
+    state.stalled = false;
+    arm();
+    paintSectionWait();
+  });
+}
+function sectionPanel() {
+  return `<div class="analysis-wait">
+    <div class="wait-caption" aria-live="off"><span>正在本机分析</span><strong class="num"></strong></div>
+    <div role="progressbar" aria-label="这一段的分析进度"><i></i></div>
+    <div class="wait-recovery" hidden>
+      <span role="status">有一会儿没动了。可以继续等，或再试一次。</span>
+      ${bt("retryPending", "重新分析", "repeat", "btn", true)}
+    </div>
+  </div>`;
+}
+function paintSectionWait() {
+  const panel = $(".analysis-wait");
+  if (!panel || !sectionWait) return;
+  const { value, stalled } = sectionWait, bar = panel.querySelector('[role="progressbar"]');
+  if (value != null) {
+    const percent = value === 1 ? 100 : Math.min(99, Math.round(value * 100));
+    if (bar.getAttribute("aria-valuenow") !== String(percent)) {
+      bar.setAttribute("aria-valuenow", percent);
+      bar.firstElementChild.style.width = percent + "%";
+      panel.querySelector("strong").textContent = percent + "%";
+    }
+  }
+  const recovery = panel.querySelector(".wait-recovery");
+  if (!stalled && recovery.contains(document.activeElement)) focusSectionListen();
+  recovery.hidden = !stalled;
+}
+function focusSectionListen() {
+  $(".local-result [data-act=resultListen], .ruler [data-act=studioOnce]")?.focus({ preventScroll: true });
 }
 // Keep corrections on this recording, separate from the original analysis.
 const feedbackByTrack = new WeakMap();
@@ -1897,9 +1991,11 @@ function readout() {
   $("[data-act=redoSelection]").disabled = !history?.future.length;
   const d = practiceView(report);
   if (!d) {
-    $(".digest").innerHTML = "<section><h2>正在分析选区…</h2><p>正在本机听这一段</p></section>";
+    $(".digest").innerHTML = sectionPanel();
+    paintSectionWait();
     return;
   }
+  if (document.activeElement?.dataset.act === "retryPending") focusSectionListen();
   const tooShort = d.short && track.len < 1;
   const next = d.failed ? bt("reanalyze", "重新分析", "repeat", "hear", true)
     : tooShort ? bt("import", "换一段录音", "plus", "hear", true)
@@ -1982,7 +2078,9 @@ function roundStatus() {
     button.setAttribute("aria-pressed", String(!!rounds));
   }
 }
-function speed(r) {
+function speed(r, temporary = false) {
+  // A one-take listening aid is separate from a deliberate player setting.
+  temporaryRate = temporary && r !== 1;
   if (playing) {
     pos = playbackPosition();
     when = Math.max(when, ctx.currentTime);
@@ -2371,6 +2469,7 @@ function switchDisc(i, direction = 0, fromBeginning = false, previous = null) {
 }
 // Session-only bookmarks contain timeline coordinates, never audio or worker results.
 const practicePositions = new WeakMap();
+let temporaryRate = false;
 function practicePosition() {
   return { pos, a, b, zoom, offset, view, reference };
 }
@@ -2385,7 +2484,6 @@ function openTrack(i, fromBeginning = false, previous = null) {
   if (landing?.open && !tracks[i].lines) {
     landing.close();
     landing.remove();
-    page = "feedback";
   }
   if (track.frames) practicePositions.set(track, practicePosition());
   savedViewport = null;
@@ -2396,6 +2494,10 @@ function openTrack(i, fromBeginning = false, previous = null) {
   }
   stop();
   if (i !== index) singOrigin = "home";
+  if (temporaryRate && track !== tracks[i]) {
+    rate = 1;
+    temporaryRate = false;
+  }
   action = null;
   track = tracks[i];
   index = i;
@@ -3266,6 +3368,8 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  const target = $("#importTarget");
+  if (target) target.disabled = false;
   const selector = $("#kind"), progress = $("#importProgress");
   if (selector) selector.disabled = false;
   if (progress) progress.hidden = true;
@@ -3436,10 +3540,21 @@ async function startQuickRecording(retry = false, lesson = false) {
       : "无法启动录音。请检查麦克风是否已连接或正被其他应用使用。");
   }
 }
-function startImport() {
+function startImport(practice = false) {
   retireImport();
+  const feedback = practice || $("#cover")?.open || (modal().open && $("#popup [data-practice]"));
+  const target = `<fieldset id="importTarget">
+    <legend>导入后先看哪里？</legend>
+    <div>
+      <label><input type="radio" name="afterImport" value="feedback"${feedback ? " checked" : ""}>
+        <b>练习反馈</b><small>回听、重唱、对比</small></label>
+      <label><input type="radio" name="afterImport" value="home"${feedback ? "" : " checked"}>
+        <b>唱片档案</b><small>选段、收藏、分析</small></label>
+    </div>
+  </fieldset>`;
   pop(
     "导入本地音频",
+    target +
     `<section class="audioImport">
       <label for="kind">录音里能听到什么？</label>
       <select id="kind" aria-describedby="kindHint">
@@ -3508,6 +3623,10 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
+  // Snapshot the route alongside this file. Never reuse it for microphone input.
+  const target = fromMic ? null : $("#importTarget");
+  const destination = target?.querySelector(":checked").value;
+  if (target) target.disabled = true;
   const token = fileToken;
   const current = () => token === fileToken && modal().open && $("#upload") === upload;
   const fail = (message) => {
@@ -3580,7 +3699,8 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (upload.dataset.practice || (fromMic && upload.dataset.lesson)) page = "feedback";
+      if (destination) page = destination;
+      else if (upload.dataset.practice || $("#cover")?.open || (fromMic && upload.dataset.lesson)) page = "feedback";
       else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
@@ -4432,7 +4552,7 @@ function reveal(node, transform) {
 function homePitchPreview(demo) {
   const from = 15, until = 20;
   let pen = "M", path = "";
-  for (const { t, f } of demo.frames) {
+  for (const { t, f } of demo.frames || demoFrames(demo, null, from, until)) {
     if (t < from) continue;
     if (t >= until) break;
     if (!f) {
@@ -4458,6 +4578,9 @@ function homePitchPreview(demo) {
 }
 // Keep old #cover bookmarks and the separate introduction available on demand.
 function showCover() {
+  // Preserve a real history entry for the first library, recording or
+  // archive navigation, even when the underlying deck was never painted.
+  document.body.dataset.screen ||= "home";
   pause();
   $(".discActions")?.remove();
   const cover = document.createElement("dialog"), demo = tracks[0];
@@ -4528,7 +4651,7 @@ function showCover() {
         openTrack(0);
       } else {
         page = id === "startLibrary" ? "library" : "home";
-        paint();
+        enterFromCover();
       }
       if (!e.detail) ($("#trackQuery") || $(".mast")).focus({ preventScroll: true });
     });
@@ -5056,6 +5179,13 @@ function act(key) {
         start(...report.spot, "spot", a);
       } else start(a, b, "spot", a);
       break;
+    case "retryPending":
+      if (!report && sectionWait?.stalled) {
+        checkSelection();
+        readout();
+        focusSectionListen();
+      }
+      break;
     case "sentence":
       extendSentence();
       break;
@@ -5079,7 +5209,7 @@ function act(key) {
       else act(key === "resultListen" ? "spot" : "practice");
       break;
     case "resultSpeed":
-      speed(rate === 1 ? .75 : 1);
+      speed(rate === 1 ? .75 : 1, true);
       break;
     case "resultMore":
       if ($(".local-result.show-tools")) {
@@ -5362,8 +5492,13 @@ window.addEventListener("popstate", () => {
   }
   if (next === "sing") singOrigin = practiceOrigin();
   page = next;
-  paint();
+  enterFromCover();
 });
-openTrack(0);
+
+function enterFromCover() {
+  if ($("footer .play")) paint();
+  else openTrack(0);
+}
+if (location.hash !== "#cover") openTrack(0);
+else showCover();
 document.fonts?.ready.then(() => redraw());
-if (location.hash === "#cover") showCover();

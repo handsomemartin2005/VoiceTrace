@@ -997,6 +997,78 @@ dialog .line b {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+#importTarget {
+  min-width: 0;
+  padding: 0;
+  margin: 16px 0;
+  border: 0;
+}
+#importTarget legend { padding: 0; margin-bottom: 8px; font-weight: 600; color: var(--ink) }
+#importTarget div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  padding: 4px;
+  background: var(--base);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+}
+#importTarget div::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border: 1px solid #ffc5988c;
+  background: linear-gradient(115deg, #ffa86928, #ffc49710);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+#importTarget div:has([value=home]:checked)::before { transform: translateX(100%) }
+#importTarget label {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 3px 7px;
+  min-height: 60px;
+  padding: 6px 3px;
+  color: var(--mid);
+  cursor: pointer;
+  border-radius: 10px;
+}
+#importTarget b { color: var(--ink); font-size: 16px }
+#importTarget small { grid-column: 1 / -1; text-align: center; font-size: 13px; line-height: 1.4 }
+#importTarget input { margin: 0; width: 16px; height: 16px; accent-color: var(--brand); cursor: inherit }
+#importTarget label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px }
+#importTarget input:checked + b { color: var(--brand) }
+#importTarget:disabled label { cursor: progress }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) #importTarget div::before { transition: transform .2s cubic-bezier(.2,.8,.2,1) }
+}
+@media (max-width: 480px), (max-height: 660px) {
+  #popup:has(#importTarget) { padding: 12px; max-height: 96dvh }
+  #importTarget { margin: 8px 0 }
+  #importTarget legend { margin-bottom: 4px; font-size: 14px }
+  #importTarget label { min-height: 52px; padding: 4px 1px }
+  #importTarget b { font-size: 14px }
+  #importTarget small { font-size: 12px }
+}
+#popup:has(#importTarget) { border-radius: 18px }
+#popup:has(#importTarget) :is(.btn, select, [data-act=close]) { min-height: 44px; border-radius: 10px }
+#popup:has(#importTarget) [data-act=close] { min-width: 44px }
+#popup:has(#importTarget) .drop { border-radius: 14px }
+#importTarget + p { color: var(--mid); font-size: 14px; line-height: 1.55 }
+@media (max-width: 480px), (max-height: 660px) {
+  #popup:has(#importTarget) .drop { padding-block: 8px }
+  #popup:has(#importTarget) .dropHint { margin-top: 7px; font-size: 13px }
+  #popup:has(#importTarget) .line { padding-block: 4px }
+  #popup:has(#importTarget) .quickEntry { margin-top: 8px }
+  #importTarget + .audioImport { margin-top: 6px }
+  #importTarget + .audioImport #kindHint { margin: 5px 0 8px; font-size: 13px; line-height: 1.45 }
+  #importTarget + .audioImport .importLimits { margin-top: 6px; font-size: 13px; line-height: 1.45 }
+  #importTarget + p { font-size: 13px; margin-block: 6px }
+}
 dialog select {
   background: #18191e;
   padding: 7px 10px;
@@ -4780,6 +4852,43 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   margin-right: 8px;
 }
 .result-legend strong { color: var(--brand) }
+.analysis-wait {
+  display: grid;
+  gap: 14px;
+  margin-block: 18px;
+  padding: clamp(14px, 3vw, 28px);
+  border-radius: 16px;
+  background: linear-gradient(110deg, #ffb27c0e, #ffffff03);
+  border: 1px solid #ffbb8a20;
+  color: var(--mid);
+}
+.digest .analysis-wait { grid-column: 1 / -1; margin-block: 0 }
+.wait-caption, .wait-recovery:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wait-caption strong { color: var(--brand); font-size: 19px }
+.analysis-wait [role=progressbar] {
+  height: 8px;
+  overflow: hidden;
+  background: #ffffff12;
+  border-radius: 8px;
+}
+.analysis-wait i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), #ffdc9c);
+}
+.wait-recovery { font-size: 14px; line-height: 1.6 }
+.wait-recovery .btn { min-height: 44px; border-color: #ffc29366; color: var(--brand) }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .analysis-wait i { transition: width .22s ease-out }
+}
 .result-plot {
   display: grid;
   position: relative;
@@ -4885,6 +4994,27 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   background: var(--mint); border-color: var(--mint); color: var(--base);
 }
 .result-actions [data-act=resultSpeed] { margin-left: auto }
+.result-actions [data-act=resultSpeed].adjusted {
+  color: var(--mint);
+  background: #77e7bf10;
+  box-shadow: inset 0 0 0 1px #77e7bf52;
+}
+.result-rate:not([hidden]) {
+  display: block;
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-left: 2px solid var(--mint);
+  background: #77e7bf09;
+  border-radius: 0 10px 10px 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .result-rate:not([hidden]) { animation: rate-tip .2s ease-out }
+}
+@keyframes rate-tip { from { opacity: .4; transform: translateY(-3px) } }
 .result-more {
   border-top: 1px solid var(--hair);
   padding-top: 8px;
