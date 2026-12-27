@@ -22,7 +22,14 @@ const zone = {
     remove() { zone.highlighted = false }
   }
 };
+const timers = new Set();
 const box = {
+  setTimeout(fn, delay) {
+    assert.equal(delay, 8000);
+    timers.add(fn);
+    return fn;
+  },
+  clearTimeout(fn) { timers.delete(fn); },
   document: {addEventListener(type, fn) { listeners[type] = fn }},
   modal: () => popup,
   pop() { popup.open = true; closeButton = {}; upload = {dataset: {}, setAttribute() {}, insertAdjacentHTML() {}} },
@@ -98,10 +105,33 @@ const close = esc => {
   assert(!zone.highlighted);
   const dropped = workers.at(-1);
   assert(dropped && !dropped.stopped);
+  // Only real progress can renew a wait. Retired callbacks must be inert.
+  const waiting = () => {
+    assert.equal(timers.size, 1);
+    return [...timers][0];
+  };
+  const firstWait = waiting();
+  dropped.onmessage({data:{p:0}});
+  const nextWait = waiting();
+  assert.notEqual(firstWait, nextWait);
+  firstWait();
+  for (const p of [.47, .73, 1]) {
+    const previous = waiting();
+    dropped.onmessage({data:{p}});
+    const current = waiting();
+    assert.notEqual(previous, current);
+    dropped.onmessage({data:{p}});
+    dropped.onmessage({data:{p:0}});
+    assert.equal(current, waiting());
+  }
+  const lastWait = waiting();
   await choose('A.wav', async () => ({duration: 6.5}));
   assert(dropped.stopped);
+  lastWait();
+  assert.notEqual(lastWait, waiting());
   done(dropped);
   done(workers.at(-1));
+  assert.equal(timers.size, 0);
   queued.shift()();
   assert.equal(box.page, 'home', 'library import keeps the archive visible');
   const a = selected;
@@ -113,6 +143,7 @@ const close = esc => {
     const old = workers.at(-1);
     old.onmessage({data: {p: 1}});
     close(esc);
+    assert.equal(timers.size, 0);
     done(old);
     assert(selected === a);
     assert.equal(tracks.length, 1);
@@ -146,6 +177,7 @@ const close = esc => {
   assert(!first.stopped);
   await choose('bad.wav', async () => { throw Error('decode') });
   assert(first.stopped);
+  assert.equal(timers.size, 0);
   assert.match(upload.textContent, /无法打开/);
   upload.dataset.practice = 'true';
   await choose('retry.wav');
