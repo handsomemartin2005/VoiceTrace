@@ -38,6 +38,7 @@ async function exercise(browser, mobile) {
   await at('#popup').waitFor({ state: 'hidden' });
   await at('.result-more [data-act=studio]:visible, header [data-act=studio]:visible').last().click();
   await back.waitFor();
+  await at('[data-layout=pro]').click();
   for (const width of mobile ? [320, 390] : [1024, 1366]) {
     await page.setViewportSize({ width, height: mobile ? 844 : 768 });
     assert(await at('.albumtop .meta').evaluate(n => n.scrollWidth <= n.clientWidth + 1),

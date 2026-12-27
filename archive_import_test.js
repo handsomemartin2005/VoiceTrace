@@ -25,7 +25,7 @@ const zone = {
 const box = {
   document: {addEventListener(type, fn) { listeners[type] = fn }},
   modal: () => popup,
-  pop() { popup.open = true; closeButton = {}; upload = {setAttribute() {}, insertAdjacentHTML() {}} },
+  pop() { popup.open = true; closeButton = {}; upload = {dataset: {}, setAttribute() {}, insertAdjacentHTML() {}} },
   $: s => ({ '#popup[open] .drop': popup.open ? zone : null, '#choose': picker, '#upload': upload, '#kind': {value: 'dry'} })[s],
   ic() {}, pause() {}, oldArt: null, sleeve() {}, makeWave() {}, tracks,
   openTrack(i) { selected = tracks[i] },
@@ -88,6 +88,7 @@ const close = esc => {
   done(dropped);
   done(workers.at(-1));
   queued.shift()();
+  assert.equal(box.page, 'home', 'library import keeps the archive visible');
   const a = selected;
   assert.equal(a.len, 6.5);
 
@@ -131,6 +132,7 @@ const close = esc => {
   await choose('bad.wav', async () => { throw Error('decode') });
   assert(first.stopped);
   assert.match(upload.textContent, /无法打开/);
+  upload.dataset.practice = 'true';
   await choose('retry.wav');
   const retry = workers.at(-1);
   retry.onmessage({data: {p: .25}});
@@ -143,6 +145,7 @@ const close = esc => {
   done(retry);
   assert.deepEqual(tracks.map(t => t.name), ['A.wav', 'retry.wav']);
   assert(selected === tracks[1]);
+  assert.equal(box.page, 'feedback', 'direct practice opens feedback');
   assert(retry.stopped && !popup.open);
   queued.shift()();
   const maxBytes = 256 * 1024 * 1024;
