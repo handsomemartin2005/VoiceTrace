@@ -41,6 +41,11 @@ async function exercise(browser, touch) {
   await page.keyboard.press('Escape');
   await hit('#startRecord');
   await el('#popup [role=alert]').waitFor();
+  await hit('#popup [data-act=import]');
+  assert.equal(await el('#upload').getAttribute('data-practice'), 'true');
+  await page.keyboard.press('Escape');
+  await hit('header [data-act=import]');
+  assert.equal(await el('#upload').getAttribute('data-practice'), null);
   await page.keyboard.press('Escape');
   await hit('header [data-act=studio]');
   await el('.chart').waitFor();

@@ -431,7 +431,8 @@ function head() {
       else startImport();
       // Only this entry point opens feedback on success. Adding a track to
       // the archive or cancelling a dialog must leave its context intact.
-      if ($("#upload")) $("#upload").dataset.practice = "true";
+      const step = modal().querySelector("#upload, .quickActions");
+      if (step) step.dataset.practice = "true";
     };
   }
   $('header nav a[href="#classic"]').onclick = pause;
@@ -803,7 +804,14 @@ let dismissPhrases;
 function pop(title, body) {
   dismissPhrases?.();
   let d = modal();
+  // Keep the destination only when replacing a step of the same open
+  // practice dialog, including permission errors and retry via import.
+  const practice = d.open && d.querySelector("[data-practice]");
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
+  if (practice) {
+    const step = d.querySelector("#upload, .quickActions");
+    if (step) step.dataset.practice = "true";
+  }
   if (!d.open) d.showModal();
 }
 function phraseRange(i) {
@@ -4262,6 +4270,12 @@ document.addEventListener("click", (e) => {
   let data = btt.dataset;
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
+  // Retry and file fallback replace the current practice step in place.
+  if (modal().open && modal().contains(btt) && modal().querySelector("[data-practice]") &&
+      (data.act === "quickRecord" || data.act === "import")) {
+    act(data.act);
+    return;
+  }
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.mixRow != null) {
     const row = mixRows?.[+data.mixRow];
