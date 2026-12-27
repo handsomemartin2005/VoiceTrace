@@ -24,7 +24,7 @@ const { chromium } = require("playwright");
     const control = key => page.locator('[data-act="' + key + '"]').first();
     await open();
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto(pathToFileURL(join(__dirname, "index.html")).href);
+    await page.goto(pathToFileURL(join(__dirname, "index.html")).href + "#cover");
     const screen = name => page.waitForFunction(key => document.body.dataset.screen === key, name);
     const movingRecord = async () => {
       await page.waitForFunction(() => document.getAnimations().some(a =>
@@ -60,11 +60,11 @@ const { chromium } = require("playwright");
     assert.equal(await page.evaluate(() => window.startCount), 1);
     assert.equal(await page.locator("body.running").count(), 1);
     await control("cover").click();
-    await page.locator("#cover").waitFor();
+    await screen("home");
+    assert.equal(await page.locator("#cover").count(), 0);
     await settle();
     assert.equal(await page.locator("body.running").count(), 0);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.locator("#enterArchive").press("Enter");
     await control("studio").click();
     await screen("studio");
     assert.equal(await page.evaluate(() => document.getAnimations().some(a =>
