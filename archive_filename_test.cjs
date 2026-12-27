@@ -39,6 +39,7 @@ const { chromium } = require("playwright");
       files.push(file);
     }
     await control("studio").click();
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     await save();
     await control("home").click();
     await control("nextDisc").click();

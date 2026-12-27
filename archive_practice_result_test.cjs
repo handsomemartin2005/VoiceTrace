@@ -29,7 +29,7 @@ async function exercise(p) {
     await p.setInputFiles('#choose', fixture(duration));
     await p.locator('#popup').waitFor({ state: 'hidden' });
     await p.locator('header [data-act=studio]').click();
-    await p.locator('header [data-act=pageDown]').click();
+    await p.locator('.albumtop [data-act=feedback]').click();
     await result.locator('[data-act=detail]').waitFor();
   }
   await take(10.4, 'dry');
@@ -112,7 +112,7 @@ async function exercise(p) {
   await p.setInputFiles('#choose', sample);
   await p.locator('#popup').waitFor({ state: 'hidden' });
   await p.locator('header [data-act=studio]').click();
-  await p.locator('header [data-act=pageDown]').click();
+  await p.locator('.albumtop [data-act=feedback]').click();
   await press('next');
   await result.getByText(/重点听/).waitFor();
   const evidence = await result.locator('.result-legend strong').innerText();

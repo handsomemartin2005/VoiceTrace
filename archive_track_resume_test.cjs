@@ -46,6 +46,7 @@ const { chromium } = require('playwright');
         assert(shown[key] === expected[key], 'resume ' + key);
     };
     await act('studio');
+    await page.getByRole('button', { name: '专业', exact: true }).click();
     await act('next');
     await act('more');
     await el('.ruler [data-act=save]').click();

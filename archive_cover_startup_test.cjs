@@ -35,6 +35,12 @@ function fixture(seconds = 4) {
     const url = pathToFileURL(__dirname + '/index.html').href;
     await page.addInitScript(() => {
       window.demoLoads = 0;
+      window.sleeves = 0;
+      const encode = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function(...args) {
+        if (this.width === 840 && this.height === 840) sleeves++;
+        return encode.apply(this,args);
+      };
       window.checks = [];
       window.Float32Array = new Proxy(Float32Array, {
         construct(fn,args,newTarget) {
@@ -48,14 +54,24 @@ function fixture(seconds = 4) {
         return post.call(this,m,...args);
       };
     });
-    const boot = async (hash = '') => {
+    const boot = async (hash = '#cover') => {
       await page.goto('about:blank');
       await page.goto(url + hash);
       await el('#cover[open]').waitFor();
     };
+    const reopenCover = async () => {
+      // The masthead now returns to the disc. Visit the separate practice landing explicitly.
+      await page.evaluate(() => { location.hash = 'cover'; });
+      await el('#cover[open]').waitFor();
+    };
     const work = () => page.evaluate(() => [demoLoads, ...checks]);
     const sample = () => el('.sampleGraph svg path[vector-effect]').getAttribute('d');
+    await page.goto(url);
+    await el('.identity h1').waitFor();
+    assert.deepEqual(await work(),[1,'take-0'],'the disc landing needs the current demo');
+    assert.equal(await page.evaluate(() => sleeves),1);
     await boot();
+    assert.equal(await page.evaluate(() => sleeves),1);
     assert.deepEqual(await work(),[0],'landing must not synthesize or analyse the entire demo');
     const preview = await sample();
     assert(preview.length>1500);
@@ -66,13 +82,13 @@ function fixture(seconds = 4) {
     await page.setInputFiles('#choose',fixture());
     await el('.result-evidence button').waitFor();
     assert.deepEqual(await work(),[0,'take-3']);
-    await click('header [data-act=cover]');
+    await reopenCover();
     assert.equal(await sample(),preview);
     await click('#enterArchive');
     await el('.identity h1').waitFor();
     assert.equal(await el('.identity h1').innerText(),'合成练习.wav');
     assert.deepEqual(await work(),[0,'take-3']);
-    await boot('#cover');
+    await boot();
     await page.setViewportSize({width:390,height:844});
     await click('#startDemo');
     await el('#pitchLesson').waitFor();
@@ -82,7 +98,7 @@ function fixture(seconds = 4) {
     await page.keyboard.press('Escape');
     await el('.identity h1').waitFor();
     assert.deepEqual(await work(),[1,'take-0']);
-    await click('header [data-act=cover]');
+    await reopenCover();
     assert.equal(await sample(), preview,'preview should be identical after the audio is ready');
     await page.goBack();
     await el('.identity h1').waitFor();
@@ -96,7 +112,7 @@ function fixture(seconds = 4) {
     await page.goto(url + '#studio');
     await el('.chart').waitFor();
     assert.deepEqual(await work(),[1,'take-0']);
-    console.log('PASS cold cover, import, lesson, archive, navigation, library, deep link and matching preview');
+    console.log('PASS default disc, cold cover, import, lesson, archive, navigation, library, deep link and matching preview');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
