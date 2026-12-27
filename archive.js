@@ -428,9 +428,8 @@ function head() {
       event.stopPropagation();
       if (button.id === "startDemo") return startPitchLesson();
       if (button.id === "startRecord") startQuickRecording();
-      else startImport();
-      // Only this entry point opens feedback on success. Adding a track to
-      // the archive or cancelling a dialog must leave its context intact.
+      else startImport(true);
+      // Preserve the shortcut for microphone fallback. Files have their own destination.
       const step = modal().querySelector("#upload, .quickActions");
       if (step) step.dataset.practice = "true";
     };
@@ -2112,7 +2111,6 @@ function openTrack(i, fromBeginning = false, previous = null) {
   if (landing?.open && !tracks[i].lines) {
     landing.close();
     landing.remove();
-    page = "feedback";
   }
   if (track.frames) practicePositions.set(track, practicePosition());
   savedViewport = null;
@@ -2893,6 +2891,8 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  const target = $("#importTarget");
+  if (target) target.disabled = false;
   discardCapture?.();
   discardCapture = null;
   importWorker?.terminate();
@@ -3022,10 +3022,21 @@ async function startQuickRecording(retry = false) {
       : "无法启动录音。请检查麦克风是否已连接或正被其他应用使用。");
   }
 }
-function startImport() {
+function startImport(practice = false) {
   retireImport();
+  const feedback = practice || $("#cover")?.open || (modal().open && $("#popup [data-practice]"));
+  const target = `<fieldset id="importTarget">
+    <legend>导入后先看哪里？</legend>
+    <div>
+      <label><input type="radio" name="afterImport" value="feedback"${feedback ? " checked" : ""}>
+        <b>练习反馈</b><small>回听、重唱、对比</small></label>
+      <label><input type="radio" name="afterImport" value="home"${feedback ? "" : " checked"}>
+        <b>唱片档案</b><small>选段、收藏、分析</small></label>
+    </div>
+  </fieldset>`;
   pop(
     "导入本地音频",
+    target +
     `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>` +
     `<button class="btn quickEntry" data-act="quickRecord">${ic("mic")}录一段清唱</button>`,
   );
@@ -3073,6 +3084,10 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
+  // Snapshot the route alongside this file. Never reuse it for microphone input.
+  const target = fromMic ? null : $("#importTarget");
+  const destination = target?.querySelector(":checked").value;
+  if (target) target.disabled = true;
   const token = fileToken;
   const current = () => token === fileToken && modal().open && $("#upload") === upload;
   const fail = (message) => {
@@ -3125,7 +3140,8 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (upload.dataset.practice) page = "feedback";
+      if (destination) page = destination;
+      else if (upload.dataset.practice || $("#cover")?.open) page = "feedback";
       else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };

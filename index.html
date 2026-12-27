@@ -1594,6 +1594,78 @@ dialog .line b {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+#importTarget {
+  min-width: 0;
+  padding: 0;
+  margin: 16px 0;
+  border: 0;
+}
+#importTarget legend { padding: 0; margin-bottom: 8px; font-weight: 600; color: var(--ink) }
+#importTarget div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  padding: 4px;
+  background: var(--base);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+}
+#importTarget div::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border: 1px solid #ffc5988c;
+  background: linear-gradient(115deg, #ffa86928, #ffc49710);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+#importTarget div:has([value=home]:checked)::before { transform: translateX(100%) }
+#importTarget label {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 3px 7px;
+  min-height: 60px;
+  padding: 6px 3px;
+  color: var(--mid);
+  cursor: pointer;
+  border-radius: 10px;
+}
+#importTarget b { color: var(--ink); font-size: 16px }
+#importTarget small { grid-column: 1 / -1; text-align: center; font-size: 13px; line-height: 1.4 }
+#importTarget input { margin: 0; width: 16px; height: 16px; accent-color: var(--brand); cursor: inherit }
+#importTarget label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px }
+#importTarget input:checked + b { color: var(--brand) }
+#importTarget:disabled label { cursor: progress }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) #importTarget div::before { transition: transform .2s cubic-bezier(.2,.8,.2,1) }
+}
+@media (max-width: 480px), (max-height: 660px) {
+  #popup:has(#importTarget) { padding: 12px; max-height: 96dvh }
+  #importTarget { margin: 8px 0 }
+  #importTarget legend { margin-bottom: 4px; font-size: 14px }
+  #importTarget label { min-height: 52px; padding: 4px 1px }
+  #importTarget b { font-size: 14px }
+  #importTarget small { font-size: 12px }
+}
+#popup:has(#importTarget) { border-radius: 18px }
+#popup:has(#importTarget) :is(.btn, select, [data-act=close]) { min-height: 44px; border-radius: 10px }
+#popup:has(#importTarget) [data-act=close] { min-width: 44px }
+#popup:has(#importTarget) .drop { border-radius: 14px }
+#importTarget + p { color: var(--mid); font-size: 14px; line-height: 1.55 }
+@media (max-width: 480px), (max-height: 660px) {
+  #popup:has(#importTarget) .drop { padding-block: 8px }
+  #popup:has(#importTarget) .dropHint { margin-top: 7px; font-size: 13px }
+  #popup:has(#importTarget) .line { padding-block: 4px }
+  #popup:has(#importTarget) .quickEntry { margin-top: 8px }
+  #importTarget + .audioImport { margin-top: 6px }
+  #importTarget + .audioImport #kindHint { margin: 5px 0 8px; font-size: 13px; line-height: 1.45 }
+  #importTarget + .audioImport .importLimits { margin-top: 6px; font-size: 13px; line-height: 1.45 }
+  #importTarget + p { font-size: 13px; margin-block: 6px }
+}
 dialog select {
   background: #18191e;
   padding: 7px 10px;
@@ -16270,9 +16342,8 @@ function head() {
       event.stopPropagation();
       if (button.id === "startDemo") return startPitchLesson();
       if (button.id === "startRecord") startQuickRecording();
-      else startImport();
-      // Only this entry point opens feedback on success. Adding a track to
-      // the archive or cancelling a dialog must leave its context intact.
+      else startImport(true);
+      // Preserve the shortcut for microphone fallback. Files have their own destination.
       const step = modal().querySelector("#upload, .quickActions");
       if (step) step.dataset.practice = "true";
     };
@@ -17954,7 +18025,6 @@ function openTrack(i, fromBeginning = false, previous = null) {
   if (landing?.open && !tracks[i].lines) {
     landing.close();
     landing.remove();
-    page = "feedback";
   }
   if (track.frames) practicePositions.set(track, practicePosition());
   savedViewport = null;
@@ -18735,6 +18805,8 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  const target = $("#importTarget");
+  if (target) target.disabled = false;
   discardCapture?.();
   discardCapture = null;
   importWorker?.terminate();
@@ -18864,10 +18936,21 @@ async function startQuickRecording(retry = false) {
       : "无法启动录音。请检查麦克风是否已连接或正被其他应用使用。");
   }
 }
-function startImport() {
+function startImport(practice = false) {
   retireImport();
+  const feedback = practice || $("#cover")?.open || (modal().open && $("#popup [data-practice]"));
+  const target = `<fieldset id="importTarget">
+    <legend>导入后先看哪里？</legend>
+    <div>
+      <label><input type="radio" name="afterImport" value="feedback"${feedback ? " checked" : ""}>
+        <b>练习反馈</b><small>回听、重唱、对比</small></label>
+      <label><input type="radio" name="afterImport" value="home"${feedback ? "" : " checked"}>
+        <b>唱片档案</b><small>选段、收藏、分析</small></label>
+    </div>
+  </fieldset>`;
   pop(
     "导入本地音频",
+    target +
     `<p>声音只在这台设备上解码与分析。请选择浏览器可解码的音频，时长 0.1 秒至 ${maxImportMinutes} 分钟，大小不超过 ${maxImportMiB} MiB。关闭页面即清空本次会话。</p><div class="line">录音类型<select id="kind"><option value="dry">清唱</option><option value="mix">带伴奏</option></select></div><br><div class="drop"><button class="btn solid" data-act="pick">${ic("plus")}选择音频文件</button><p id="upload">WAV、MP3、M4A、FLAC</p></div>` +
     `<button class="btn quickEntry" data-act="quickRecord">${ic("mic")}录一段清唱</button>`,
   );
@@ -18915,6 +18998,10 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
+  // Snapshot the route alongside this file. Never reuse it for microphone input.
+  const target = fromMic ? null : $("#importTarget");
+  const destination = target?.querySelector(":checked").value;
+  if (target) target.disabled = true;
   const token = fileToken;
   const current = () => token === fileToken && modal().open && $("#upload") === upload;
   const fail = (message) => {
@@ -18967,7 +19054,8 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (upload.dataset.practice) page = "feedback";
+      if (destination) page = destination;
+      else if (upload.dataset.practice || $("#cover")?.open) page = "feedback";
       else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
