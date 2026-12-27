@@ -14017,7 +14017,7 @@ if(b-a<10){a-=Math.floor((10-b+a)/2);b=a+10}
 if(sp){a=0;b=6000;spectrum(g,l,w-l-6,bottom)}
 if(!pitch&&!sp){a=-65;b=0}
 let yt=v=>bottom-(v-a)/(b-a)*(bottom-9),line=(x,y,u,v,c,z=1)=>{g.strokeStyle=c;g.lineWidth=z;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()};
-const face=getComputedStyle($('plot')).getPropertyValue('--jacket');
+const face=globalThis.getComputedStyle?.($('plot')).getPropertyValue('--jacket') || '"VT Pen", "VT Brush", sans-serif';
 g.font='13px '+face;g.textBaseline='middle';g.textAlign='right';
 let step=pitch?Math.max(1,Math.ceil((b-a)/8)):sp?1000:10;
 for(let v=Math.ceil(a/step)*step;v<=b;v+=step){
