@@ -185,6 +185,13 @@ def _label(value):
 
 def register_file(db, file, *, version, title=None, work_id=None, permission=None, grant_ref=None):
     """Attach a local source. A duplicate never overwrites the original path or grant."""
+    result, _ = _register_file(db, file, version=version, title=title, work_id=work_id,
+                               permission=permission, grant_ref=grant_ref, expected_digest=None)
+    return result
+
+
+def _register_file(db, file, *, version, title, work_id, permission, grant_ref, expected_digest):
+    """Use one fresh inspection for both the DB row and its optional undo snapshot."""
     if not ((permission == "self_recorded" and grant_ref is None) or
             (permission == "authorized" and _label(grant_ref))):
         raise LibraryError("permission", "仅接受自录或有明确使用授权的音频。")
@@ -192,6 +199,8 @@ def register_file(db, file, *, version, title=None, work_id=None, permission=Non
                                    (title is None and type(work_id) is int and work_id > 0)):
         raise LibraryError("metadata", "请输入录音版本，并选择已有作品或填写新作品名。")
     path, digest, size = _inspect(file)
+    if expected_digest is not None and digest != expected_digest:
+        raise LibraryError("changed", "预览后内容已变，请重新确认来源并预览。")
     with db:
         db.execute("BEGIN IMMEDIATE")
         existing = db.execute("SELECT id, work_id FROM recordings WHERE sha256=?", (digest,)).fetchone()
@@ -201,7 +210,7 @@ def register_file(db, file, *, version, title=None, work_id=None, permission=Non
         if existing:
             recording_id, work_id = existing
             if db.execute("SELECT 1 FROM file_refs WHERE recording_id=?", (recording_id,)).fetchone():
-                return Registration(work_id, recording_id, True)
+                return Registration(work_id, recording_id, True), None
         else:
             if work_id is None:
                 work_id = db.execute("INSERT INTO works(title) VALUES (?)", (title.strip(),)).lastrowid
@@ -213,7 +222,7 @@ def register_file(db, file, *, version, title=None, work_id=None, permission=Non
         db.execute("INSERT INTO sources(recording_id,permission,grant_ref) VALUES (?,?,?)",
                    (recording_id, permission, grant_ref))
         db.execute("INSERT INTO file_refs(recording_id,path) VALUES (?,?)", (recording_id, path))
-        return Registration(work_id, recording_id, False)
+        return Registration(work_id, recording_id, False), (path, digest, permission, grant_ref)
 
 
 def references(db):
