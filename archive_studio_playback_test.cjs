@@ -116,8 +116,14 @@ function silentWav(seconds) {
     } else await repeat.click();
     assert.equal(await repeat.innerText(), '继续循环');
     const spot = el('.digest [data-act=spot]');
+    if (await spot.evaluate(n => n.classList.contains('same-clip'))) {
+      assert.equal(await spot.isVisible(), false, 'the ruler already plays this range');
+      await el('[data-layout=pro]').click();
+    }
     const label = await spot.innerText();
     await spot.click();
+    await el('[data-layout=beginner]').click();
+    assert(await spot.isVisible(), 'an active preview remains reachable after switching back');
     assert.equal(await spot.innerText(), '暂停回听');
     await spot.click();
     assert.equal(await spot.innerText(), '继续回听');
