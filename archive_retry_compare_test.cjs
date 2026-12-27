@@ -209,6 +209,9 @@ async function exercise(page) {
   await click('.retry-summary button');
   const dialog = at('.retry-listen');
   assert.match(await dialog.innerText(), /00:05\.10 – 00:07\.10/);
+  assert.match(await dialog.innerText(), /8 个音.*上一遍.*更准/);
+  assert.doesNotMatch(await dialog.innerText(), /音分|半音|中位数/);
+  assert.match(await dialog.locator('.retry-goal').innerText(), /开头.*结尾/);
   await orderedReplay(page);
   await page.evaluate(() => { clips.length = 0 });
   await click('[data-replay="0"]');
@@ -217,12 +220,38 @@ async function exercise(page) {
   await click('[data-act=stopRetry]');
   assert.match(await dialog.innerText(), /已停止/);
   assert.equal(await dialog.locator('.is-playing').count(), 0);
-  await dialog.locator('select').selectOption('-1');
-  assert.match(await dialog.innerText(), /相反/);
-  await dialog.locator('select').selectOption('2');
-  assert.match(await dialog.innerText(), /方向一致/);
-  await dialog.locator("summary").click();
-  assert.match(await dialog.innerText(), /125%.*\+2 个半音/);
+  const starts = await page.evaluate(() => clips.length);
+  const cue = dialog.locator('.retry-goal');
+  for (const [value, feedback, listen] of [
+    ['-1', /方向相反/, /两个字.*更久/], ['1', /方向一致/, /两个字.*更紧/],
+    ['-2', /方向相反/, /同一个字.*更低/], ['2', /方向一致/, /同一个字.*更高/],
+  ]) {
+    await dialog.locator('select').selectOption(value);
+    assert.match(await cue.innerText(), feedback);
+    assert.match(await cue.innerText(), listen);
+    assert.equal(await cue.evaluate(el => el.getAnimations({subtree:true}).length), 0);
+  }
+  await page.setViewportSize({width:320,height:568});
+  const data = dialog.locator('summary');
+  await data.press('Enter');
+  await page.waitForFunction(() => {
+    const values = document.querySelector('.retry-values');
+    const dialog = values.closest('dialog').getBoundingClientRect();
+    return values.closest('details').open && values.getBoundingClientRect().bottom <= dialog.bottom &&
+      values.closest('details').getBoundingClientRect().top >= dialog.top;
+  });
+  assert.deepEqual(await dialog.locator('.retry-values dd').allInnerTexts(), ['125%', '+2 个半音']);
+  assert.equal(await dialog.locator('.retry-values').evaluate(el => el.getAnimations().length), 0);
+  assert.match(await dialog.innerText(), /100 音分等于 1 个半音/);
+  assert.match(await dialog.innerText(), /整半音.*估算/);
+  assert.match(await dialog.innerText(), /12 音分.*0.*个别音/);
+  await data.press('Enter');
+  assert(await dialog.locator('[data-act=retryBoth]').evaluate(el => {
+    const box = el.closest('dialog').getBoundingClientRect(), button = el.getBoundingClientRect();
+    return box.top <= button.top && button.bottom <= box.bottom;
+  }));
+  assert.equal(await page.evaluate(() => clips.length), starts, 'choosing a goal must stay silent');
+  await page.setViewportSize({width:1366,height:768});
   await page.keyboard.press('Escape');
   await click('.retry-summary button');
   assert.equal(await dialog.locator('select').inputValue(), '2');
@@ -242,6 +271,7 @@ async function exercise(page) {
   await click('.retry-summary button');
   assert.equal(await dialog.locator('[data-act=retryBoth]').count(),0);
   assert.equal(await dialog.locator('[data-replay]').count(),2);
+  assert.equal(await dialog.locator('select, details, .retry-goal').count(),0);
   await click('[data-replay="1"]');
   await click('[data-act=stopRetry]');
   await page.keyboard.press('Escape');

@@ -4755,7 +4755,31 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 }
 @keyframes retry-pulse { 50% { transform: scale(1.25) } }
 .retry-listen [role=status] { color: var(--brand); font-size: 14px }
-.retry-listen .retry-goal { margin: 10px 0 }
+.retry-listen .retry-goal {
+  margin: 10px 0;
+  border-inline-start: 2px solid var(--brand);
+  padding: 3px 0 3px 12px;
+  line-height: 1.55;
+}
+.retry-goal strong { display: block; color: var(--brand) }
+.retry-limit { display: inline-block }
+.retry-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 9px 0;
+  margin: 0;
+  background: #ffffff08;
+  border-radius: 10px;
+  text-align: center;
+}
+.retry-values div + div { border-inline-start: 1px solid var(--hair) }
+.retry-values dt { font-size: 14px; color: var(--mid) }
+.retry-values dd { margin: 2px 0 0; color: var(--ink); font-size: 19px }
+.retry-listen details b { color: var(--ink); white-space: nowrap }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-goal strong,
+  body:not(.quiet) details[open] .retry-values { animation: retry-reveal .18s ease-out }
+}
 @media (max-width: 570px) {
   .retry-summary { padding: 12px; gap: 8px; margin: 10px 0 12px }
   .retry-summary > div { flex-basis: 100% }
