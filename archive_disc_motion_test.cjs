@@ -15,8 +15,7 @@ const { chromium } = require('playwright');
     await page.waitForSelector('.specs');
     const title = page.locator('.identity h1');
     const first = await title.textContent();
-    const third = await page.locator('.s2 .peek strong').textContent();
-    const thirdArt = await page.locator('.s2 img').getAttribute('src');
+    const third = await page.locator('.s2 > span').textContent();
     async function swap(selector) {
       return page.evaluate(selector => {
         document.querySelector(selector).click();
@@ -36,7 +35,8 @@ const { chromium } = require('playwright');
     assert(back.enter[0] < 0 && back.exit[0] > 0);
     assert.equal(await title.textContent(), first);
     await page.locator('.s2').hover();
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.s2 .peek')).opacity === '1' && !document.querySelector('.s2 .peek').getAnimations().length);
+    await page.waitForSelector('.case[data-disc="2"]');
+    const thirdArt = await page.locator('.case .labelArt').getAttribute('src');
     assert.equal(await title.textContent(), first);
     const origin = await page.evaluate(() => {
       const center = sel => {
@@ -44,10 +44,11 @@ const { chromium } = require('playwright');
         return [box.left + box.width / 2, box.top + box.height / 2];
       };
       const unit = center('.unit');
-      return center('.s2 .peek img').map((v, i) => v - unit[i]);
+      return center('.s2').map((v, i) => v - unit[i]);
     });
     const picked = await swap('.s2');
-    assert(picked.enter.every((v, i) => Math.abs(v - origin[i]) < 4), 'slide from actual preview');
+    assert(picked.enter.every((v, i) => Math.abs(v - origin[i]) < 4), 'slide from selected spine');
+    assert.match(await page.locator('.departing .discPrint').textContent(), /DUSK ROUTE/);
     await page.mouse.move(0, 0);
     await page.evaluate(() => {
       for (const a of document.getAnimations()) if (a.playState === 'paused') a.play();
