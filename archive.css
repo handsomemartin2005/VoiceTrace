@@ -4462,6 +4462,7 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .feedback-copy p { margin: 9px 0; color: var(--mid); line-height: 1.65 }
 .feedback-copy .hear { margin: 0; padding: 6px 0; color: var(--brand) }
 .feedback-copy .labelBtn { font-size: 14px }
+.practice-pick[hidden] { display: none }
 .practice-pick {
   display: flex;
   align-items: center;

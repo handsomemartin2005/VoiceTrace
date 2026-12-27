@@ -932,6 +932,8 @@ function practicePage() {
 }
 
 function practiceSummary(d) {
+  // A failed selection has no verdict. Continue with other candidates.
+  if (d && pendingPick?.version === version) pendingPick.selected?.();
   const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
   const standard = a === part * 5 && b === Math.min(a + 5, track.len);
   $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
@@ -1082,7 +1084,14 @@ function syncPracticePick() {
   if (!pick) return;
   const undo = $(".practice-pick [data-pick-undo]");
   if (undo && Number(undo.dataset.pickUndo) !== version) undo.remove();
-  const current = a === pick.start && b === pick.end && (playing || (paused && pos < until - .001));
+  const panel = $(".practice-pick");
+  if (!panel) return;
+  const same = a === pick.start && b === pick.end;
+  // A neutral recommendation of this exact phrase would duplicate the
+  // main controls. Retain an undo action or the button the singer just used.
+  if (!same) delete panel.dataset.chosen;
+  panel.hidden = same && pick.priority < 0 && !panel.dataset.chosen && !undo?.isConnected;
+  const current = same && (playing || (paused && pos < until - .001));
   for (const button of all(".practice-pick [data-pick]")) {
     const repeat = button.dataset.pick === "loop";
     const active = current && (repeat ? action === "range" && loop : action === "once");
@@ -1117,6 +1126,7 @@ function offerPracticePick(firstView) {
       const button = e.target.closest("[data-pick]");
       if (!button) return;
       if (button.classList.contains("listening")) return play();
+      panel.dataset.chosen = "true";
       if (a !== pick.start || b !== pick.end) choose(pick.start, pick.end);
       if (button.dataset.pick === "loop") act("practice");
       else start(a, b, "once", a);
@@ -1166,31 +1176,46 @@ function offerPracticePick(firstView) {
       return;
     }
     try {
+      if (!probe) {
+        probe = makeWorker();
+        probe.onerror = probe.onmessageerror = cancel;
+        probe.onmessage = received;
+      }
       const { first, last } = blocks[0];
       const x = take.x.slice(first, last);
       probe.postMessage({ x, first, mode: take.mode, recheck: true, entryNote: 67,
         ctx: { source, bpm: take.bpm }, words: [], score: [] }, [x.buffer]);
     } catch { cancel(); }
   }
-  try {
-    probe = makeWorker();
-    probe.onerror = probe.onmessageerror = cancel;
-    probe.onmessage = ({ data }) => {
-      if (pendingPick !== job) return;
-      if (data.error || take !== track || job.version !== version || !panel.isConnected || page !== "feedback")
+  function rank(out) {
+    const result = out && pickReason(out);
+    if (result && (!best || result.priority > best.priority))
+      best = { start: out.start, end: out.end, ...result };
+  }
+  function received({ data }) {
+    if (pendingPick !== job) return;
+    if (data.error || take !== track || job.version !== version || !panel.isConnected || page !== "feedback")
+      return cancel();
+    const out = data.out;
+    if (!out) return;
+    const { first, last } = blocks.shift();
+    if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 || out.end !== last / 16000)
+      return cancel();
+    rank(out);
+    next();
+  }
+  // The landing selection is already being checked on these exact samples.
+  // Reuse its verdict once, never a stored report on a later selection.
+  if (firstView && worker && blocks[0].first / 16000 === a && blocks[0].last / 16000 === b) {
+    blocks.shift();
+    job.selected = out => {
+      job.selected = null;
+      if (pendingPick !== job || take !== track || job.version !== version || !panel.isConnected)
         return cancel();
-      const out = data.out;
-      if (!out) return;
-      const { first, last } = blocks.shift();
-      if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 || out.end !== last / 16000)
-        return cancel();
-      const result = pickReason(out);
-      if (result && (!best || result.priority > best.priority))
-        best = { start: out.start, end: out.end, ...result };
+      if (out?.mode === take.mode) rank(out);
       next();
     };
-    next();
-  } catch { cancel(); }
+  } else next();
 }
 
 function paint() {
@@ -1947,6 +1972,7 @@ function checkSelection() {
   check((out) => {
     // The selection worker already converts event times to absolute recording seconds.
     if (take !== track || out.source !== source || out.start !== a || out.end !== b) return;
+    if (pendingPick?.version === version) pendingPick.selected?.(out);
     const ranges = out.eligibility?.referenceRanges || [];
     for (const e of out.events || []) {
       if (!cueNames.has(e.id) || typeof e.evidence !== "string" || !e.evidence.trim()) continue;

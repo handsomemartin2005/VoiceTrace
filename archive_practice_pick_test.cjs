@@ -37,8 +37,10 @@ function fixture(duration, blocks = []) {
       // Keep the real engine. Only delay or fail the recommendation's reply,
       // independently of import and manual selection Workers.
       window.requests = [];
+      window.checked = [];
       const send = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (message, ...rest) {
+        if (message.recheck && /^take-/.test(message.ctx?.source)) window.checked.push([message.first, message.x.length]);
         if (message.ctx?.source?.startsWith('practice-pick-')) {
           window.requests.push([message.first, message.x.length]);
           const deliver = this.onmessage;
@@ -134,15 +136,35 @@ function fixture(duration, blocks = []) {
     assert.equal(await times(), '00:00.00 – 00:05.00', 'never replace an audible opening');
     assert.equal(await undo.count(), 0);
 
-    await open(fixture(30, Array(6).fill('steady')));
+    // A normal five-second first phrase need not be presented or processed
+    // twice just because the take also has a few seconds of silence.
+    await open(fixture(8, ['steady']));
+    await el('.result-actions [data-act=resultLoop]').waitFor();
+    await picker.waitFor({state:'hidden'});
+    assert.deepEqual(await requests(), [], 'no duplicate analysis for the same take and samples');
+    assert.deepEqual(await page.evaluate(() => checked.filter(([start]) => start === 0)), [[0,80000]]);
+    const beforeChange = await page.evaluate(() => checked.length);
+    await el('.result-nav [data-act=next]').click();
     await listen.waitFor();
     assert.match(await picker.innerText(), /适合跟唱/);
+    await listen.click();
+    assert.deepEqual((await clips()).at(-1), [0,5]);
+    assert(await listen.isVisible(), 'the playing control stays reachable');
+    await listen.click();
+    assert.equal(await el('body.running').count(), 0);
+    assert.equal(await page.evaluate(() => checked.length), beforeChange + 2, 'manual selections still run fresh checks');
+
+    await open(fixture(30, Array(6).fill('steady')));
+    await picker.waitFor({state:'hidden'});
     const spans = await requests();
-    assert.equal(spans.length, 4, 'review budget');
+    assert.equal(spans.length, 3, 'one selection plus three additional candidates');
+    assert(spans.every(([first]) => first > 0));
     assert(spans.every(([first, length]) => first % 80000 === 0 && length <= 80000));
     assert(spans.at(-1)[0] >= 320000, 'include late material');
     await page.keyboard.press('ArrowRight');
     assert.equal(await times(), '00:05.00 – 00:10.00');
+    await listen.waitFor();
+    assert.match(await picker.innerText(), /适合跟唱/);
     assert.deepEqual(await clips(), []);
 
     for (const [input, mode] of [[fixture(.4, ['hard']), 'dry'], [fixture(5), 'dry'], [fixture(4.9, ['steady']), 'dry'], [fixture(5, ['hard']), 'mix']]) {
