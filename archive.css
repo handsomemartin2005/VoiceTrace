@@ -2790,6 +2790,19 @@ dialog .drop.dragging .dropHint {
   min-height: 44px;
   margin-top: 14px;
 }
+#popup:has(.quickCapture) {
+  border-radius: 18px;
+  max-height: 96dvh;
+  background: radial-gradient(ellipse at 50% 25%, #ffac7412, transparent 58%), var(--paper);
+}
+#popup:has(.quickCapture[data-input=signal]) {
+  background: radial-gradient(ellipse at 50% 25%, #81e6cb14, transparent 58%), var(--paper);
+}
+#popup:has(.quickCapture) :is(.btn, [data-act=close]) {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 11px;
+}
 .quickCapture {
   text-align: center;
   margin-top: 14px;
@@ -2818,6 +2831,22 @@ dialog .drop.dragging .dropHint {
   width: min(210px, 100%);
   accent-color: var(--brand);
 }
+.quickCapture[data-input]:not([data-input=processing]) progress {
+  display: block;
+  height: 10px;
+  margin: 9px auto 12px;
+}
+@media (forced-colors: none) {
+  .quickCapture[data-input]:not([data-input=processing]) progress {
+    appearance: none;
+    background: var(--hair);
+    border: none;
+    mask-image: repeating-linear-gradient(to right, black 0 4px, transparent 4px 6px);
+  }
+  .quickCapture[data-input]:not([data-input=processing]) progress::-webkit-progress-bar { background: transparent }
+  .quickCapture[data-input]:not([data-input=processing]) progress::-webkit-progress-value { background: var(--mint) }
+  .quickCapture[data-input]:not([data-input=processing]) progress::-moz-progress-bar { background: var(--mint) }
+}
 .quickCapture .micInfo {
   display: flex; align-items: center; justify-content: center; gap: 6px 14px;
   flex-wrap: wrap; margin-top: 8px; font-size: 14px; line-height: 1.5;
@@ -2830,11 +2859,28 @@ dialog .drop.dragging .dropHint {
 }
 .quickCapture .micLeft { color: var(--sub); white-space: nowrap }
 .quickCapture .quickMic { position: relative }
-.quickCapture:is([data-input=signal], [data-input=processing]) .quickMic { background: var(--mint) }
+.quickCapture:is([data-input=signal], [data-input=processing]) .quickMic {
+  background: var(--mint);
+  box-shadow: 0 0 0 6px #81e6cb1c, 0 0 0 7px #81e6cb47;
+}
 .quickCapture:is([data-input=signal], [data-input=processing]) progress { accent-color: var(--mint) }
 .quickCapture[data-input=signal] .micHint { color: var(--mint) }
 .quickCapture[data-input=quiet] .micHint, .quickCapture[data-ending] .micLeft { color: var(--gold) }
 @media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .quickCapture[data-input=signal] .quickMic::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: -6px;
+    border: 1px solid var(--mint);
+    border-radius: 50%;
+    box-shadow: 0 0 16px #81e6cb66, inset 0 0 12px #81e6cb40;
+    opacity: var(--mic-level, 0);
+    transform: scale(calc(1 + var(--mic-level, 0) * .35));
+    transition: transform .12s ease-out, opacity .12s ease-out;
+  }
+  body:not(.quiet) #popup:has(.quickCapture) button { transition: transform .14s, background-color .14s }
+  body:not(.quiet) #popup:has(.quickCapture) button:active { transform: scale(.97) }
   body:not(.quiet) .quickCapture[data-input=signal] .quickMic::after {
     content: ""; pointer-events: none; position: absolute; inset: 0;
     border: 2px solid var(--mint); border-radius: 50%; animation: vt-input-ring .55s ease-out both;
