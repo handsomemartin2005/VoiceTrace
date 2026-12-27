@@ -1398,17 +1398,21 @@ function syncPracticePick() {
   const undo = $(".practice-pick [data-pick-undo]");
   if (undo && Number(undo.dataset.pickUndo) !== version) undo.remove();
   const panel = $(".practice-pick");
-  if (!panel) return;
+  // An automatic skip calls sync() before the pending card has been rendered.
+  const heading = panel?.querySelector(".pick-label");
+  if (!heading) return;
   const same = a === pick.start && b === pick.end;
   // A neutral recommendation of this exact phrase would duplicate the
   // main controls. Retain an undo action or the button the singer just used.
+  const title = undo?.isConnected ? "已跳过开头" : same ? "正在练这段" : "推荐练习";
+  if (heading.textContent !== title) heading.textContent = title;
   if (!same) delete panel.dataset.chosen;
   panel.hidden = same && pick.priority < 0 && !panel.dataset.chosen && !undo?.isConnected;
   const current = same && (playing || (paused && pos < until - .001));
   for (const button of all(".practice-pick [data-pick]")) {
     const repeat = button.dataset.pick === "loop";
     const active = current && (repeat ? action === "range" && loop : action === "once");
-    const label = active ? (playing ? "暂停" : "继续") + (repeat ? "循环" : "试听") : repeat ? "循环练习" : "听这段";
+    const label = active ? (playing ? "暂停" : "继续") + (repeat ? "循环" : "试听") : repeat ? "循环练习" : same ? "听这段" : "试听推荐";
     button.classList.toggle("listening", active);
     if (button.textContent === label) continue;
     button.innerHTML = ic(active && playing ? "pause" : repeat ? "repeat" : "play") + label;
@@ -1421,15 +1425,17 @@ function offerPracticePick(firstView) {
   if (a === 0 && b === take.len && take.len <= 5) return;
   if (isDemo() || take.mode !== "dry" || take.x.length < 16000 ||
       (typeof hasRetryPair === "function" && hasRetryPair(take))) return;
-  const host = $(".local-result .result-source, .feedback-plan h1");
+  // Asynchronous suggestions must not push a control out from under the pointer.
+  const host = $(".local-result .result-card, .feedback-plan h1");
   if (!host) return;
   const panel = document.createElement("aside");
   panel.className = "practice-pick";
   panel.setAttribute("aria-label", "推荐练习");
+  panel.setAttribute("aria-live", "polite");
   function render(pick, skipped = false) {
     if (!pick) return panel.remove();
     panel.innerHTML = `<div><div class="pick-heading">
-      <strong>推荐 <span class="num">${tm(pick.start)} – ${tm(pick.end, !Number.isInteger(pick.end))}</span></strong>
+      <strong>${ic("studio")}<span class="pick-label">推荐练习</span><span class="num">${tm(pick.start)} – ${tm(pick.end, !Number.isInteger(pick.end))}</span></strong>
       ${skipped ? `<button data-pick-undo="${version}">回到开头</button>` : ""}</div>
       <p>${esc(pick.reason)}</p></div><div class="pick-actions">
       <button data-pick="listen"></button><button data-pick="loop"></button></div>`;
@@ -1455,7 +1461,7 @@ function offerPracticePick(firstView) {
     practicePicks.set(take, null);
     return panel.remove();
   }
-  panel.textContent = "正在挑选可以跟唱的片段…";
+  panel.innerHTML = `${ic("studio")}正在挑选可以跟唱的片段…`;
   // Only a fresh, untouched landing can skip a pitchless opening. Even a
   // dismissed dialog or a seek back to zero counts as user interaction.
   let untouched = firstView && a === 0 && b === 5 && take.frames.slice(0, 500).every(frame => frame.f === 0);
