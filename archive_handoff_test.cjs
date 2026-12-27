@@ -29,6 +29,14 @@ async function check(browser, keyboard, mode) {
     await page.goto(url);
     await page.click("header [data-act=studio]");
     await page.waitForSelector(".ruler .times");
+    const link = page.locator('a[href="#classic"]');
+    assert.equal(await link.isVisible(), false);
+    const selection = (await snapshot(page)).selection;
+    const pro = page.locator('[data-layout="pro"]');
+    if (keyboard) await pro.press("Enter");
+    else await pro.click();
+    assert(await link.isVisible());
+    assert.equal((await snapshot(page)).selection, selection);
     await page.keyboard.press("s");
     if (mode !== "loop" && (await snapshot(page)).loop === "true") await page.keyboard.press("l");
     await page.click(mode === "loop" ? "[data-act=studioLoop]" : "[data-act=studioOnce]");
@@ -50,7 +58,6 @@ async function check(browser, keyboard, mode) {
     assert.equal(before.loop, String(mode === "loop"));
     assert.equal(before.playing, mode !== "paused");
 
-    const link = page.locator('a[href="#classic"]');
     const [classic] = await Promise.all([
       page.waitForEvent("popup"), keyboard ? link.press("Enter") : link.click(),
     ]);
