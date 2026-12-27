@@ -2674,15 +2674,37 @@ function tracePoints(dots, pitchMode, pixel) {
 // Frames are immutable once a track opens. Keep only the last viewport,
 // independent of selection, playback position and overlay markers.
 let lastTrace;
+// Rounding in either direction preserves rank. Count the lower and upper
+// semitone bins separately, including exact pitches in the same bin for both.
+function studioPitchBounds(dots) {
+  const lower = new Uint32Array(128), upper = new Uint32Array(128);
+  let count = 0;
+  for (const frame of dots) {
+    if (!(frame.f > 50 && frame.f < 1750)) continue; // MIDI between 31 and 93
+    const note = midi(frame.f);
+    lower[Math.floor(note)]++;
+    upper[Math.ceil(note)]++;
+    count++;
+  }
+  if (!count) return [59, 73];
+  function quantile(bins, fraction) {
+    let rank = Math.floor(count * fraction);
+    for (let note = 0; note < bins.length; note++) {
+      rank -= bins[note];
+      if (rank < 0) return note;
+    }
+  }
+  return [quantile(lower, .025), quantile(upper, .975)];
+}
 function studioTrace(frames, pitchMode, lo, hi, x, L, W, T, H, scale) {
   const key = [frames, pitchMode, lo, hi, L, W, T, H, scale];
   if (lastTrace && key.every((v, i) => lastTrace.key[i] === v)) return lastTrace;
   const dots = frames.slice(Math.floor(lo * 100), Math.ceil(hi * 100) + 1);
   let min = -50, max = 0;
   if (pitchMode) {
-    const vals = dots.filter(f => f.f > 50 && f.f < 1750).map(f => midi(f.f)).sort((a, b) => a - b);
-    min = Math.floor(vals[Math.floor(vals.length * .025)] || 59) - 2;
-    max = Math.ceil(vals[Math.floor(vals.length * .975)] || 73) + 2;
+    const [low, high] = studioPitchBounds(dots);
+    min = low - 2;
+    max = high + 2;
     if (max - min < 10) {
       min -= Math.floor((10 - (max - min)) / 2);
       max = min + 10;
