@@ -17727,11 +17727,22 @@ function practiceListenLabel(d) {
   return d.noIssue || d.unavailable ? "听这一段" : d.target || "回听片段";
 }
 
+// Share pause/resume with the player. Never resume the whole song or
+// a previous range when someone chooses a different practice action.
+function practicePlayback() {
+  if (!playing && !(paused && pos < until - .001)) return;
+  if (action === "spot") return "resultListen";
+  if (listenFrom !== a || until !== b) return;
+  if (action === "range" && loop) return "resultLoop";
+  if (action === "once") return "resultListen";
+}
 function syncPracticeButtons() {
-  // Keyboard or queue playback can start outside the visible phrase. Keep its
-  // pause control reachable even when the full player was initially folded.
+  const control = practicePlayback();
+  // Keep a pause control reachable for keyboard/queue playback, without
+  // expanding the full player when an inline control already handles it.
   if (playing && $(".local-result:not(.show-tools)") &&
-      (action !== "spot" && !(action === "range" && loop && $("[data-act=resultLoop]"))))
+      !(control && $(".result-actions [data-act=" + control + "]")) &&
+      !(control && $(".practice-pick [data-pick]")))
     showResultTools(true);
   const listen = $(".local-result [data-act=resultListen]");
   if (!listen || !report) return;
@@ -17742,9 +17753,10 @@ function syncPracticeButtons() {
     labelAction(button, label);
     button.innerHTML = ic(active ? "pause" : icon) + `<span>${label}</span>`;
   }
-  const hearing = playing && action === "spot", looping = playing && action === "range" && loop;
-  toggle(listen, hearing, hearing ? "暂停回听" : practiceListenLabel(report), "play");
-  toggle($("[data-act=resultLoop]"), looping, looping ? "暂停循环" : "循环练这句", "repeat");
+  const hearing = control === "resultListen", looping = control === "resultLoop";
+  const verb = playing ? "暂停" : "继续";
+  toggle(listen, playing && hearing, hearing ? verb + (action === "once" ? "试听" : "回听") : practiceListenLabel(report), "play");
+  toggle($("[data-act=resultLoop]"), playing && looping, looping ? verb + "循环" : "循环练这句", looping ? "play" : "repeat");
   const slow = $("[data-act=resultSpeed]");
   toggle(slow, false, rate === 1 ? "慢放 0.75×" : "恢复原速", "sequence");
   slow.title = "慢放会同时降低音高，曲线显示原始音高";
@@ -21426,12 +21438,9 @@ function act(key) {
       break;
     }
     case "resultListen":
-      if (playing && action === "spot") pause();
-      else act("spot");
-      break;
     case "resultLoop":
-      if (playing && action === "range" && loop) pause();
-      else act("practice");
+      if (practicePlayback() === key) play();
+      else act(key === "resultListen" ? "spot" : "practice");
       break;
     case "resultSpeed":
       speed(rate === 1 ? .75 : 1);
