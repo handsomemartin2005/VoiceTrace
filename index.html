@@ -20417,7 +20417,8 @@ async function startQuickRecording(retry = false, lesson = false) {
     }, options);
     const accept = () => {
       if (!active() || recorder.state !== "recording") return;
-      if (performance.now() - started < 1000)
+      // The decoded audio remains authoritative if the two clocks disagree.
+      if (performance.now() - started < 1000 && recorded() < 1)
         return fail("刚才太短了。请至少唱满 1 秒，唱完一句再点「结束并分析」。");
       accepted = true;
       finish.hidden = true;
@@ -20435,28 +20436,43 @@ async function startQuickRecording(retry = false, lesson = false) {
       e.stopPropagation();
       accept();
     };
-    recorder.start();
+    // A cold microphone may take time to produce its first audio. Count sound
+    // from the recorder's start event, but never extend the wall-clock limit.
     const started = performance.now();
-    let lastSound = started, previousSecond = -1;
+    let audioStart = null, lastSound = started, previousSecond = -1, previousLeft = -1;
+    const recorded = () => audioStart === null ? 0 : Math.max(0, context.currentTime - audioStart);
+    recorder.addEventListener("start", () => {
+      if (!active() || accepted) return;
+      audioStart = context.currentTime;
+      lastSound = performance.now();
+      inputState("ready", "清唱一句试试");
+      status.textContent = before ? "重唱刚才选的那一句。唱完点「结束并分析」" : "录音中，唱完点「结束并分析」";
+    }, options);
     info.hidden = false;
-    inputState("ready", "清唱一句试试");
-    status.textContent = before ? "重唱刚才选的那一句。唱完点「结束并分析」" : "录音中，唱完点「结束并分析」";
+    inputState("starting", "准备中");
+    status.textContent = "正在连接麦克风，稍等一下再唱。";
+    recorder.start();
     finish.hidden = false;
     finish.focus();
     interval = setInterval(() => {
       if (!active()) return;
       const now = performance.now(), elapsed = (now - started) / 1000;
-      const second = Math.min(limit, Math.floor(elapsed));
+      if (elapsed >= limit) return accept();
+      const second = Math.floor(Math.min(elapsed, recorded()));
       if (second !== previousSecond) {
         clock.textContent = tm(second);
-        left.textContent = "还剩 " + (limit - second) + " 秒";
         previousSecond = second;
-        if (second >= limit - 5 && !capture.hasAttribute("data-ending")) {
-          capture.setAttribute("data-ending", "");
-          status.textContent = "快到时间了，录完会自动分析。";
-        }
       }
-      if (elapsed >= limit) return accept();
+      const remaining = limit - Math.floor(elapsed);
+      if (remaining !== previousLeft) {
+        left.textContent = "还剩 " + remaining + " 秒";
+        previousLeft = remaining;
+      }
+      if (audioStart === null) return;
+      if (remaining <= 5 && !capture.hasAttribute("data-ending")) {
+        capture.setAttribute("data-ending", "");
+        status.textContent = "快到时间了，录完会自动分析。";
+      }
       analyser.getFloatTimeDomainData(samples);
       let peak = 0;
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
