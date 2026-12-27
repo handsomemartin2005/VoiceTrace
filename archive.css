@@ -4794,6 +4794,81 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 .result-plot svg { width: 100%; height: 100%; position: absolute; inset: 0 }
 .result-plot i { position: absolute; inset-block: 0; width: 2px; background: var(--ink) }
 .result-scale { color: var(--sub); font-size: 12px; justify-content: space-between; margin-top: 8px }
+.result-plot:has(.trace-seek) {
+  border-radius: 12px;
+  isolation: isolate;
+  background-color: #0c121b4a;
+  box-shadow: inset 0 0 0 1px #ffffff0c;
+}
+.result-plot .trace-seek {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  border-radius: inherit;
+}
+.trace-seek:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
+.trace-wash {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px 0 0 12px;
+  transform-origin: left;
+  background: linear-gradient(90deg, #ffa67306, #ffae7829);
+}
+.trace-seek.preview .trace-wash { background: linear-gradient(90deg, #77efcc03, #77efcc20) }
+.result-plot:has(.trace-seek) i {
+  pointer-events: none;
+  color: var(--brand);
+  background: currentColor;
+  width: 1.5px;
+  transform: translateX(-50%);
+}
+.result-plot .trace-seek.preview + i { color: var(--mint) }
+.result-plot i b {
+  position: absolute;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  border: 2px solid #161a20;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 4px #ffffff22, 0 0 16px currentColor;
+}
+.trace-seek time {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 1px .55em;
+  border-radius: 6px;
+  background: var(--brand);
+  color: #151922;
+  font-variant-numeric: tabular-nums;
+}
+.trace-seek.preview time { background: var(--mint) }
+.result-scale .trace-tip {
+  text-align: center;
+  color: var(--mid);
+  font: 500 13px/1.4 var(--type);
+}
+.result-plot:has(.trace-seek.preview) + .result-scale .trace-tip { color: var(--mint) }
+@media (max-width: 420px) {
+  .result-scale .trace-tip { font-size: 11px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .trace-seek time { animation: trace-reveal .14s ease-out }
+  /* The recording flow fades in the outer SVG. Only reveal the line here. */
+  body:not(.quiet) .result-plot svg path { animation: trace-draw .32s ease-out }
+}
+@keyframes trace-reveal { from { opacity: .35; transform: translate(-50%, 3px) } }
+@keyframes trace-draw {
+  from { clip-path: inset(0 100% 0 0) view-box }
+  to { clip-path: inset(0) view-box }
+}
 .result-actions, .result-more { flex-wrap: wrap; margin-top: 18px; gap: 12px }
 #resultTools { display: flex; gap: 8px 18px; justify-content: flex-end; flex-wrap: wrap }
 .result-actions button, .result-more button, #resultTools button {
