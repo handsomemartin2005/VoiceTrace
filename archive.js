@@ -991,7 +991,9 @@ function syncPracticeButtons() {
   const listen = $(".local-result [data-act=resultListen]");
   if (!listen || !report) return;
   function toggle(button, active, label, icon) {
-    if (!button || button.getAttribute("aria-label") === label) return;
+    if (!button) return;
+    button.toggleAttribute("data-playing", active);
+    if (button.getAttribute("aria-label") === label) return;
     labelAction(button, label);
     button.innerHTML = ic(active ? "pause" : icon) + `<span>${label}</span>`;
   }
@@ -2656,7 +2658,8 @@ async function startQuickRecording() {
     <div class="quickMic">${ic("mic")}</div>
     <time class="num">00:00</time>
     <progress aria-label="麦克风输入电平" max="1" value="0"></progress>
-    <p id="upload" role="status">等待麦克风授权…</p>
+    <div class="micInfo" hidden><span class="micHint" role="status"></span><span class="micLeft num" aria-hidden="true"></span></div>
+    <p id="upload" role="status">请在浏览器提示中允许使用麦克风，允许后开始录音。</p>
     <div class="quickActions">
       <button class="btn solid" id="quickFinish" hidden>结束并分析</button>
       <button class="btn" data-act="close">取消</button>
@@ -2665,6 +2668,13 @@ async function startQuickRecording() {
   </section>`);
   const capture = $(".quickCapture"), status = $("#upload"), finish = $("#quickFinish");
   const clock = capture.querySelector("time"), meter = capture.querySelector("progress");
+  const info = capture.querySelector(".micInfo"), hint = capture.querySelector(".micHint");
+  const left = capture.querySelector(".micLeft");
+  const inputState = (name, message) => {
+    if (capture.dataset.input === name) return;
+    capture.dataset.input = name;
+    hint.textContent = message;
+  };
   const token = fileToken, active = () => token === fileToken && modal().open && capture.isConnected;
   const events = new AbortController(), options = { signal: events.signal };
   let stream, recorder, input, interval, accepted = false;
@@ -2720,9 +2730,17 @@ async function startQuickRecording() {
     }, options);
     const accept = () => {
       if (!active() || recorder.state !== "recording") return;
+      if (performance.now() - started < 1000)
+        return fail("刚才太短了。请至少唱满 1 秒，唱完一句再点「结束并分析」。");
       accepted = true;
       finish.hidden = true;
-      status.textContent = "录音已结束，正在准备分析…";
+      finish.nextElementSibling.focus();
+      capture.removeAttribute("data-ending");
+      meter.value = 0;
+      meter.setAttribute("aria-label", "分析进度");
+      inputState("processing", "录音结束");
+      left.textContent = "";
+      status.textContent = "正在整理这段录音…";
       recorder.stop();
       stopInput();
     };
@@ -2732,22 +2750,41 @@ async function startQuickRecording() {
     };
     recorder.start();
     const started = performance.now();
-    status.textContent = `正在录音，唱完即可结束。${limit} 秒后自动分析。`;
+    let lastSound = started, previousSecond = -1;
+    info.hidden = false;
+    inputState("ready", "清唱一句试试");
+    status.textContent = "录音中，唱完点「结束并分析」";
     finish.hidden = false;
     finish.focus();
     interval = setInterval(() => {
       if (!active()) return;
-      const elapsed = (performance.now() - started) / 1000;
-      clock.textContent = tm(Math.floor(elapsed));
+      const now = performance.now(), elapsed = (now - started) / 1000;
+      const second = Math.min(limit, Math.floor(elapsed));
+      if (second !== previousSecond) {
+        clock.textContent = tm(second);
+        left.textContent = "还剩 " + (limit - second) + " 秒";
+        previousSecond = second;
+        if (second >= limit - 5 && !capture.hasAttribute("data-ending")) {
+          capture.setAttribute("data-ending", "");
+          status.textContent = "快到时间了，录完会自动分析。";
+        }
+      }
       if (elapsed >= limit) return accept();
       analyser.getFloatTimeDomainData(samples);
       let peak = 0;
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
       meter.value = peak;
+      // A level indicator only. Wait through natural gaps between syllables.
+      if (peak >= .003) {
+        lastSound = now;
+        inputState("signal", "已收到声音");
+      } else if (now - lastSound >= 2200) {
+        inputState("quiet", "声音轻，靠近麦克风试试");
+      }
     }, 100);
   } catch (error) {
     fail(error.name === "NotAllowedError"
-      ? "请允许浏览器使用麦克风，或导入已有录音。"
+      ? "请允许使用麦克风。打开浏览器地址栏旁的网站设置，把麦克风设为「允许」，再点「重新录音」。"
       : "无法启动录音。请检查麦克风是否已连接或正被其他应用使用。");
   }
 }
@@ -2814,11 +2851,13 @@ async function importAudio(file, exampleId = null, fromMic = false) {
     const kind = fromMic ? "dry" : $("#kind").value;
     if (file.size > maxImportMiB * 1024 * 1024) throw Error(`请选择不超过 ${maxImportMiB} MiB 的音频。`);
     pause();
-    upload.textContent = "正在解码…";
+    if (!fromMic) upload.textContent = "正在解码…";
     const ctx = engine(), bytes = await file.arrayBuffer();
     if (!current()) return;
     const buf = await ctx.decodeAudioData(bytes);
     if (!current()) return;
+    if (fromMic && buf.duration < 1)
+      return fail("录到的声音不足 1 秒。请至少唱满 1 秒，再点「结束并分析」。");
     if (!Number.isFinite(buf.duration) || buf.duration < 0.1 || buf.duration > maxImportMinutes * 60)
       throw Error(`请选择 0.1 秒至 ${maxImportMinutes} 分钟的音频。`);
     const off = new OfflineAudioContext(1, Math.round(buf.duration * 16000), 16000),
@@ -2828,14 +2867,19 @@ async function importAudio(file, exampleId = null, fromMic = false) {
     node.start();
     let x = (await off.startRendering()).getChannelData(0);
     if (!current()) return;
-    upload.textContent = "正在提取音高…";
+    upload.textContent = fromMic ? "正在分析，马上就能回听。" : "正在提取音高…";
+    const progress = fromMic && $(".quickCapture progress");
+    const percent = fromMic && $(".micLeft");
     const worker = (importWorker = makeWorker());
     worker.onerror = worker.onmessageerror = () => fail("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
     worker.onmessage = ({ data }) => {
       if (!current()) return;
       if (data.error) return fail("无法分析，请使用另一段录音。");
       if (data.p != null) {
-        upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
+        if (fromMic) {
+          progress.value = data.p;
+          percent.textContent = Math.round(data.p * 100) + "%";
+        } else upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
         return;
       }
       let t = {
@@ -2858,6 +2902,7 @@ async function importAudio(file, exampleId = null, fromMic = false) {
     };
     worker.postMessage({ x, mode: kind });
   } catch (e) {
+    if (fromMic) return fail("没能读取这次录音。请重新录一遍，或导入已有录音。");
     fail(e.message?.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
   }
 }
