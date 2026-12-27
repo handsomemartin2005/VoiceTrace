@@ -35,7 +35,7 @@ async function exercise(browser, width, height, scale = 1) {
       return draw.call(this, value, x, y, ...args);
     };
   });
-  await page.goto(pathToFileURL(path.join(__dirname, 'index.html')).href);
+  await page.goto(pathToFileURL(path.join(__dirname, 'index.html')).href + '#cover');
   await page.waitForSelector('#enterArchive');
   if (scale === 2) {
     // Emulate a 1366 x 768 screen at 200% with the preferred Latin face unavailable.

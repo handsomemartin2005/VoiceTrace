@@ -19,7 +19,7 @@ async function exercise(browser, width, height) {
   const act = key => page.locator('[data-act="' + key + '"]:visible').first().click();
   page.on('pageerror', error => errors.push(error.message));
   await page.route(/^https?:/, route => route.abort());
-  await page.goto(pathToFileURL(path.join(__dirname, 'index.html')).href);
+  await page.goto(pathToFileURL(path.join(__dirname, 'index.html')).href + '#cover');
   await page.waitForSelector('#enterArchive');
   async function check(name, surface, labels) {
     await page.mouse.move(0, 0);

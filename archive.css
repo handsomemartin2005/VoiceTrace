@@ -3863,9 +3863,9 @@ body:has(#cover[open]) { overflow: hidden }
   white-space: nowrap;
   text-decoration: none;
 }
-#startImport { background: var(--accent); color: #261815 }
-#startImport:hover { background: #ffc49c }
-#startImport:focus-visible { outline-offset: 4px }
+#cover #startImport { background: var(--accent); color: #261815 }
+#cover #startImport:hover { background: #ffc49c }
+#cover #startImport:focus-visible { outline-offset: 4px }
 .startIntro small { font-size: 13px; color: #abb0bc; gap: 7px; margin-top: 21px }
 .startIntro small .ic { width: 16px; height: 16px }
 .startSample { position: relative; isolation: isolate; padding-top: 76px }
@@ -3891,7 +3891,7 @@ body:has(#cover[open]) { overflow: hidden }
 .stamp { inset: 27%; box-shadow: 0 0 0 5px #171415 }
 .centerArt { width: 100%; border-radius: 50% }
 .stamp i { inset: 46%; background: #17181d; border: 1px solid #f4dbaf }
-#startDemo {
+#cover #startDemo {
   display: block;
   width: 100%;
   white-space: normal;
@@ -3903,7 +3903,7 @@ body:has(#cover[open]) { overflow: hidden }
   background: linear-gradient(122deg, #2a2b33 5%, #20212a 62%, #24222a);
   box-shadow: 0 38px 64px -32px #000a, inset 0 1px #ffffff10;
 }
-#startDemo:hover { border-color: #ffbd9188 }
+#cover #startDemo:hover { border-color: #ffbd9188 }
 .sampleArt { width: 52px; aspect-ratio: 1; border-radius: 10px }
 .coverTrack { display: grid; min-width: 0; color: #bbc0c9; font-size: 13px; gap: 3px }
 .coverTrack b { font: 650 17px/1.4 var(--type); color: #fff7ea; overflow: hidden; text-overflow: ellipsis }
@@ -3916,7 +3916,7 @@ body:has(#cover[open]) { overflow: hidden }
 @media (max-width: 1150px) {
   .jacket { width: 92%; gap: 3% }
   .startChoices > * { font-size: 15px; min-height: 54px; padding: 0 14px }
-  #startDemo { padding: 20px 20px 0 }
+  #cover #startDemo { padding: 20px 20px 0 }
   .startSample { padding-top: 50px }
   .sampleFoot { font-size: 14px }
 }
@@ -3944,7 +3944,7 @@ body:has(#cover[open]) { overflow: hidden }
   .startIntro small { font-size: 12px }
   .startChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 9px }
   .startChoices > * { min-height: 50px; padding: 0 5px; font-size: 14px; gap: 5px }
-  #startDemo { padding: 17px 16px 0; border-radius: 17px }
+  #cover #startDemo { padding: 17px 16px 0; border-radius: 17px }
   .sampleArt { width: 43px }
   .coverTrack, .sampleGraph, .sampleLabel { font-size: 12px }
   .coverTrack b { font-size: 16px }
@@ -4012,6 +4012,65 @@ body:has(#cover[open]) { overflow: hidden }
 .spine:is(:hover,:focus-visible) .peek { transform: none; opacity: 1 }
 .unit:has(.spine:is(:hover,:focus-visible)) .case { translate: 0 -3%; opacity: .85 }
 .case:not(.held) { transition: transform .52s cubic-bezier(.2,.7,.15,1), translate .35s, opacity .35s }
+
+/* Keep the record as the first screen. Practice shortcuts remain available
+   above the cabinet, including on a phone without hover. */
+.discActions {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  background: #14161c70;
+}
+.discActions button {
+  min-height: 42px;
+  padding: 0 clamp(9px, .9vw, 20px);
+  gap: 7px;
+  font-size: clamp(13px, 1vw, 18px);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.discActions button + button { border-left: 1px solid var(--hair) }
+.discActions #startRecord { color: var(--brand) }
+.discActions .ic { width: 1.2em; height: 1.2em }
+.discActions button:hover { background: #ffb07014; color: var(--brand) }
+.discActions button:focus-visible { outline-offset: -3px }
+@media (min-width: 901px) and (max-width: 1330px) {
+  header:has(.discActions) .page-route span:last-of-type,
+  header:has(.discActions) [data-act=settings] span { display: none }
+  header:has(.discActions) nav { width: 40% }
+  header:has(.discActions) .mast strong { font-size: 25px }
+  .discActions button { gap: 4px; padding: 0 7px }
+}
+@media (min-width: 901px) and (max-width: 1070px) {
+  header:has(.discActions) .page-route { gap: 0 }
+  header:has(.discActions) nav { width: 39% }
+  header:has(.discActions) nav i, .discActions :not(#startRecord) .ic { display: none }
+  header:has(.discActions) nav :is(button, a) { font-size: 13px }
+}
+@media (max-width: 900px) {
+  header.spread:has(.discActions) { height: 140px; padding-bottom: 6px }
+  .discActions { grid-column: 1 / -1; grid-row: 3; justify-self: stretch }
+  .discActions button { flex: 1; min-height: 44px; padding: 0 2px; gap: 4px }
+  body[data-screen=home] .cabinet { height: calc(min(80vw, 460px) + 54px) }
+}
+@media (max-width: 365px) {
+  header:has(.discActions) [data-act=import] .ic { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-screen=home]:not(.quiet) .case .glass { overflow: hidden }
+  body[data-screen=home]:not(.quiet) .case .glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(114deg, transparent 34%, #fff3 45%, #fff0 50%, #fff2 52%, transparent 61%);
+    animation: sleeve-glint .78s cubic-bezier(.18,.66,.38,1) both;
+  }
+}
+@keyframes sleeve-glint {
+  from { transform: translateX(-85%) }
+  to { transform: translateX(85%) }
+}
 .catalog { z-index: 3; bottom: 3% }
 [data-act=previewDiscs] { display: none }
 @media (max-width: 900px) {
