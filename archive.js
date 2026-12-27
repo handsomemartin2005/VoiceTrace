@@ -4940,7 +4940,8 @@ function startPitchLesson() {
     active = null;
     cancelAnimationFrame(frame);
     cursor.hidden = true;
-    listen.innerHTML = ic(step === 2 ? "repeat" : "play") + steps[step][3];
+    listen.innerHTML = muted ? ic("vol") + "恢复到 " + Math.round(volume * 100) + "%"
+      : ic(step === 2 ? "repeat" : "play") + steps[step][3];
   }
   function show(next) {
     stop();
@@ -4955,7 +4956,7 @@ function startPitchLesson() {
     panel.querySelector("[data-lesson-record]").hidden = step !== 2;
     panel.style.setProperty("--lesson-progress", (step + 1) / steps.length);
     if (!lessMotion()) reveal(panel.querySelector("h3"), "translateY(4px)");
-    status.textContent = "";
+    status.textContent = muted ? "声迹已静音，恢复后再点试听。" : "";
     modal().scrollTop = 0;
     listen.focus({ preventScroll: true });
   }
@@ -4963,6 +4964,12 @@ function startPitchLesson() {
     if (active) {
       stop();
       reset();
+      return;
+    }
+    if (muted) {
+      setVolume(volume);
+      reset();
+      status.textContent = "音量已恢复，再点一下播放。";
       return;
     }
     const from = step === 1 ? end - 1 : first, looped = step === 2;
