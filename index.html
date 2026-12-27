@@ -18979,6 +18979,109 @@ function overview() {
   for (const row of mixRows || [])
     rect(row.start * w / track.len, h - 6, Math.max(2, (row.end - row.start) * w / track.len), 5, "#6cdbbf", 2);
 }
+// Keep first, last and both extrema per physical pixel, in time order.
+// Decide gaps from adjacent *original* frames, even inside one pixel.
+function tracePoints(dots, pitchMode, pixel) {
+  const points = [];
+  let first, last, low, high, column, previous;
+  function flush() {
+    if (!first) return;
+    points.push(first);
+    if (first !== last) {
+      const early = low.t < high.t ? low : high, late = early === low ? high : low;
+      if (early !== first && early !== last) points.push(early);
+      if (late !== early && late !== first && late !== last) points.push(late);
+      points.push(last);
+    }
+    first = null;
+  }
+  for (const frame of dots) {
+    const value = pitchMode ? midi(frame.f) : frame.db;
+    if (!Number.isFinite(value) || (pitchMode && (frame.f < 45 || frame.f > 1750 || frame.conf < .35))) {
+      previous = null;
+      continue;
+    }
+    const move = previous == null || (pitchMode && Math.abs(value - previous) >= 5);
+    const col = Math.floor(pixel(frame.t));
+    const point = { t: frame.t, value, move };
+    if (move || col !== column) {
+      flush();
+      first = low = high = point;
+      column = col;
+    }
+    if (value < low.value) low = point;
+    if (value > high.value) high = point;
+    last = point;
+    previous = value;
+  }
+  flush();
+  return points;
+}
+
+// Frames are immutable once a track opens. Keep only the last viewport,
+// independent of selection, playback position and overlay markers.
+let lastTrace;
+function studioTrace(frames, pitchMode, lo, hi, x, L, W, T, H, scale) {
+  const key = [frames, pitchMode, lo, hi, L, W, T, H, scale];
+  if (lastTrace && key.every((v, i) => lastTrace.key[i] === v)) return lastTrace;
+  const dots = frames.slice(Math.floor(lo * 100), Math.ceil(hi * 100) + 1);
+  let min = -50, max = 0;
+  if (pitchMode) {
+    const vals = dots.filter(f => f.f > 50 && f.f < 1750).map(f => midi(f.f)).sort((a, b) => a - b);
+    min = Math.floor(vals[Math.floor(vals.length * .025)] || 59) - 2;
+    max = Math.ceil(vals[Math.floor(vals.length * .975)] || 73) + 2;
+    if (max - min < 10) {
+      min -= Math.floor((10 - (max - min)) / 2);
+      max = min + 10;
+    }
+  }
+  const dh = (H - T) / (max - min + 1), Y = n => T + (max - n + .5) * dh;
+  const line = new Path2D(), fill = pitchMode ? null : new Path2D();
+  let previousX;
+  for (const point of tracePoints(dots, pitchMode, t => x(t) * scale)) {
+    const xx = x(point.t), yy = Y(point.value);
+    if (point.move) {
+      line.moveTo(xx, yy);
+      if (fill && previousX != null) fill.lineTo(previousX, H);
+      fill?.moveTo(xx, H);
+    } else line.lineTo(xx, yy);
+    fill?.lineTo(xx, yy);
+    previousX = xx;
+  }
+  if (fill && previousX != null) fill.lineTo(previousX, H);
+  lastTrace = { key, min, max, dh, Y, line, fill };
+  return lastTrace;
+}
+
+function drawStudioTrace(c, trace, left, right, width, height) {
+  c.lineCap = c.lineJoin = "round";
+  // Two disjoint clips recolour the exact selection without rounding it
+  // to a frame or drawing a new line across a break.
+  for (const active of [false, true]) {
+    c.save();
+    c.beginPath();
+    if (!active) c.rect(0, 0, width, height);
+    c.rect(left, 0, right - left, height);
+    c.clip("evenodd");
+    if (trace.fill) {
+      // Give the envelope a consistent weight at every zoom. A single
+      // translucent area replaces thousands of overlapping vertical bars.
+      const shade = c.createLinearGradient(0, 0, 0, height);
+      shade.addColorStop(0, active ? "#ff9966cb" : "#ff906591");
+      shade.addColorStop(1, active ? "#ff784460" : "#ff78442b");
+      c.fillStyle = shade;
+      c.fill(trace.fill);
+    }
+    c.strokeStyle = active ? "#ff835727" : "#ff90600a";
+    c.lineWidth = active ? 6 : 4;
+    c.stroke(trace.line);
+    c.strokeStyle = active ? "#ffa17a" : "#c3816d";
+    c.lineWidth = active ? 2.5 : 1.95;
+    c.stroke(trace.line);
+    c.restore();
+  }
+}
+
 function redraw() {
   if (!$(".chart")) return;
   for (const button of all(".seg [data-view]")) {
@@ -19015,28 +19118,10 @@ function redraw() {
     grip.style.left = clamp(x(t), 22, w - 22) + "px";
   }
   overview();
-  let pitchMode = view === "pitch",
-    dots = track.frames.slice(Math.floor(lo * 100), Math.ceil(hi * 100) + 1),
-    vals = dots
-      .filter((f) => f.f > 50 && f.f < 1750)
-      .map((f) => midi(f.f))
-      .sort((a, b) => a - b);
-  const lower = Math.floor(vals[Math.floor(vals.length * 0.025)] || 59) - 2,
-    upper = Math.ceil(vals[Math.floor(vals.length * 0.975)] || 73) + 2;
-  let min = lower,
-    max = upper;
-  if (max - min < 10) {
-    min -= Math.floor((10 - (max - min)) / 2);
-    max = min + 10;
-  }
-  if (!pitchMode) {
-    min = -50;
-    max = 0;
-  }
-  let dh = (H - T) / (max - min + 1),
-    Y = (n) => T + (max - n + 0.5) * dh,
-    wide = dh >= 13,
-    lastLabelY = H + 6;
+  const pitchMode = view === "pitch";
+  const trace = studioTrace(track.frames, pitchMode, lo, hi, x, L, W, T, H, c.getTransform().a);
+  const { min, max, dh, Y } = trace, wide = dh >= 13;
+  let lastLabelY = H + 6;
   rect(0, 0, w, T, "#23242a");
   rect(0, T, L, H - T, "#22242a");
   const tick =
@@ -19130,25 +19215,7 @@ function redraw() {
         end = x(n.end);
       rect(xx + 1, Y(n.n) - hh / 2, Math.max(2, end - xx - 3), hh, "#a5c0f029", 3, "#a5c0f054");
     }
-  let last;
-  c.lineCap = "round";
-  c.lineJoin = "round";
-  for (let z of dots) {
-    let value = pitchMode ? midi(z.f) : z.db;
-    if (!Number.isFinite(value) || (pitchMode && (!z.f || z.f < 45 || z.f > 1750 || z.conf < 0.35))) {
-      last = null;
-      continue;
-    }
-    let xx = x(z.t),
-      yy = Y(value),
-      active = z.t >= a && z.t <= b;
-    if (last && (!pitchMode || Math.abs(last.y - yy) < dh * 5)) {
-      if (!pitchMode) ln(xx, yy, xx, H, active ? "#ff896530" : "#ff896513", Math.max(1, W / sw / 100));
-      ln(last.x, last.y, xx, yy, active ? "#ff835727" : "#ff90600a", active ? 6 : 4);
-      ln(last.x, last.y, xx, yy, active ? "#ffa17a" : "#c3816d", active ? 2.5 : 1.95);
-    }
-    last = { x: xx, y: yy };
-  }
+  drawStudioTrace(c, trace, left, right, w, H);
   c.restore();
   if (isDemo())
     for (let n of track.notes) {
