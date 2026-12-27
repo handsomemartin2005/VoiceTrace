@@ -17371,9 +17371,6 @@ function head() {
       if (button.id === "startDemo") return startPitchLesson();
       if (button.id === "startRecord") startQuickRecording();
       else startImport(true);
-      // Preserve the shortcut for microphone fallback. Files have their own destination.
-      const step = modal().querySelector("#upload, .quickActions");
-      if (step) step.dataset.practice = "true";
     };
   }
   $('header nav a[href="#classic"]').onclick = pause;
@@ -17835,14 +17832,7 @@ let dismissPhrases;
 function pop(title, body) {
   dismissPhrases?.();
   let d = modal();
-  // Keep the destination only when replacing a step of the same open
-  // practice dialog, including permission errors and retry via import.
-  const practice = d.open && d.querySelector("[data-practice]");
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
-  if (practice) {
-    const step = d.querySelector("#upload, .quickActions");
-    if (step) step.dataset.practice = "true";
-  }
   if (!d.open) d.showModal();
 }
 function phraseRange(i) {
@@ -20317,12 +20307,19 @@ function sameRetry(before) {
   return before && page === "feedback" && track === before.take &&
     Math.round(a * 16000) === before.first && Math.round(b * 16000) === before.last;
 }
+// Read only the current dialog. A radio choice wins over the entry point,
+// and a recording carries that choice through permission errors and retries.
+function captureDestination() {
+  if (modal().open)
+    return $("#importTarget input:checked")?.value || $("#popup [data-destination]")?.dataset.destination;
+}
 function recordingError(message, before) {
-  const lesson = $("#upload")?.dataset.lesson;
+  const lesson = $("#upload")?.dataset.lesson, destination = captureDestination();
   pop("没能录下这段清唱", `<p role="alert">${esc(message)}</p><div class="quickActions">
     <button class="btn solid" data-act="quickRecord">重新录音</button>
     <button class="btn" data-act="import">导入已有录音</button></div>`);
   const button = modal().querySelector("[data-act=quickRecord]");
+  button.dataset.destination = destination || "feedback";
   if (lesson) button.onclick = recordFromLesson;
   else if (before) button.onclick = e => {
     e.stopPropagation();
@@ -20334,6 +20331,7 @@ function recordingError(message, before) {
 // A request, its stream and the later decode share the import dialog. Only
 // the current request may start capture, including after a late permission grant.
 async function startQuickRecording(retry = false, lesson = false) {
+  const destination = captureDestination() || "feedback";
   const before = retry && page === "feedback" && !isDemo() && !$("#cover")?.open
     ? retrySlice(track, a, b) : null;
   retireImport();
@@ -20353,6 +20351,7 @@ async function startQuickRecording(retry = false, lesson = false) {
     <small>仅在本机处理，关闭页面后清空录音。</small>
   </section>`);
   const capture = $(".quickCapture"), status = $("#upload"), finish = $("#quickFinish");
+  status.dataset.destination = destination;
   if (lesson) status.dataset.lesson = "true";
   const clock = capture.querySelector("time"), meter = capture.querySelector("progress");
   const info = capture.querySelector(".micInfo"), hint = capture.querySelector(".micHint");
@@ -20477,9 +20476,10 @@ async function startQuickRecording(retry = false, lesson = false) {
 }
 function startImport(practice = false) {
   retireImport();
-  const feedback = practice || $("#cover")?.open || (modal().open && $("#popup [data-practice]"));
+  const destination = captureDestination();
+  const feedback = destination ? destination === "feedback" : practice || $("#cover")?.open;
   const target = `<fieldset id="importTarget">
-    <legend>导入后先看哪里？</legend>
+    <legend>导入或录完后，先看哪里？</legend>
     <div>
       <label><input type="radio" name="afterImport" value="feedback"${feedback ? " checked" : ""}>
         <b>练习反馈</b><small>回听、重唱、对比</small></label>
@@ -20558,9 +20558,9 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
-  // Snapshot the route alongside this file. Never reuse it for microphone input.
+  // Lock the destination of this job, independently of the audio type.
   const target = fromMic ? null : $("#importTarget");
-  const destination = target?.querySelector(":checked").value;
+  const destination = target?.querySelector(":checked").value || upload.dataset.destination;
   if (target) target.disabled = true;
   const token = fileToken;
   const current = () => token === fileToken && modal().open && $("#upload") === upload;
@@ -20634,9 +20634,7 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (destination) page = destination;
-      else if (upload.dataset.practice || $("#cover")?.open || (fromMic && upload.dataset.lesson)) page = "feedback";
-      else if (!fromMic || page !== "feedback") page = "home";
+      page = destination || ($("#cover")?.open ? "feedback" : "home");
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -22305,7 +22303,7 @@ function act(key) {
       showExamples();
       break;
     case "import":
-      startImport();
+      startImport(page === "feedback");
       break;
     case "quickRecord":
       startQuickRecording(false);
@@ -22364,8 +22362,8 @@ document.addEventListener("click", (e) => {
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
   // Retry and file fallback replace the current practice step in place.
-  if (modal().open && modal().contains(btt) && modal().querySelector("[data-practice]") &&
-      (data.act === "quickRecord" || data.act === "import")) {
+  if ((data.act === "quickRecord" || data.act === "import") &&
+      modal().contains(btt) && captureDestination()) {
     act(data.act);
     return;
   }

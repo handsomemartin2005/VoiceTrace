@@ -132,7 +132,7 @@ const close = esc => {
   await choose('bad.wav', async () => { throw Error('decode') });
   assert(first.stopped);
   assert.match(upload.textContent, /无法打开/);
-  upload.dataset.practice = 'true';
+  upload.dataset.destination = 'feedback';
   await choose('retry.wav');
   const retry = workers.at(-1);
   retry.onmessage({data: {p: .25}});
