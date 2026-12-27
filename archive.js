@@ -744,7 +744,7 @@ function updateMixButton() {
 function showMixMap() {
   pop("整曲混声候选", `<section class="mixMap">
     <p>${isDemo() ? "合成示范仅供体验。" : track.mode === "mix" ? "伴奏或和声可能干扰判断。" : ""}
-    ${mixRows.length ? "绿色标记为整曲候选。点击片段定位并回听，选区会单独复算。" :
+    ${mixRows.length ? "点击绿色候选，前后各多听 1 秒，只播一遍。选区仍是标记的那一段。" :
       "未找到依据充分的混声片段。请尝试人声更清晰的录音。"}</p>
     ${mixRows.length ? '<button class="btn" data-act="clearMix">清除标记</button>' : ""}
     <div class="mixList">${mixRows.map(({start, end, mix}, i) =>
@@ -1934,8 +1934,9 @@ function start(t, end, what = "range", reset = t, plan = null) {
   // just like audible playback. No timeout can revive an old practice plan.
   when = ctx.currentTime + (rounds && rounds.number > 1 ? rounds.gap : 0);
   playing = true;
+  const activeSource = source;
   source.onended = () => {
-    if (!playing) return;
+    if (!playing || source !== activeSource) return;
     if (rounds && rounds.number < rounds.count) {
       start(a, b, "round", a, { ...rounds, number: rounds.number + 1 });
       return;
@@ -4800,7 +4801,11 @@ document.addEventListener("click", (e) => {
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.mixRow != null) {
     const row = mixRows?.[+data.mixRow];
-    if (row && mixSource === track) choose(row.start, row.end, true);
+    if (row && mixSource === track) {
+      // Limit analysis and favorites to the candidate. Only playback gets margins.
+      choose(row.start, row.end);
+      act("context");
+    }
     return;
   }
   if (data.high != null) {
