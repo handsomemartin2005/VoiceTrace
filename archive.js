@@ -932,6 +932,8 @@ function practicePage() {
 }
 
 function practiceSummary(d) {
+  // A failed selection has no verdict. Continue with other candidates.
+  if (d && pendingPick?.version === version) pendingPick.selected?.();
   const part = Math.floor(a / 5), count = Math.ceil(track.len / 5);
   const standard = a === part * 5 && b === Math.min(a + 5, track.len);
   $(".local-result .times").textContent = tm(a, 1) + " – " + tm(b, 1);
@@ -1037,6 +1039,185 @@ function feedbackSummary(d) {
          d.unavailable || !d.spot ? bt("studio", "返回工作台选段", "studio", "hear", true) :
          bt("practice", "循环练这一句", "repeat", "hear", true)}</section>`;
 }
+// Only the section Worker can establish a finding. Imported pitch frames
+// merely schedule up to four five-second checks across the voiced material.
+function practiceCandidates(take) {
+  const blocks = [];
+  for (let first = 0; first + 16000 <= take.x.length; first += 80000) {
+    const last = Math.min(first + 80000, take.x.length);
+    let voiced = 0;
+    for (let i = first / 160; i * 160 < last; i++) if (take.frames[i]?.f > 0) voiced++;
+    if (voiced) blocks.push({ first, last, voiced });
+  }
+  const slots = [];
+  blocks.forEach((block, i) => {
+    const slot = Math.floor(i * Math.min(4, blocks.length) / blocks.length);
+    if (!slots[slot] || slots[slot].voiced < block.voiced) slots[slot] = block;
+  });
+  return slots;
+}
+
+const practicePicks = new WeakMap();
+const viewedTakes = new WeakSet();
+let pendingPick;
+function pickReason(out) {
+  if (!out.eligibility?.referenceRanges?.length || out.metrics?.clipped !== false) return;
+  const issue = out.guidance?.issues?.[0];
+  const reasons = {
+    breath: "长音中间有几次变轻，听听是不是想这样唱。",
+    pressed: "声音突然变重了，听听前后的差别。",
+    accent: "这里突然变响了，听听重音是不是落在想强调的字上。",
+    transition: "声音突然变亮或变暗，听听是不是刚好换了字。",
+    drift: "长音的高低有变化，听听开头和结尾。",
+    power: "高音的轻重值得对比，听听唱上去时的变化。",
+    air: "这里的气声比较明显，听听是不是想要的效果。",
+  };
+  if (issue && Object.hasOwn(reasons, issue.kind) && Number.isFinite(issue.priority) &&
+      issue.start >= out.start && issue.end <= out.end && issue.start < issue.end)
+    return { reason: reasons[issue.kind], priority: issue.priority };
+  return { reason: "这段有连续的声音，适合跟唱一遍。", priority: -1 };
+}
+
+function syncPracticePick() {
+  if (pendingPick && pendingPick.version !== version) pendingPick.cancel();
+  const pick = practicePicks.get(track);
+  if (!pick) return;
+  const undo = $(".practice-pick [data-pick-undo]");
+  if (undo && Number(undo.dataset.pickUndo) !== version) undo.remove();
+  const panel = $(".practice-pick");
+  if (!panel) return;
+  const same = a === pick.start && b === pick.end;
+  // A neutral recommendation of this exact phrase would duplicate the
+  // main controls. Retain an undo action or the button the singer just used.
+  if (!same) delete panel.dataset.chosen;
+  panel.hidden = same && pick.priority < 0 && !panel.dataset.chosen && !undo?.isConnected;
+  const current = same && (playing || (paused && pos < until - .001));
+  for (const button of all(".practice-pick [data-pick]")) {
+    const repeat = button.dataset.pick === "loop";
+    const active = current && (repeat ? action === "range" && loop : action === "once");
+    const label = active ? (playing ? "暂停" : "继续") + (repeat ? "循环" : "试听") : repeat ? "循环练习" : "听这段";
+    button.classList.toggle("listening", active);
+    if (button.textContent === label) continue;
+    button.innerHTML = ic(active && playing ? "pause" : repeat ? "repeat" : "play") + label;
+  }
+}
+
+function offerPracticePick(firstView) {
+  const take = track;
+  // The existing result already covers this entire take.
+  if (a === 0 && b === take.len && take.len <= 5) return;
+  if (isDemo() || take.mode !== "dry" || take.x.length < 16000 ||
+      (typeof hasRetryPair === "function" && hasRetryPair(take))) return;
+  const host = $(".local-result .result-source, .feedback-plan h1");
+  if (!host) return;
+  const panel = document.createElement("aside");
+  panel.className = "practice-pick";
+  panel.setAttribute("aria-label", "推荐练习");
+  function render(pick, skipped = false) {
+    if (!pick) return panel.remove();
+    panel.innerHTML = `<div><div class="pick-heading">
+      <strong>推荐 <span class="num">${tm(pick.start)} – ${tm(pick.end, !Number.isInteger(pick.end))}</span></strong>
+      ${skipped ? `<button data-pick-undo="${version}">回到开头</button>` : ""}</div>
+      <p>${esc(pick.reason)}</p></div><div class="pick-actions">
+      <button data-pick="listen"></button><button data-pick="loop"></button></div>`;
+    panel.onclick = e => {
+      if (!panel.isConnected || track !== take) return;
+      if (e.target.closest("[data-pick-undo]")) return restoreSelection(true);
+      const button = e.target.closest("[data-pick]");
+      if (!button) return;
+      if (button.classList.contains("listening")) return play();
+      panel.dataset.chosen = "true";
+      if (a !== pick.start || b !== pick.end) choose(pick.start, pick.end);
+      if (button.dataset.pick === "loop") act("practice");
+      else start(a, b, "once", a);
+    };
+    syncPracticePick();
+  }
+  const cached = practicePicks.get(take);
+  if (cached === null) return;
+  host.after(panel);
+  if (cached) return render(cached);
+  const blocks = practiceCandidates(take);
+  if (!blocks.length) {
+    practicePicks.set(take, null);
+    return panel.remove();
+  }
+  panel.textContent = "正在挑选可以跟唱的片段…";
+  // Only a fresh, untouched landing can skip a pitchless opening. Even a
+  // dismissed dialog or a seek back to zero counts as user interaction.
+  let untouched = firstView && a === 0 && b === 5 && take.frames.slice(0, 500).every(frame => frame.f === 0);
+  const watch = new AbortController();
+  if (untouched) for (const event of ["pointerdown", "keydown", "input", "click", "wheel"])
+    document.addEventListener(event, () => { untouched = false; }, { capture: true, passive: true, signal: watch.signal });
+  const source = "practice-pick-" + index;
+  let probe, best = null;
+  const job = pendingPick = { version, cancel };
+  const timeout = setTimeout(cancel, 15000);
+  function stopProbe() {
+    watch.abort();
+    clearTimeout(timeout);
+    probe?.terminate();
+    if (pendingPick === job) pendingPick = null;
+  }
+  function cancel() {
+    stopProbe();
+    panel.remove();
+  }
+  function next() {
+    if (!blocks.length) {
+      stopProbe();
+      practicePicks.set(take, best);
+      const skip = untouched && best && best.start > 0 && !action && !playing && !paused &&
+        pos === 0 && seekPreview == null && !$("dialog[open]") && !selections.has(take);
+      // Go through the regular selection and undo history. Never promote a
+      // background report or trigger playback on the user's behalf.
+      if (skip) choose(best.start, best.end);
+      render(best, skip);
+      return;
+    }
+    try {
+      if (!probe) {
+        probe = makeWorker();
+        probe.onerror = probe.onmessageerror = cancel;
+        probe.onmessage = received;
+      }
+      const { first, last } = blocks[0];
+      const x = take.x.slice(first, last);
+      probe.postMessage({ x, first, mode: take.mode, recheck: true, entryNote: 67,
+        ctx: { source, bpm: take.bpm }, words: [], score: [] }, [x.buffer]);
+    } catch { cancel(); }
+  }
+  function rank(out) {
+    const result = out && pickReason(out);
+    if (result && (!best || result.priority > best.priority))
+      best = { start: out.start, end: out.end, ...result };
+  }
+  function received({ data }) {
+    if (pendingPick !== job) return;
+    if (data.error || take !== track || job.version !== version || !panel.isConnected || page !== "feedback")
+      return cancel();
+    const out = data.out;
+    if (!out) return;
+    const { first, last } = blocks.shift();
+    if (out.source !== source || out.mode !== take.mode || out.start !== first / 16000 || out.end !== last / 16000)
+      return cancel();
+    rank(out);
+    next();
+  }
+  // The landing selection is already being checked on these exact samples.
+  // Reuse its verdict once, never a stored report on a later selection.
+  if (firstView && worker && blocks[0].first / 16000 === a && blocks[0].last / 16000 === b) {
+    blocks.shift();
+    job.selected = out => {
+      job.selected = null;
+      if (pendingPick !== job || take !== track || job.version !== version || !panel.isConnected)
+        return cancel();
+      if (out?.mode === take.mode) rank(out);
+      next();
+    };
+  } else next();
+}
+
 function paint() {
   browseLine = null;
   if (rounds && page !== "sing") stop();
@@ -1056,9 +1237,14 @@ function paint() {
   document.body.style.setProperty("--tray", ["#dfc9ae", "#bac8d5", "#b7c8b9", "#d8bdc2"][track.kind]);
   head();
   bottom();
+  pendingPick?.cancel();
+  const firstView = !viewedTakes.has(track);
+  viewedTakes.add(track);
   if (page === "studio") studio();
-  else if (page === "feedback") feedbackPage();
-  else deck();
+  else if (page === "feedback") {
+    feedbackPage();
+    offerPracticePick(firstView);
+  } else deck();
   sync();
   if (page === "studio" || page === "feedback") bindDesk();
   window.scrollTo(0, 0);
@@ -1536,6 +1722,7 @@ function sync() {
   const scope = { round: "逐句跟练", all: "整曲", range: "选区", once: "选区", context: "前后对听", word: "单音", spot: "标记片段" };
   labelAction(playButton, playing ? "暂停播放" : resume ? "继续播放" + scope[action] : "播放整曲");
   syncScope();
+  if (page === "feedback") syncPracticePick();
   all("[data-act=save]").forEach((e) => {
     let yes = marked() >= 0;
     e.classList.toggle("saved", yes);
@@ -1785,6 +1972,7 @@ function checkSelection() {
   check((out) => {
     // The selection worker already converts event times to absolute recording seconds.
     if (take !== track || out.source !== source || out.start !== a || out.end !== b) return;
+    if (pendingPick?.version === version) pendingPick.selected?.(out);
     const ranges = out.eligibility?.referenceRanges || [];
     for (const e of out.events || []) {
       if (!cueNames.has(e.id) || typeof e.evidence !== "string" || !e.evidence.trim()) continue;
