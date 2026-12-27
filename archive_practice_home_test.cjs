@@ -16,7 +16,7 @@ const { chromium } = require("playwright");
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route(/^https?:/, route => route.abort());
-    await page.goto(url);
+    await page.goto(url + "#cover");
     const home = page.locator("#cover");
     const upload = home.getByRole("button", { name: "导入我的录音" });
     const demo = home.getByRole("button", { name: /5 秒示范/ });
