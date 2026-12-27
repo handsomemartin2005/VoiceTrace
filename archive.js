@@ -1003,7 +1003,7 @@ function words(force = false, time = pos) {
 }
 // The practice view shows the active selection only. Rechecked frame timestamps
 // and review positions already use the recording clock, including after a jump.
-function practiceTrace(d, host, raw = false) {
+function practiceTrace(d, host, raw = false, dipIndex = 0) {
   const frames = d.short ? track.frames : d.frames;
   if (!frames) return "";
   const points = [], x = t => (t - a) * 1000 / (b - a);
@@ -1048,8 +1048,10 @@ function practiceTrace(d, host, raw = false) {
     }
   }
   const markers = dots ? `<path class="trace-dips" d="${dots}" vector-effect="non-scaling-stroke" stroke-linecap="round"/>` : "";
+  const dipLabel = () => dips.length === 1 ? "听黄点" : "听黄点 " + (dipIndex + 1) + "/" + dips.length;
   const hint = dots ? `<div class="trace-dip-note">
-    <span id="dipHelp">${raw ? "低点太短，可能没测准。" : "黄点可能测错了，听听这里。"}</span>
+    <span id="dipHelp">${raw ? "低点太短，可能没测准。" : "黄点处可能没测准。"}</span>
+    <button data-hear-dip aria-describedby="dipHelp">${dipLabel()}</button>
     <button data-raw="${raw}" aria-describedby="dipHelp">${raw ? "看简图" : "看原图"}</button>
   </div>` : "";
   const curve = path.includes("L") ?
@@ -1070,10 +1072,23 @@ function practiceTrace(d, host, raw = false) {
       <span>${tm(b, 1)}</span></div>
     ${interactive ? '<span hidden id="traceKeys">用左右方向键选位置，按回车试听，空格暂停，退出键取消。</span>' : ""}${hint}`;
   if (hint) {
-    host.querySelector(".trace-dip-note button").onclick = event => {
+    const id = version, hear = host.querySelector("[data-hear-dip]");
+    hear.onclick = event => {
       event.stopPropagation();
-      practiceTrace(d, host, !raw);
-      host.querySelector(".trace-dip-note button").focus({ preventScroll: true });
+      if (version !== id || !hear.isConnected || page !== "feedback" || modal().open || $("#cover")?.open) return;
+      // Replay a little context without selecting a new range. Two low
+      // frames in the same drop still count as just one place to hear.
+      const t = points[dips[dipIndex].start].t;
+      start(Math.max(a, t - .6), Math.min(b, t + .8), "spot", a);
+      if (dips.length > 1) {
+        dipIndex = (dipIndex + 1) % dips.length;
+        hear.textContent = dipLabel();
+      }
+    };
+    host.querySelector("[data-raw]").onclick = event => {
+      event.stopPropagation();
+      practiceTrace(d, host, !raw, dipIndex);
+      host.querySelector("[data-raw]").focus({ preventScroll: true });
     };
   }
   bindTrace(host, points, n => 50 - (n - middle) * 100 / extent);

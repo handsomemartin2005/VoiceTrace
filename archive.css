@@ -4978,9 +4978,29 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   white-space: nowrap;
 }
 .trace-dip-note button[data-raw=true] { background: #ffde8514 }
+.trace-dip-note [data-hear-dip] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffde8514;
+}
+.trace-dip-note [data-hear-dip]::before {
+  content: "";
+  border-block: 5px solid transparent;
+  border-left: 8px solid currentColor;
+}
+.trace-dip-note button:is(:hover, :focus-visible) { background: #ffde8529 }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .trace-dip-note button { transition: background-color .14s, transform .14s }
+  body:not(.quiet) .trace-dip-note button:active { transform: scale(.96) }
+}
 @media (max-width: 520px) {
   .trace-dip-note { justify-content: space-between; gap: 6px; font-size: 13px }
   .trace-dip-note button { padding-inline: 9px }
+}
+@media (max-width: 380px) {
+  .trace-dip-note { flex-wrap: wrap; justify-content: flex-start }
+  .trace-dip-note span { flex-basis: 100% }
 }
 .analysis-wait {
   display: grid;

@@ -6,7 +6,7 @@ const { extract } = require('./dsp');
 const src = fs.readFileSync(__dirname + '/archive.js', 'utf8');
 const code = src.slice(src.indexOf('function practiceTrace('), src.indexOf('// One cursor per mounted')) +
   src.slice(src.indexOf('function tracePoints('), src.indexOf('let lastTrace;'));
-const view = {a:0, b:2, track:{mode:'dry'}, devicePixelRatio:1, tm:String,
+const view = {a:0, b:2, version:1, track:{mode:'dry'}, devicePixelRatio:1, tm:String,
   midi:f => 69 + 12 * Math.log2(f / 440), bindTrace:(_, points) => { view.points = points; }};
 vm.runInNewContext(code, view);
 const host = {querySelector:() => ({})};
