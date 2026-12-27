@@ -1,0 +1,139 @@
+// Offline Edge, a synthetic source and real MediaRecorder. No device access.
+'use strict';
+const assert = require('node:assert/strict');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--mute-audio'] });
+  try {
+    const page = await browser.newPage({
+      offline: true, reducedMotion: 'no-preference', viewport: { width: 320, height: 568 },
+    });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(12000);
+    await page.addInitScript(() => {
+      const mic = window.testMic = { fail: true, tracks: [], animations: [] };
+      document.addEventListener('animationstart', e => mic.animations.push(e.animationName));
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+        async getUserMedia() {
+          if (mic.fail) throw new DOMException('', 'NotAllowedError');
+          const ctx = mic.ctx ??= new AudioContext();
+          await ctx.resume();
+          const out = ctx.createMediaStreamDestination();
+          const wave = ctx.createOscillator(), volume = mic.volume = ctx.createGain();
+          volume.gain.value = 0;
+          wave.connect(volume);
+          volume.connect(out);
+          wave.start();
+          mic.tracks.push(out.stream.getAudioTracks()[0]);
+          return out.stream;
+        },
+      } });
+      const decode = AudioContext.prototype.decodeAudioData;
+      AudioContext.prototype.decodeAudioData = function (...args) {
+        if (mic.badAudio) return Promise.reject(new Error('simulated audio error'));
+        return decode.apply(this, args);
+      };
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + (mic.elapsed || 0);
+    });
+    await page.goto(pathToFileURL(__dirname + '/index.html').href + '#feedback');
+    const el = s => page.locator(s);
+    const popup = el('#popup[open]');
+    const open = async () => {
+      await el('header [data-act=import]').click();
+      await popup.locator('[data-act=quickRecord]').click();
+    };
+    const finished = () => page.waitForFunction(() => testMic.tracks.every(t => t.readyState === 'ended'));
+    const finish = el('#quickFinish');
+    const cancel = async () => {
+      await popup.getByRole('button', { name: '取消', exact: true }).click();
+      await finished();
+    };
+    const hearing = async () => {
+      await page.evaluate(() => { testMic.volume.gain.value = .2; });
+      await el('.quickCapture[data-input=signal]').waitFor();
+      assert.match(await popup.innerText(), /收到声音/);
+    };
+    const hasAnimation = name => page.evaluate(n => testMic.animations.includes(n), name);
+
+    await open();
+    await popup.getByText(/地址栏/).waitFor();
+    assert(await popup.locator('[data-act=import]').isVisible());
+    await page.evaluate(() => { testMic.fail = false; });
+    await popup.locator('[data-act=quickRecord]').click();
+    await finish.waitFor();
+    await el('.quickCapture[data-input=quiet]').waitFor();
+    assert.match(await popup.innerText(), /靠近麦克风/);
+    await hearing();
+    await page.waitForFunction(() => testMic.animations.includes('vt-input-ring'));
+    await page.evaluate(() => {
+      testMic.updates = 0;
+      new MutationObserver(records => testMic.updates += records.length)
+        .observe(document.querySelector('.micHint'), { childList: true });
+    });
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => testMic.updates), 0, 'no live message on every tick');
+    assert(await popup.evaluate(p => p.scrollWidth <= p.clientWidth + 1));
+    assert(await finish.evaluate(n => n.getBoundingClientRect().bottom <= innerHeight));
+    await cancel();
+
+    await open();
+    await finish.click();
+    await popup.getByText(/至少.*秒/).waitFor();
+    await finished();
+    await page.evaluate(() => { testMic.badAudio = true; });
+    await popup.locator('[data-act=quickRecord]').click();
+    await finish.waitFor();
+    await page.waitForTimeout(1350);
+    await finish.click();
+    await popup.getByText(/没能读取这次录音/).waitFor();
+    assert.doesNotMatch(await popup.innerText(), /WAV|MP3/);
+    await finished();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { testMic.badAudio = false; testMic.animations.length = 0; });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open();
+    await finish.waitFor();
+    await hearing();
+    await page.waitForTimeout(300);
+    assert(!await hasAnimation('vt-input-ring'));
+    await cancel();
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await el('header [data-act=settings]').click();
+    await el('#prefMotion').check();
+    await page.keyboard.press('Escape');
+    await open();
+    await finish.waitFor();
+    await hearing();
+    await page.waitForTimeout(300);
+    assert(!await hasAnimation('vt-input-ring'));
+    await cancel();
+    await el('header [data-act=settings]').click();
+    await el('#prefMotion').uncheck();
+    await page.keyboard.press('Escape');
+
+    await open();
+    await finish.waitFor();
+    await hearing();
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => { testMic.elapsed = 14500; });
+    await el('.quickCapture[data-ending]').waitFor();
+    assert.match(await popup.innerText(), /还剩 [1-5] 秒/);
+    await page.evaluate(() => { testMic.elapsed = 21000; });
+    await finished();
+    await popup.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => testMic.animations.includes('vt-trace-in'));
+    const listen = el('[data-act=resultListen]');
+    await listen.click();
+    await el('[data-act=resultListen][data-playing]').waitFor();
+    await listen.click();
+    assert.equal(await listen.getAttribute('data-playing'), null);
+    assert.deepEqual(errors, []);
+    console.log('PASS recording cues, short take, permission, recovery, autoclose, replay and reduced motion');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });
