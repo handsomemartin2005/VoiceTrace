@@ -10,8 +10,10 @@ const issues = [0, 1].map(i => ({
 const result = select(() => 440);
 function choose(from = 0, list = issues) {
   ui.a = from;
+  // The reply must belong to these samples even when only the start moves.
+  const selected = from ? select(() => 440) : result;
   ui.check();
-  jobs.at(-1).onmessage({ data: { out: { ...result, guidance: { issues: list } } } });
+  jobs.at(-1).onmessage({ data: { out: { ...selected, guidance: { issues: list } } } });
   return ui.report.reviews;
 }
 const rows = choose();
