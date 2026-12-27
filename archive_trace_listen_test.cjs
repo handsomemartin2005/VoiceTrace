@@ -100,6 +100,33 @@ function fixture(seconds = 4) {
     assert.equal((await current()).length,2);
     assert.equal(await jobs(),before);
     assert.equal(await location.innerText(),'00:05.00 – 00:10.00');
+    // Hovering a later point must not pin the cursor when playing from
+    // elsewhere. The active keyboard preview still wins until dismissed.
+    for (const key of ['Enter', 'Space']) {
+      await click('.result-top h1');
+      await page.mouse.move(...point(.85));
+      assert.equal(await el('.trace-seek.preview').count(), 1);
+      assert.match(await el('.trace-seek time').innerText(), /00:09/);
+      await page.keyboard.press(key);
+      await el('body.running').waitFor();
+      await page.waitForFunction(() => +document.querySelector('#progress').value > 5.15);
+      const snapshot = await slider.evaluate(s => ({
+        time: +document.querySelector('#progress').value,
+        cursor: 5 + parseFloat(s.parentElement.querySelector('i').style.left) / 20,
+        label: s.querySelector('time').textContent,
+        preview: s.classList.contains('preview'),
+      }));
+      assert.equal(snapshot.preview, false);
+      assert(Math.abs(snapshot.time - snapshot.cursor) < .011);
+      assert(Math.abs(Number(snapshot.label.split(':')[1]) - snapshot.cursor) < .011);
+      await slider.press('End');
+      assert.equal(await el('.trace-seek.preview').count(), 1);
+      await page.keyboard.press('Escape');
+      assert.equal(await el('.trace-seek.preview').count(), 0);
+      await page.keyboard.press('Space');
+      assert(!await el('body.running').count());
+    }
+    assert.equal(await jobs(), before);
     for (const width of [390,320]) {
       await page.setViewportSize({width,height:690});
       await slider.scrollIntoViewIfNeeded();

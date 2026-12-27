@@ -1058,7 +1058,7 @@ function bindTrace(host, points, y) {
   const seek = host.querySelector(".trace-seek"), clock = seek?.querySelector("time");
   const tip = host.querySelector(".trace-tip"), wash = host.querySelector(".trace-wash");
   const id = version, last = Math.max(a, b - .01);
-  let pointer, preview, aim = a;
+  let pointer, preview, hovering = false, aim = a;
   function noteAt(time) {
     // Locate neighboring points in the rendered trace. Never bridge a
     // silent frame or a pitch jump, even when a drag skips many samples.
@@ -1075,6 +1075,9 @@ function bindTrace(host, points, y) {
     return left.n + (right.n - left.n) * (time - left.t) / (right.t - left.t);
   }
   function draw(playhead) {
+    // A passive hover may outlive the keypress that starts playback.
+    // Dragging and an explicit keyboard preview still take precedence.
+    if (playing && hovering) clearPreview();
     const time = preview ?? playhead;
     line.hidden = time < a || time > b || (preview == null && !playing && !paused && seekPreview == null);
     if (seek) {
@@ -1096,16 +1099,21 @@ function bindTrace(host, points, y) {
   traceClocks.set(host, draw);
   draw(pos);
   if (!seek) return;
-  function move(t) {
+  function move(t, hover = false) {
+    hovering = hover;
     aim = preview = clamp(Math.round(t * 16000) / 16000, a, last);
     seek.setAttribute("aria-valuenow", aim);
     seek.setAttribute("aria-valuetext", tm(aim, 1) + "，按回车试听");
     tip.textContent = pointer != null ? "松开试听" : "从这里听";
     draw(pos);
   }
-  function cancel() {
+  function clearPreview() {
+    hovering = false;
     preview = pointer = null;
     tip.textContent = "点曲线，从这里听";
+  }
+  function cancel() {
+    clearPreview();
     draw(pos);
   }
   function hear() {
@@ -1115,7 +1123,7 @@ function bindTrace(host, points, y) {
   }
   function locate(e) {
     const box = seek.getBoundingClientRect();
-    move(a + (b - a) * (e.clientX - box.left) / box.width);
+    move(a + (b - a) * (e.clientX - box.left) / box.width, pointer == null);
   }
   seek.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0 || pointer != null) return;
