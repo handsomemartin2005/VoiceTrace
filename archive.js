@@ -1007,7 +1007,7 @@ function practiceTrace(d, host) {
   const frames = d.short ? track.frames : d.frames;
   if (!frames) return "";
   const points = [], x = t => (t - a) * 1000 / (b - a);
-  let low = Infinity, high = -Infinity;
+  let low = Infinity, high = -Infinity, pairs = 0, breaks = 0;
   for (const frame of frames) {
     if (frame.t < a || frame.t >= b) continue;
     // Match the full analysis desk: gaps and large jumps must stay disconnected.
@@ -1016,6 +1016,13 @@ function practiceTrace(d, host) {
     if (n != null) {
       low = Math.min(low, n);
       high = Math.max(high, n);
+      // Count only neighboring 10 ms samples that the trace would draw.
+      // A rest, missing time or a low-confidence frame isn't a jump.
+      const prev = points[points.length - 2];
+      if (prev?.n != null && frame.t > prev.t && frame.t - prev.t < .011) {
+        pairs++;
+        if (Math.abs(n - prev.n) >= 5) breaks++;
+      }
     }
   }
   const middle = (low + high) / 2, extent = Math.max(10, high - low + 2);
@@ -1035,7 +1042,9 @@ function practiceTrace(d, host) {
       ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
     </svg>` : "<span>暂时看不清连续音高</span>";
   const interactive = path.includes("L");
-  host.innerHTML = `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : "音高曲线 · 线越高，唱的音越高"}</span>
+  // Display hint only. Don't infer a cause or suppress a specific tip.
+  const fragmented = track.mode === "dry" && d.noIssue && breaks >= 12 && breaks * 5 >= pairs;
+  host.innerHTML = `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : fragmented ? "音高曲线 · 这次可能没测准" : "音高曲线 · 线越高，唱的音越高"}</span>
       ${row ? `<strong>重点听　${row.label}</strong>` : ""}</div>
     <div class="result-plot">${curve}
       ${interactive ? `<div class="trace-seek" role="slider" tabindex="0" aria-label="选择试听起点"
@@ -1048,6 +1057,7 @@ function practiceTrace(d, host) {
       <span>${tm(b, 1)}</span></div>
     ${interactive ? '<span hidden id="traceKeys">用左右方向键选位置，按回车试听，空格暂停，退出键取消。</span>' : ""}`;
   bindTrace(host, points, n => 50 - (n - middle) * 100 / extent);
+  return fragmented;
 }
 
 // One cursor per mounted chart. The main player's clock remains the only
@@ -1210,14 +1220,16 @@ function practiceSummary(d) {
   $(".result-nav [data-act=prev]").disabled = part === 0;
   $(".result-nav [data-act=next]").disabled = part + 1 >= count;
   const whole = a === 0 && b === track.len;
-  const title = d?.unavailable && !d.clipped ? "这段听不清连续的人声" : d?.noIssue ? "这一段可以直接跟练" : d?.issue;
+  const trace = $(".result-trace");
+  trace.replaceChildren();
+  const fragmented = d && practiceTrace(d, trace);
+  const title = d?.unavailable && !d.clipped ? "这段听不清连续的人声" :
+    fragmented ? "先听听这段录音" : d?.noIssue ? "这一段可以直接跟练" : d?.issue;
   $(".result-top h1").textContent = title || "正在分析这一段…";
   const retry = hasNextPhrase ? "换下一段试试，也可以重新录一段清唱。" : "重新选一段，或录一段连续的清唱。";
   $(".result-top p").textContent = d?.unavailable && !whole && !d.clipped ? d.why + retry :
+    fragmented ? "线断得很碎，不用跟着它唱高唱低。要是听不清歌声，找个安静的地方再唱一次。" :
     d?.noIssue ? "听一遍，试着跟唱，再对比起音和收尾。" : d?.how || "";
-  const trace = $(".result-trace");
-  trace.replaceChildren();
-  if (d) practiceTrace(d, trace);
   if (ending && d?.short)
     $(".result-top p").textContent = "回听会从前一秒开始。想把前面一句一起分析，点「扩大选段」。";
   $(".result-context").hidden = !!d?.short;
