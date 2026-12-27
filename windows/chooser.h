@@ -1,10 +1,10 @@
 /* Two pages share the same top-level window and single-instance lock. */
 static void setupControls(void){
  installTitle=label(L"选择安装位置",26,21,315,43,head);
- label(L"声迹    /    VoiceTrace  2.4",375,31,193,29,small);
+ label(L"声迹    /    VoiceTrace  2.5",375,31,193,29,small);
  control(L"STATIC",L"",0,16,27,67,518,2,0);
  label(L"先选磁盘和文件夹，再确认安装。",28,91,514,30,normal);
- label(L"新装可选 D 盘。升级请选择 2.1、2.2 或 2.3 的 VoiceTrace 文件夹。",28,125,520,26,small);
+ label(L"新装可选 D 盘。升级请选择 2.1 至 2.4 的 VoiceTrace 文件夹。",28,125,520,26,small);
  chooseBtn=button(L"选择文件夹…",201,28,166,156,45,0);
  label(L"自动使用 VoiceTrace 子目录，已有同名目录时不重复创建。",195,170,345,45,small);
  label(L"最终安装目录",28,232,505,29,normal);
