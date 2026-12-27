@@ -741,7 +741,7 @@ function studio() {
         <div class="meta"><span>${tm(track.len)}</span><span>${demo ? "合成练声" : track.mode === "dry" ? "清唱" : "带伴奏"}</span></div>
       </div></div>
       <div class="row studio-actions">
-        ${demo ? "" : bt("feedback", "回到练习", "left", "btn", true)}
+        ${bt("feedback", "回到练习", "left", "btn", true)}
         ${bt("sing", "跟着唱", "head", "btn", true)}
         ${bt("phrases", "乐句列表", "list", "btn optional", true)}
         ${bt("export", "导出报告", "up", "btn export", true)}
@@ -771,10 +771,37 @@ function studio() {
   $(".albumtop > .row:last-child").insertAdjacentHTML("afterbegin",
     '<button class="btn" data-act="mixMap" aria-haspopup="dialog"></button>');
   updateMixButton();
+  bindStudioMode();
   showQueueSelection(queueSelection);
   bindGraph();
   readout();
   redraw();
+}
+
+// Keep the same chart, playback source and analysis job in both layouts.
+function bindStudioMode() {
+  const top = $(".albumtop");
+  top.firstElementChild.insertAdjacentHTML("beforeend", `<div class="studio-mode" role="group" aria-label="工作台模式">
+    <button data-layout="beginner" title="只看练习常用的功能">新手</button>
+    <button data-layout="pro" title="显示缩放、乐句、导出等完整工具">专业</button>
+  </div>`);
+  const choices = all(".studio-mode button");
+  const guide = $("#chartGuide span"), proGuide = guide?.textContent;
+  const overview = $(".over"), proTitle = overview.title;
+  function select(layout) {
+    document.body.dataset.studioMode = layout;
+    for (const choice of choices) choice.setAttribute("aria-pressed", String(choice.dataset.layout === layout));
+    overview.title = layout === "beginner" ? "点击上图找位置" : proTitle;
+    if (guide) guide.textContent = layout === "beginner" ? overview.title : proGuide;
+  }
+  select(document.body.dataset.studioMode || "beginner");
+  for (const choice of choices) choice.onclick = () => {
+    if (choice.dataset.layout === document.body.dataset.studioMode) return;
+    $(".chart .hover").hidden = true;
+    select(choice.dataset.layout);
+    redraw();
+  };
+
 }
 const modal = () => $("#popup");
 let dismissPhrases;
@@ -1592,11 +1619,12 @@ function readout() {
     : d.unavailable || !d.spot || all(".ruler [data-act=studioLoop]").length ? "" : bt("practice", "循环练这一句", "repeat", "hear", true);
   // The clip includes some lead-in. Label the actual event, as in the detail view.
   const at = d.reviews?.[0]?.start ?? a;
+  const sameClip = !d.short && !d.reviews?.length && d.spot?.[0] === a && d.spot[1] === b;
   const detail = d.highs ? "查看依据 · " + d.note + "高音" : d.reviews?.length ? "查看依据与反馈" : "查看分析依据";
   const more = `<button data-act="detail" class="hint">${esc(detail)}${ic("right")}</button>`;
   $(".digest").innerHTML = `<section>
     <div class="cap">${ic("head")}先听这里
-      <button class="hear" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
+      <button class="hear${sameClip ? " same-clip" : ""}" data-act="spot">${ic("play")}${d.target || "回听选区"}　${tm(at, 1)}</button>
     </div>
     <h2>${esc(d.issue)}</h2><p>${esc(d.why)}${track.mode === "mix" && d.tip ? " 伴奏也可能影响判断。" : ""}</p>
   </section>
@@ -2252,32 +2280,42 @@ function redraw() {
   rect(0, T, L, H - T, "#22242a");
   const tick =
     [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 90, 180].find((t) => t >= sw / (W / 78)) || 300;
-  for (let n = min; n <= max; n++) {
-    let y = Y(n),
-      black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
-    if (pitchMode) {
-      if (black) {
-        rect(L, y - dh / 2, W, dh, "#ffffff04");
-        rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
-      }
-      if (!black) {
-        ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
-        if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
-          txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
-          lastLabelY = y;
+  if (document.body.dataset.studioMode === "beginner") {
+    // Keep the same data coordinates. Only the grid and axis labels change.
+    for (let i = 1; i <= 4; i++) {
+      const y = T + ((H - T) * i) / 5;
+      ln(L, y, w, y, "#ffffff12");
+    }
+    txt(pitchMode ? "高" : "响", L / 2, T + 15, "#ede0d3", 14);
+    txt(pitchMode ? "低" : "轻", L / 2, H - 15, "#ede0d3", 14);
+  } else {
+    for (let n = min; n <= max; n++) {
+      let y = Y(n),
+        black = [1, 3, 6, 8, 10].includes((n + 120) % 12);
+      if (pitchMode) {
+        if (black) {
+          rect(L, y - dh / 2, W, dh, "#ffffff04");
+          rect(0, y - dh / 2, L * 0.56, dh, "#101115", 1);
+        }
+        if (!black) {
+          ln(0, y + dh / 2, L, y + dh / 2, "#ffffff0b");
+          if ((wide || [0, 4, 7].includes(n % 12)) && y >= T + 6 && lastLabelY - y >= 13) {
+            txt(pitch(n), L - 9, y, n % 12 === 0 ? "#e1e2e9" : "#a3a6b2", 11, "right");
+            lastLabelY = y;
+          }
+        }
+        ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
+      } else if (n % 10 === 0) {
+        ln(L, y, w, y, "#ffffff17");
+        const labelY = clamp(y, T + 8, H - 7);
+        if (lastLabelY - labelY >= 13) {
+          txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
+          lastLabelY = labelY;
         }
       }
-      ln(L, y + dh / 2, w, y + dh / 2, n % 12 === 0 ? "#ffffff19" : "#ffffff08");
-    } else if (n % 10 === 0) {
-      ln(L, y, w, y, "#ffffff17");
-      const labelY = clamp(y, T + 8, H - 7);
-      if (lastLabelY - labelY >= 13) {
-        txt(n + "", L - 10, labelY, "#a6a7af", 11, "right");
-        lastLabelY = labelY;
-      }
     }
+    txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
   }
-  txt(pitchMode ? "音名" : "dB", L / 2, 15, "#a6a8b0", 11);
   // Prefer centered labels; beside a handle, try its outer edge first.
   const tickSize = 12;
   let lastLabelEnd = L;
@@ -2465,7 +2503,9 @@ function bindGraph() {
     const frame = track.frames[Math.floor(t * 100)];
     const f = frame?.f, db = frame?.db;
     let reading = "";
-    if (view === "volume") {
+    if (document.body.dataset.studioMode === "beginner") {
+      reading = "点击定位";
+    } else if (view === "volume") {
       if (Number.isFinite(db)) reading = db.toFixed(1) + " dB";
     } else if (Number.isFinite(f) && f > 0) {
       reading = pitch(Math.round(midi(f))) + "　" + Math.round(f) + " Hz";
@@ -3870,9 +3910,18 @@ const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches 
 // The browser keeps a snapshot of the outgoing page. Only the current request
 // may replace the DOM, even when a second gesture arrives before capture.
 let pageTransition = null;
-function transitionPage(update, reverse = false) {
-  pageTransition?.skipTransition();
+function skipPageTransition() {
+  if (!pageTransition) return;
+  // Skipping before the animation starts rejects ready, even if the DOM
+  // update succeeds. Only the deliberate cancellation is expected here.
+  pageTransition.ready.catch(error => {
+    if (error.name !== "AbortError") throw error;
+  });
+  pageTransition.skipTransition();
   pageTransition = null;
+}
+function transitionPage(update, reverse = false) {
+  skipPageTransition();
   document.documentElement.classList.toggle("backwards", reverse);
   if (lessMotion() || !document.startViewTransition) {
     document.documentElement.classList.remove("backwards");
@@ -4395,8 +4444,7 @@ function act(key) {
       };
       if (keyboard) {
         // Keep the keyboard focus on the new view within the same event.
-        pageTransition?.skipTransition();
-        pageTransition = null;
+        skipPageTransition();
         document.documentElement.classList.remove("backwards");
         render();
       } else if (pageTransition || page === "studio" || target === "studio") {
