@@ -5152,6 +5152,27 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 .result-actions .btn:not(.solid) { border-color: var(--hair); background: #ffffff08 }
 .result-actions .btn:not(.solid):hover { border-color: var(--brand) }
 .result-actions [data-act=resultSpeed] { margin-left: auto }
+.result-actions [data-act=resultSpeed].adjusted {
+  color: var(--mint);
+  background: #77e7bf10;
+  box-shadow: inset 0 0 0 1px #77e7bf52;
+}
+.result-rate:not([hidden]) {
+  display: block;
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-left: 2px solid var(--mint);
+  background: #77e7bf09;
+  border-radius: 0 10px 10px 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .result-rate:not([hidden]) { animation: rate-tip .2s ease-out }
+}
+@keyframes rate-tip { from { opacity: .4; transform: translateY(-3px) } }
 .result-more {
   border-top: 1px solid var(--hair);
   padding-top: 8px;
@@ -16424,7 +16445,7 @@ function practicePage() {
       </div>
       <div class="result-trace"></div>
       <div class="result-actions"></div>
-      <small class="result-rate" hidden>变速会改变回听音高，曲线显示原始音高。</small>
+      <small class="result-rate" role="status" hidden></small>
       <div class="result-more">
         <span class="result-evidence"></span>
         ${bt("studio", "完整分析", "studio", "labelBtn", true)}
@@ -16508,9 +16529,15 @@ function syncPracticeButtons() {
   toggle(listen, hearing, hearing ? "暂停回听" : practiceListenLabel(report), "play");
   toggle($("[data-act=resultLoop]"), looping, looping ? "暂停循环" : "循环练这句", "repeat");
   const slow = $("[data-act=resultSpeed]");
-  toggle(slow, false, rate === 1 ? "慢放 0.75×" : "恢复原速", "sequence");
-  slow.title = "慢放会同时降低音高，曲线显示原始音高";
-  $(".result-rate").hidden = rate === 1;
+  toggle(slow, false, rate === 1 ? "调慢到 0.75×" : "恢复原速", "sequence");
+  slow.title = rate === 1 ? "只放慢这份录音，听起来会低一些" : "用录音时的速度和音高回听";
+  slow.setAttribute("aria-description", slow.title);
+  slow.classList.toggle("adjusted", rate !== 1);
+  const hint = $(".result-rate");
+  const message = rate === 1 ? "" : rate + "× " + (rate < 1 ? "慢放，听起来会低一些" : "快放，听起来会高一些") +
+    "。录音和曲线没变。" + (temporaryRate ? "换一份录音会恢复原速。" : "");
+  hint.hidden = !message;
+  if (hint.textContent !== message) hint.textContent = message;
 }
 
 function feedbackPage() {
@@ -16989,7 +17016,9 @@ function roundStatus() {
     button.setAttribute("aria-pressed", String(!!rounds));
   }
 }
-function speed(r) {
+function speed(r, temporary = false) {
+  // A one-take listening aid is separate from a deliberate player setting.
+  temporaryRate = temporary && r !== 1;
   if (playing) {
     pos = playbackPosition();
     when = Math.max(when, ctx.currentTime);
@@ -17360,6 +17389,7 @@ function switchDisc(i, direction = 0, fromBeginning = false, previous = null) {
 }
 // Session-only bookmarks contain timeline coordinates, never audio or worker results.
 const practicePositions = new WeakMap();
+let temporaryRate = false;
 function practicePosition() {
   return { pos, a, b, zoom, offset, view, reference };
 }
@@ -17385,6 +17415,10 @@ function openTrack(i, fromBeginning = false, previous = null) {
   }
   stop();
   if (i !== index) singOrigin = "home";
+  if (temporaryRate && track !== tracks[i]) {
+    rate = 1;
+    temporaryRate = false;
+  }
   action = null;
   track = tracks[i];
   index = i;
@@ -19587,7 +19621,7 @@ function act(key) {
       else act("practice");
       break;
     case "resultSpeed":
-      speed(rate === 1 ? .75 : 1);
+      speed(rate === 1 ? .75 : 1, true);
       break;
     case "resultMore":
       if ($(".local-result.show-tools")) {
