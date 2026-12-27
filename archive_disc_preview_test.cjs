@@ -18,7 +18,7 @@ async function exercise(browser, width, height) {
   await page.route(/^https?:/, route => route.abort());
   await page.goto(require('node:url').pathToFileURL(join(__dirname, 'index.html')).href);
   await page.setContent(demo);
-  await page.locator('#enterArchive').click();
+  await page.locator('.cabinet').waitFor();
   const current = page.locator('.identity h1');
   const first = await current.textContent();
   if (!touch) {

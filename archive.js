@@ -412,6 +412,29 @@ function verticalNav() {
 function head() {
   $("header").innerHTML =
     `<button data-act="cover" class="mast" title="返回练习首页"><strong>VoiceTrace<span>/</span>声迹</strong><small>唱片档案　·　Vocal Studio</small></button>${page === "sing" ? "" : verticalNav()}<nav><button data-act="${page === "studio" ? "home" : "studio"}">${page === "studio" ? "音轨档案" : "分析工作台"} <i>↗</i></button><button data-act="marks">收藏片段 <sup id="fav"></sup></button><button data-act="import">${ic("plus")}导入音频</button><a href="#classic" target="_blank" rel="noopener" title="在新标签页打开录音、工程、增强与训练">经典版</a><button data-act="settings" aria-label="设置">${ic("settings")}<span>设置</span></button></nav>`;
+  if (page === "home" && location.hash !== "#cover") {
+    const nav = $("header nav");
+    const add = nav.querySelector("[data-act=import]");
+    add.lastChild.textContent = "添加音轨";
+    add.title = "添加后留在唱片档案";
+    nav.insertAdjacentHTML("beforebegin", `<div class="discActions" role="group" aria-label="直接开始练习">
+      <button id="startRecord">${ic("mic")}录清唱</button>
+      <button id="startImport" title="导入后直接查看练习反馈">${ic("up")}导入练习</button>
+      <button id="startDemo">${ic("head")}5 秒示范</button>
+    </div>`);
+    $(".discActions").onclick = event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      event.stopPropagation();
+      if (button.id === "startDemo") return startPitchLesson();
+      if (button.id === "startRecord") startQuickRecording();
+      else startImport();
+      // Only this entry point opens feedback on success. Adding a track to
+      // the archive or cancelling a dialog must leave its context intact.
+      const step = modal().querySelector("#upload, .quickActions");
+      if (step) step.dataset.practice = "true";
+    };
+  }
   $('header nav a[href="#classic"]').onclick = pause;
   updateMarkCount();
 }
@@ -808,7 +831,14 @@ let dismissPhrases;
 function pop(title, body) {
   dismissPhrases?.();
   let d = modal();
+  // Keep the destination only when replacing a step of the same open
+  // practice dialog, including permission errors and retry via import.
+  const practice = d.open && d.querySelector("[data-practice]");
   d.innerHTML = `<div class="spread"><h2>${title}</h2>${bt("close", "关闭")}</div>${body}`;
+  if (practice) {
+    const step = d.querySelector("#upload, .quickActions");
+    if (step) step.dataset.practice = "true";
+  }
   if (!d.open) d.showModal();
 }
 function phraseRange(i) {
@@ -1255,7 +1285,7 @@ function paint() {
   }
   const previous = document.body.dataset.screen;
   // On popstate the URL already matches. Do not append another entry.
-  if (previous && location.hash !== viewHashes[page])
+  if (previous && location.hash !== viewHashes[page] && !(page === "home" && !location.hash))
     history.pushState(page === "sing" ? { singOrigin } : null, "", viewHashes[page]);
   document.body.dataset.screen = page;
   document.body.classList.toggle("editor", page === "studio");
@@ -3095,7 +3125,8 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       if (localSources.some(row => row.file === file)) openedSources.set(file, t);
       retireImport();
       modal().close();
-      if (!fromMic || page !== "feedback") page = "home";
+      if (upload.dataset.practice) page = "feedback";
+      else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
     worker.postMessage({ x, mode: kind });
@@ -3969,8 +4000,10 @@ function homePitchPreview(demo) {
     <span class="sampleTimes">${Array.from({length: 6}, (_, j) => `<time>${tm(from + j)}</time>`).join("")}</span>
   </span>`;
 }
+// Keep old #cover bookmarks and the separate introduction available on demand.
 function showCover() {
   pause();
+  $(".discActions")?.remove();
   const cover = document.createElement("dialog"), demo = tracks[0];
   cover.id = "cover";
   cover.setAttribute("aria-label", "声迹练习首页");
@@ -4013,6 +4046,10 @@ function showCover() {
     $("#enterArchive").click();
   };
   cover.showModal();
+  // A bookmarked fragment can focus the dialog itself after autofocus.
+  if (document.readyState !== "complete") window.addEventListener("load", () => {
+    if (document.activeElement === cover) cover.querySelector("#startImport").focus();
+  }, { once: true });
   if (!pageTransition) reveal(cover, "scale(1.015)");
   cover.onclick = e => {
     // The document handler dismisses open popups. A home action can open one itself.
@@ -4394,7 +4431,8 @@ function act(key) {
   switch (key) {
     case "cover":
       pause();
-      transitionPage(() => { history.pushState(null, "", "#cover"); showCover(); }, true);
+      if (page !== "home") act("home", keyboard);
+      else window.scrollTo(0, 0);
       break;
     case "order":
       setOrder((order + 1) % orders.length);
@@ -4716,6 +4754,12 @@ document.addEventListener("click", (e) => {
   let data = btt.dataset;
   if (data.move) return moveQueued(+data.item, data.move);
   if (data.review != null) return hearReview(btt);
+  // Retry and file fallback replace the current practice step in place.
+  if (modal().open && modal().contains(btt) && modal().querySelector("[data-practice]") &&
+      (data.act === "quickRecord" || data.act === "import")) {
+    act(data.act);
+    return;
+  }
   if (modal().open && data.act !== "pick" && data.act !== "keys" && data.act !== "undoMark" && data.del == null) modal().close();
   if (data.mixRow != null) {
     const row = mixRows?.[+data.mixRow];
@@ -4820,9 +4864,9 @@ window.addEventListener("resize", () =>
   }),
 );
 window.addEventListener("popstate", () => {
-  const next = readView();
+  const next = !location.hash ? "home" : readView();
   // Unrelated anchors in the same document do not navigate the player.
-  if (!next && location.hash && location.hash !== "#cover") return;
+  if (!next && location.hash !== "#cover") return;
   if (modal().open) modal().close();
   const cover = $("#cover");
   if (!next) {
@@ -4838,4 +4882,4 @@ window.addEventListener("popstate", () => {
   paint();
 });
 openTrack(0);
-if (!readView()) showCover();
+if (location.hash === "#cover") showCover();
