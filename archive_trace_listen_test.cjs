@@ -60,6 +60,16 @@ function fixture(seconds = 4) {
     assert.equal(await location.innerText(),'00:05.00 – 00:10.00');
     assert(await slider.isVisible(), 'a seek control should sit on the curve');
     assert.equal(await slider.getAttribute('aria-valuemin'),'5');
+    const checkScale = async () => {
+      assert(await el('.result-scale').evaluate(scale => {
+        const tip = scale.querySelector('.trace-tip');
+        const boxes = [...scale.children].map(n => n.getBoundingClientRect());
+        return getComputedStyle(tip).fontFamily === getComputedStyle(scale.closest('.result-card')).fontFamily &&
+          boxes.every((box, i) => box.left >= 0 && box.right <= innerWidth &&
+            (!i || box.left >= boxes[i-1].right - .5)) && scale.scrollWidth <= scale.clientWidth + 1;
+      }), 'hint follows the local UI type and fits between both times');
+    };
+    await checkScale();
     const box = await slider.boundingBox();
     const point = fraction => [box.x + fraction * box.width, box.y + .5 * box.height];
     await page.mouse.move(...point(.1));
@@ -87,6 +97,7 @@ function fixture(seconds = 4) {
     for (const width of [390,320]) {
       await page.setViewportSize({width,height:690});
       await slider.scrollIntoViewIfNeeded();
+      await checkScale();
       const r = await slider.boundingBox();
       await page.touchscreen.tap(r.x+r.width*.28,r.y+r.height*.5);
       await el('body.running').waitFor();

@@ -4603,7 +4603,7 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 .result-scale .trace-tip {
   text-align: center;
   color: var(--mid);
-  font: 500 13px/1.4 system-ui, sans-serif;
+  font: 500 13px/1.4 var(--type);
 }
 .result-plot:has(.trace-seek.preview) + .result-scale .trace-tip { color: var(--mint) }
 @media (max-width: 420px) {
