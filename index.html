@@ -6350,6 +6350,40 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   white-space: nowrap;
 }
 .result-source .times { white-space: nowrap; color: var(--brand) }
+.result-unmute[hidden] { display: none }
+.result-unmute:not([hidden]) {
+  display: flex;
+  align-items: center;
+  width: min(100%, 360px);
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 7px 12px;
+  gap: 8px;
+  border: 1px solid #ffbc825e;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #ffa96e1c, #ffce9610);
+  color: var(--ink);
+  font-size: 15px;
+}
+.result-unmute b { margin-left: auto; color: var(--brand) }
+.result-unmute .ic:last-child { color: var(--brand) }
+.result-unmute:not([hidden]):hover { border-color: var(--brand) }
+.result-unmute:not([hidden]) + .result-actions { margin-top: 10px }
+@media (max-width: 420px) {
+  .result-unmute:not([hidden]) { font-size: 14px; padding-inline: 9px; gap: 6px }
+  .result-unmute .ic { width: 17px }
+}
+@media (max-width: 740px) and (max-height: 640px) {
+  body:has(.local-result .result-unmute:not([hidden])) header.spread { height: 58px }
+  .local-result:has(.result-unmute:not([hidden])) .result-source { margin-bottom: 6px }
+  .result-card:has(.result-unmute:not([hidden])) .result-top { gap: 5px }
+  .result-card:has(.result-unmute:not([hidden])) .result-legend { margin: 8px 0 6px }
+  .result-card:has(.result-unmute:not([hidden])) .result-scale { margin-top: 4px }
+  .result-unmute:not([hidden]), .result-unmute:not([hidden]) + .result-actions { margin-top: 6px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .result-unmute:not([hidden]) { animation: retry-reveal .18s ease-out }
+}
 .result-card {
   border-radius: 20px;
   padding: 26px 34px 12px;
@@ -18055,6 +18089,9 @@ function practicePage() {
         <div aria-live="polite"><h1></h1><p></p></div>
       </div>
       <div class="result-trace"></div>
+      <button class="result-unmute" data-act="unmutePractice" hidden>
+        ${ic("silent")}<span>声迹已静音</span><b></b>${ic("vol")}
+      </button>
       <div class="result-actions"></div>
       <small class="result-rate" role="status" hidden></small>
       <div class="result-more">
@@ -18948,6 +18985,12 @@ function level() {
   button.innerHTML = ic(muted ? "silent" : "vol");
   labelAction(button, muted ? "解除静音" : "静音");
   button.setAttribute("aria-pressed", String(muted));
+  // The compact feedback view can hide the entire footer, including mute.
+  const restore = $(".result-unmute");
+  if (restore) {
+    restore.hidden = !muted;
+    if (muted) restore.querySelector("b").textContent = "恢复到 " + Math.round(volume * 100) + "%";
+  }
 }
 // During a planned gap the next source is scheduled, but its playhead stays at A.
 let rounds = null;
@@ -22104,6 +22147,13 @@ function act(key) {
     }
     case "play":
       play();
+      break;
+    case "unmutePractice":
+      if (muted) {
+        setVolume(volume);
+        const listen = $(".local-result [data-act=resultListen]") || $(".local-result [data-act=resultMore]");
+        listen?.focus({ preventScroll: true });
+      }
       break;
     case "mute":
       muted = !muted;

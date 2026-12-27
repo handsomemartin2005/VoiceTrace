@@ -1163,6 +1163,9 @@ function practicePage() {
         <div aria-live="polite"><h1></h1><p></p></div>
       </div>
       <div class="result-trace"></div>
+      <button class="result-unmute" data-act="unmutePractice" hidden>
+        ${ic("silent")}<span>声迹已静音</span><b></b>${ic("vol")}
+      </button>
       <div class="result-actions"></div>
       <small class="result-rate" role="status" hidden></small>
       <div class="result-more">
@@ -2056,6 +2059,12 @@ function level() {
   button.innerHTML = ic(muted ? "silent" : "vol");
   labelAction(button, muted ? "解除静音" : "静音");
   button.setAttribute("aria-pressed", String(muted));
+  // The compact feedback view can hide the entire footer, including mute.
+  const restore = $(".result-unmute");
+  if (restore) {
+    restore.hidden = !muted;
+    if (muted) restore.querySelector("b").textContent = "恢复到 " + Math.round(volume * 100) + "%";
+  }
 }
 // During a planned gap the next source is scheduled, but its playhead stays at A.
 let rounds = null;
@@ -5212,6 +5221,13 @@ function act(key) {
     }
     case "play":
       play();
+      break;
+    case "unmutePractice":
+      if (muted) {
+        setVolume(volume);
+        const listen = $(".local-result [data-act=resultListen]") || $(".local-result [data-act=resultMore]");
+        listen?.focus({ preventScroll: true });
+      }
       break;
     case "mute":
       muted = !muted;
