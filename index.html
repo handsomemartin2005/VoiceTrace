@@ -18151,13 +18151,24 @@ function practiceTrace(d, host, raw = false, dipIndex = 0) {
   const frames = d.short ? track.frames.slice(Math.floor(a * 100), Math.ceil(b * 100)) : d.frames;
   if (!frames) return "";
   const points = [], x = t => (t - a) * 1000 / (b - a);
+  const uncertain = [];
   let low = Infinity, high = -Infinity;
   for (const frame of frames) {
     if (frame.t < a || frame.t >= b) continue;
     // Match the full analysis desk: gaps and large jumps must stay disconnected.
     const n = frame.f >= 45 && frame.f <= 1750 && frame.conf >= .35 ? midi(frame.f) : null;
-    points.push({ t: frame.t, n });
+    const point = { t: frame.t, n };
+    points.push(point);
     if (n != null) {
+      if (track.mode === "dry" && frame.octaveUncertain) {
+        // Keep exact 10 ms flags for listening. Coalesce only the background
+        // into occupied SVG columns, even if every other frame is uncertain.
+        point.uncertain = true;
+        const from = Math.floor(x(frame.t)), to = Math.min(1000, Math.ceil(x(frame.t + .01)));
+        const tail = uncertain.at(-1);
+        if (tail && from <= tail.to) tail.to = to;
+        else uncertain.push({ from, to });
+      }
       low = Math.min(low, n);
       high = Math.max(high, n);
     }
@@ -18198,12 +18209,20 @@ function practiceTrace(d, host, raw = false, dipIndex = 0) {
     <button data-hear-dip aria-describedby="dipHelp">${dipLabel()}</button>
     <button data-raw="${raw}" aria-describedby="dipHelp">${raw ? "看简图" : "看原图"}</button>
   </div>` : "";
+  const shade = uncertain.length && path.includes("L") ? `<defs>
+    <pattern id="traceHatch" patternUnits="userSpaceOnUse" width="26" height="12">
+      <rect width="26" height="12" fill="#b797ff" opacity=".13"/>
+      <line x1="0" y1="12" x2="26" y2="0" stroke="#b79bff" stroke-width="1.6" opacity=".43"/>
+    </pattern>
+  </defs><path class="trace-uncertain" fill="url(#traceHatch)" aria-hidden="true"
+    d="${uncertain.map(({ from, to }) => "M" + from + " 0H" + to + "V160H" + from + "Z").join("")}"/>` : "";
   const curve = path.includes("L") ?
-    `<svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="当前片段音高曲线">
-      ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>${markers}
+    `<svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="当前片段音高曲线${shade ? "，斜纹处的音高可能没测准" : ""}">
+      ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>${shade}${markers}
     </svg>` : "<span>暂时看不清连续音高</span>";
   const interactive = path.includes("L");
-  host.innerHTML = `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : "音高曲线 · 线越高，唱的音越高"}</span>
+  host.innerHTML = `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" :
+    shade ? "斜纹处的音高可能没测准，点图听听" : "音高曲线 · 线越高，唱的音越高"}</span>
       ${row ? `<strong>重点听　${row.label}</strong>` : ""}</div>
     <div class="result-plot">${curve}
       ${interactive ? `<div class="trace-seek" role="slider" tabindex="0" aria-label="选择试听起点"
@@ -18279,15 +18298,18 @@ function bindTrace(host, points, y) {
   const tip = host.querySelector(".trace-tip"), wash = host.querySelector(".trace-wash");
   const id = version, last = Math.max(a, b - .01);
   let pointer, preview, hovering = false, aim = a;
-  function noteAt(time) {
-    // Locate neighboring points in the rendered trace. Never bridge a
-    // silent frame or a pitch jump, even when a drag skips many samples.
+  function firstAfter(time) {
     let lo = 0, hi = points.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       if (points[mid].t <= time) lo = mid + 1;
       else hi = mid;
     }
+    return lo;
+  }
+  function noteAt(time) {
+    // Never bridge a silent frame or a pitch jump when a drag skips samples.
+    const lo = firstAfter(time);
     const left = points[lo - 1], right = points[lo];
     if (left?.n == null) return null;
     if (left.t === time) return left.n;
@@ -18319,11 +18341,17 @@ function bindTrace(host, points, y) {
   traceClocks.set(host, draw);
   draw(pos);
   if (!seek) return;
+  function describeAim() {
+    const point = points[firstAfter(aim) - 1];
+    const warning = point?.uncertain && aim < point.t + .01 ? "，音高可能没测准" : "";
+    seek.setAttribute("aria-valuetext", tm(aim, 1) + warning + "，按回车试听");
+  }
+  describeAim();
   function move(t, hover = false) {
     hovering = hover;
     aim = preview = clamp(Math.round(t * 16000) / 16000, a, last);
     seek.setAttribute("aria-valuenow", aim);
-    seek.setAttribute("aria-valuetext", tm(aim, 1) + "，按回车试听");
+    describeAim();
     tip.textContent = pointer != null ? "松开试听" : "从这里听";
     draw(pos);
   }
