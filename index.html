@@ -18230,15 +18230,21 @@ function syncPracticeButtons() {
   const verb = playing ? "暂停" : "继续";
   toggle(listen, playing && hearing, hearing ? verb + (action === "once" ? "试听" : "回听") : practiceListenLabel(report), "play");
   toggle($("[data-act=resultLoop]"), playing && looping, looping ? verb + "循环" : "循环练这句", looping ? "play" : "repeat");
+  const shortPhrase = playing ? canStretch(started, until)
+    : paused && control ? canStretch(pos, until) : canStretch(a, b);
   const slow = $("[data-act=resultSpeed]");
   if (slow) {
     toggle(slow, false, rate === 1 ? "调慢到 0.75×" : "恢复原速", "sequence");
-    slow.title = rate === 1 ? "只放慢这份录音，听起来会低一些" : "用录音时的速度和音高回听";
+    slow.title = rate !== 1 ? "用录音时的速度和音高回听" : shortPhrase
+      ? "把这句放慢，尽量保持原来的音高" : "这段慢放会变低，建议选一句再跟唱";
     slow.setAttribute("aria-description", slow.title);
     slow.classList.toggle("adjusted", rate !== 1);
   }
   const hint = $(".result-rate");
-  const message = rate === 1 ? "" : rate + "× " + (rate < 1 ? "慢放，听起来会低一些" : "快放，听起来会高一些") +
+  const preserve = temporaryRate && (playing ? source.buffer === slowClip?.buffer : shortPhrase);
+  const message = slowJob ? "正在准备慢听，点暂停可以取消。" :
+    rate === 1 ? "" : rate + "× " + (preserve ? "慢听，尽量保持原来的音高"
+    : rate < 1 ? "慢放，听起来会低一些" : "快放，听起来会高一些") +
     "。录音和曲线没变。" + (temporaryRate ? "换一份录音会恢复原速。" : "");
   hint.hidden = !message;
   if (hint.textContent !== message) hint.textContent = message;
@@ -18948,8 +18954,8 @@ function readout() {
   </section>`;
   if (typeof syncStudioButtons === "function") syncStudioButtons();
 }
-function makeWorker() {
-  let u = URL.createObjectURL(new Blob([$("#worker").textContent], { type: "text/javascript" }));
+function makeWorker(script = $("#worker").textContent) {
+  const u = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
   try {
     return new Worker(u);
   } finally {
@@ -18994,6 +19000,92 @@ function level() {
 }
 // During a planned gap the next source is scheduled, but its playhead stays at A.
 let rounds = null;
+let temporaryRate = false, slowClip = null;
+
+// 16 kHz mono, fixed 0.75x. Match the phase of neighboring frames (WSOLA)
+// instead of resampling each note down a fourth. Only read the selected PCM.
+// See Driedger & Müller, Appl. Sci. 2016, 6, 57, section 4.
+function stretchPhrase(x, y) {
+  const hop = 320, search = 144; // 20 ms overlap, +/-9 ms phase adjustment.
+  const fade = new Float32Array(hop);
+  for (let i = 0; i < hop; i++) fade[i] = .5 - .5 * Math.cos(Math.PI * i / hop);
+  y.set(x.subarray(0, 2 * hop));
+  let previous = 0;
+  for (let out = hop; out + hop < y.length; out += hop) {
+    const size = Math.min(2 * hop, y.length - out);
+    // Anchor the peak of each overlap window to the recording clock.
+    // Aligning the start instead puts the target (1 - 0.75) * hop
+    // samples ahead at the peak, i.e. 5 ms at 16 kHz.
+    const target = Math.min(Math.round((out + hop) * .75) - hop, x.length - size);
+    const lo = Math.max(previous + 1, target - search);
+    const hi = Math.min(x.length - size, target + search);
+    let best = target, score = -Infinity;
+    // Symmetric normalization favors similar levels as well as phase.
+    // A small distance penalty breaks ties (including silence) near the target.
+    const match = (start, last, step, stride) => {
+      for (let p = start; p <= last; p += step) {
+        let dot = 0, energy = 1e-10;
+        for (let k = 0; k < hop; k += stride) {
+          const u = y[out + k], v = x[p + k];
+          dot += u * v;
+          energy += u * u + v * v;
+        }
+        const similarity = 2 * dot / energy - .025 * Math.abs(p - target) / search;
+        if (similarity > score) { score = similarity; best = p; }
+      }
+    };
+    match(lo, hi, 4, 4);
+    score = -Infinity;
+    match(Math.max(lo, best - 3), Math.min(hi, best + 3), 1, 2);
+    for (let i = 0; i < hop; i++) {
+      y[out + i] += (x[best + i] - y[out + i]) * fade[i];
+    }
+    y.set(x.subarray(best + hop, best + size), out + hop);
+    previous = best;
+  }
+}
+
+// Only transfer a private copy of a short phrase. Processing a complete song
+// on the UI thread would stall the controls, especially on a phone.
+function canStretch(first, end) {
+  const samples = Math.round(end * 16000) - Math.round(first * 16000);
+  return !rounds && samples >= 1280 && samples <= 20 * 16000;
+}
+let slowJob = null;
+function cancelSlow() {
+  if (!slowJob) return;
+  clearTimeout(slowJob.timer);
+  slowJob.worker?.terminate();
+  slowJob = null;
+}
+function prepareSlow(first, end, ready) {
+  const left = Math.round(first * 16000), right = Math.round(end * 16000), pcm = track.x;
+  if (slowClip?.pcm === pcm && slowClip.left === left && slowClip.right === right)
+    return ready(slowClip.buffer);
+  const job = slowJob = {};
+  function finish(samples) {
+    if (job !== slowJob) return;
+    cancelSlow();
+    if (!(samples instanceof Float32Array) || samples.length !== Math.round((right - left) / .75))
+      return ready(null);
+    const buffer = ctx.createBuffer(1, samples.length, 16000);
+    buffer.copyToChannel(samples, 0);
+    slowClip = {pcm, left, right, buffer};
+    ready(buffer);
+  }
+  try {
+    const worker = job.worker = makeWorker(`onmessage = ({data}) => {
+      const y = new Float32Array(Math.round(data.length / .75));
+      (${stretchPhrase})(data, y);
+      postMessage(y, [y.buffer]);
+    }`);
+    worker.onmessage = e => finish(e.data);
+    worker.onerror = worker.onmessageerror = () => finish(null);
+    job.timer = setTimeout(() => finish(null), 8000);
+    const input = pcm.slice(left, right);
+    worker.postMessage(input, [input.buffer]);
+  } catch { finish(null); }
+}
 function playbackPosition() {
   return Math.min(until, started + Math.max(0, ctx.currentTime - when) * rate);
 }
@@ -19015,15 +19107,21 @@ function roundStatus() {
 }
 function speed(r, temporary = false) {
   // A one-take listening aid is separate from a deliberate player setting.
-  temporaryRate = temporary && r !== 1;
+  const stretched = playing && (slowJob || source.buffer === slowClip?.buffer);
+  if (playing) pos = playbackPosition(); // read the clock at the old speed
+  temporaryRate = temporary && r === .75;
+  if (!temporaryRate) slowClip = null;
+  rate = r;
+  $("#rate").value = r;
   if (playing) {
-    pos = playbackPosition();
+    // Changing between stretched and original PCM needs a fresh, single
+    // source. start() retires the old callbacks and preserves the loop range.
+    if (stretched || (temporaryRate && canStretch(pos, until)))
+      return start(pos, until, action, listenFrom);
     when = Math.max(when, ctx.currentTime);
     started = pos;
     source.playbackRate.value = r;
   }
-  rate = r;
-  $("#rate").value = r;
   if (page === "feedback") syncPracticeButtons();
 }
 function update() {
@@ -19059,7 +19157,7 @@ function update() {
   m.style.left = percent;
 }
 function sync() {
-  document.body.classList.toggle("running", playing);
+  document.body.classList.toggle("running", playing && !slowJob);
   if (!$("footer .play")) return;
   const playButton = $("[data-act=play]");
   playButton.innerHTML = ic(playing ? "pause" : "play");
@@ -19136,6 +19234,7 @@ function syncStudioButtons() {
 // Keep the most recent distinct playback transitions in this session.
 const trackHistory = [];
 function stop() {
+  cancelSlow();
   if (rounds) {
     rounds = null;
     roundStatus();
@@ -19163,23 +19262,16 @@ function start(t, end, what = "range", reset = t, plan = null) {
   stop();
   rounds = plan;
   engine();
-  let buf = track.buffer;
-  if (!buf) {
-    buf = ctx.createBuffer(1, track.x.length, 16000);
-    buf.copyToChannel(track.x, 0);
-    track.buffer = buf;
-  }
+  const stretched = temporaryRate && canStretch(t, end);
   source = ctx.createBufferSource();
-  source.buffer = buf;
-  source.playbackRate.value = rate;
   source.connect(gain);
   pos = started = t;
   action = what;
   until = end;
   listenFrom = reset;
-  // Keep a single owned source, including during silence. stop() cancels it
-  // just like audible playback. No timeout can revive an old practice plan.
-  when = ctx.currentTime + (rounds && rounds.number > 1 ? rounds.gap : 0);
+  // Pause/seek can cancel a pending stretch. Its playhead stays at t until
+  // the actual audio source starts, just as it does during a planned gap.
+  when = Infinity;
   playing = true;
   const activeSource = source;
   source.onended = () => {
@@ -19207,12 +19299,31 @@ function start(t, end, what = "range", reset = t, plan = null) {
     }
     sync();
   };
-  source.start(when, t, Math.max(0.001, end - t));
-  if (trackHistory.at(-1) !== track) {
-    trackHistory.push(track);
-    if (trackHistory.length > 100) trackHistory.shift();
+  function begin(slow) {
+    if (!playing || source !== activeSource) return;
+    if (stretched && !slow) {
+      temporaryRate = false;
+      slowClip = null;
+      rate = 1;
+      $("#rate").value = 1;
+      say("这次没能放慢，已按原速播放。");
+    }
+    if (!slow && !track.buffer) {
+      track.buffer = ctx.createBuffer(1, track.x.length, 16000);
+      track.buffer.copyToChannel(track.x, 0);
+    }
+    source.buffer = slow || track.buffer;
+    source.playbackRate.value = slow ? 1 : rate;
+    when = ctx.currentTime + (rounds && rounds.number > 1 ? rounds.gap : 0);
+    if (slow) source.start(when, 0, slow.duration);
+    else source.start(when, t, Math.max(0.001, end - t));
+    if (trackHistory.at(-1) !== track) {
+      trackHistory.push(track);
+      if (trackHistory.length > 100) trackHistory.shift();
+    }
+    sync();
+    tick();
   }
-  sync();
   function tick() {
     if (!playing) return;
     pos = playbackPosition();
@@ -19224,7 +19335,9 @@ function start(t, end, what = "range", reset = t, plan = null) {
     update();
     raf = requestAnimationFrame(tick);
   }
-  tick();
+  if (!stretched) return begin(null);
+  prepareSlow(t, end, begin);
+  if (slowJob) sync();
 }
 function play() {
   if (playing) return pause();
@@ -19404,7 +19517,6 @@ function switchDisc(i, direction = 0, fromBeginning = false, previous = null) {
 }
 // Session-only bookmarks contain timeline coordinates, never audio or worker results.
 const practicePositions = new WeakMap();
-let temporaryRate = false;
 function practicePosition() {
   return { pos, a, b, zoom, offset, view, reference };
 }
@@ -19430,6 +19542,7 @@ function openTrack(i, fromBeginning = false, previous = null) {
   stop();
   if (i !== index) singOrigin = "home";
   if (temporaryRate && track !== tracks[i]) {
+    slowClip = null;
     rate = 1;
     temporaryRate = false;
   }
