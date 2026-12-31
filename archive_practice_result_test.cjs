@@ -23,8 +23,16 @@ function fixture(seconds) {
 async function exercise(p) {
   const result = p.locator('.feedback-page');
   const press = key => result.locator('[data-act=' + key + ']').first().click();
-  async function take(duration, kind) {
+  async function openArchiveImport() {
+    const fromPractice = await result.isVisible();
     await p.locator('header [data-act=import]').click();
+    const target = p.locator('#importTarget');
+    assert.equal(await target.locator('input:checked').inputValue(), fromPractice ? 'feedback' : 'home');
+    // This scenario deliberately enters practice via the archive and studio.
+    await target.locator('input[value=home]').check();
+  }
+  async function take(duration, kind) {
+    await openArchiveImport();
     await p.selectOption('#kind', kind);
     await p.setInputFiles('#choose', fixture(duration));
     await p.locator('#popup').waitFor({ state: 'hidden' });
@@ -58,8 +66,13 @@ async function exercise(p) {
   assert.equal(await p.locator('#rate').inputValue(), '0.75');
   assert(await result.locator('.result-rate').isVisible());
   await press('resultLoop');
+  await p.locator('body.running').waitFor();
   assert(!await p.locator('.toast').isVisible(), 'loop hint must not obscure the pitch trace');
-  assert.deepEqual(await p.evaluate(() => window.played), [5, 5, .75]);
+  const [first, length, speed] = await p.evaluate(() => window.played);
+  assert.equal(first, 0, 'the stretched buffer contains just the selected five seconds');
+  assert.equal(speed, 1);
+  assert(Math.abs(length * .75 - 5) <= 1 / 16000);
+  assert.equal(await result.locator('.times').innerText(), '00:05.00 – 00:10.00');
   await result.getByRole('button', {name:'暂停循环'}).click();
   assert.equal(await p.locator('body.running').count(), 0);
   assert(!await p.locator('footer').isVisible());
@@ -108,7 +121,7 @@ async function exercise(p) {
   for (let i = 0; i < input.length; i++) {
     sample.buffer.writeInt16LE(Math.round(30000 * input[i]), 44 + (80000 + i) * 2);
   }
-  await p.locator('header [data-act=import]').click();
+  await openArchiveImport();
   await p.setInputFiles('#choose', sample);
   await p.locator('#popup').waitFor({ state: 'hidden' });
   await p.locator('header [data-act=studio]').click();
