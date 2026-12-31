@@ -5239,6 +5239,7 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
 }
 .trace-seek time {
   position: absolute;
+  white-space: nowrap;
   z-index: 1;
   top: 5px;
   transform: translateX(-50%);
