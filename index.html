@@ -6487,6 +6487,59 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   margin-right: 8px;
 }
 .result-legend strong { color: var(--brand) }
+.trace-dips { fill: none; stroke: #ffde85; stroke-width: 7px }
+.trace-dip-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--mid);
+}
+.trace-dip-note span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #ffde85;
+}
+.trace-dip-note button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #ffde8540;
+  border-radius: 11px;
+  color: #ffde85;
+  white-space: nowrap;
+}
+.trace-dip-note button[data-raw=true] { background: #ffde8514 }
+.trace-dip-note [data-hear-dip] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffde8514;
+}
+.trace-dip-note [data-hear-dip]::before {
+  content: "";
+  border-block: 5px solid transparent;
+  border-left: 8px solid currentColor;
+}
+.trace-dip-note button:is(:hover, :focus-visible) { background: #ffde8529 }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .trace-dip-note button { transition: background-color .14s, transform .14s }
+  body:not(.quiet) .trace-dip-note button:active { transform: scale(.96) }
+}
+@media (max-width: 520px) {
+  .trace-dip-note { justify-content: space-between; gap: 6px; font-size: 13px }
+  .trace-dip-note button { padding-inline: 9px }
+}
+@media (max-width: 380px) {
+  .trace-dip-note { flex-wrap: wrap; justify-content: flex-start }
+  .trace-dip-note span { flex-basis: 100% }
+}
 .analysis-wait {
   display: grid;
   gap: 14px;
@@ -17990,7 +18043,7 @@ function words(force = false, time = pos) {
 }
 // The practice view shows the active selection only. Rechecked frame timestamps
 // and review positions already use the recording clock, including after a jump.
-function practiceTrace(d, host) {
+function practiceTrace(d, host, raw = false, dipIndex = 0) {
   // A short tail has no section report. Read its 100 Hz frame window
   // directly rather than scanning the whole recording to find the last note.
   const frames = d.short ? track.frames.slice(Math.floor(a * 100), Math.ceil(b * 100)) : d.frames;
@@ -18007,6 +18060,14 @@ function practiceTrace(d, host) {
       high = Math.max(high, n);
     }
   }
+  const dips = track.mode === "dry" && high - low >= 12 ? briefPitchDips(points) : [];
+  if (dips.length && !raw) {
+    // The cursor must also leave a gap. These points belong to this render.
+    for (const dip of dips)
+      for (let i = dip.start; i < dip.end; i++) points[i].n = null;
+    low = Infinity;
+    for (const p of points) if (p.n != null) low = Math.min(low, p.n);
+  }
   const middle = (low + high) / 2, extent = Math.max(10, high - low + 2);
   // Sample only the SVG, at its full 1000-unit viewBox density even on
   // narrow screens. Resizing needs no layout read, redraw or new analysis.
@@ -18019,24 +18080,92 @@ function practiceTrace(d, host) {
   }
   const row = d.reviews?.[0];
   const band = row ? `<rect x="${x(row.start)}" width="${x(row.end) - x(row.start)}" height="160" fill="currentColor" opacity=".15"/>` : "";
+  // A single SVG path keeps the markers cheap even in a long selection.
+  // The simplified view marks time only. The raw view shows each actual low.
+  let dots = "";
+  for (const { start, end } of dips) {
+    for (let i = start; i < (raw ? end : start + 1); i++) {
+      const y = raw ? 80 - (points[i].n - middle) * 160 / extent : 144;
+      dots += "M" + x(points[i].t).toFixed(1) + " " + y.toFixed(1) + "h.01";
+    }
+  }
+  const markers = dots ? `<path class="trace-dips" d="${dots}" vector-effect="non-scaling-stroke" stroke-linecap="round"/>` : "";
+  const dipLabel = () => dips.length === 1 ? "听黄点" : "听黄点 " + (dipIndex + 1) + "/" + dips.length;
+  const hint = dots ? `<div class="trace-dip-note">
+    <span id="dipHelp">${raw ? "低点太短，可能没测准。" : "黄点处可能没测准。"}</span>
+    <button data-hear-dip aria-describedby="dipHelp">${dipLabel()}</button>
+    <button data-raw="${raw}" aria-describedby="dipHelp">${raw ? "看简图" : "看原图"}</button>
+  </div>` : "";
   const curve = path.includes("L") ?
     `<svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="当前片段音高曲线">
-      ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
+      ${band}<path d="${path}" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>${markers}
     </svg>` : "<span>暂时看不清连续音高</span>";
   const interactive = path.includes("L");
   host.innerHTML = `<div class="result-legend"><span>${track.mode === "mix" ? "混合旋律 · 伴奏可能影响曲线" : "音高曲线 · 线越高，唱的音越高"}</span>
       ${row ? `<strong>重点听　${row.label}</strong>` : ""}</div>
     <div class="result-plot">${curve}
       ${interactive ? `<div class="trace-seek" role="slider" tabindex="0" aria-label="选择试听起点"
-        aria-valuemin="${a}" aria-valuemax="${Math.max(a,b-.01)}" aria-valuenow="${a}" aria-describedby="traceKeys">
+        aria-valuemin="${a}" aria-valuemax="${Math.max(a,b-.01)}" aria-valuenow="${a}" aria-describedby="traceKeys${hint ? " dipHelp" : ""}">
         <div class="trace-wash"></div><time class="num" aria-hidden="true" hidden></time>
       </div>` : ""}
       <i hidden aria-hidden="true"><b hidden></b></i></div>
     <div class="result-scale num"><span>${tm(a, 1)}</span>
       ${interactive ? '<span class="trace-tip">点曲线，从这里听</span>' : `<span>${tm((a+b)/2, 1)}</span>`}
       <span>${tm(b, 1)}</span></div>
-    ${interactive ? '<span hidden id="traceKeys">用左右方向键选位置，按回车试听，空格暂停，退出键取消。</span>' : ""}`;
+    ${interactive ? '<span hidden id="traceKeys">用左右方向键选位置，按回车试听，空格暂停，退出键取消。</span>' : ""}${hint}`;
+  if (hint) {
+    const id = version, hear = host.querySelector("[data-hear-dip]");
+    hear.onclick = event => {
+      event.stopPropagation();
+      if (version !== id || !hear.isConnected || page !== "feedback" || modal().open || $("#cover")?.open) return;
+      // Replay a little context without selecting a new range. Two low
+      // frames in the same drop still count as just one place to hear.
+      const t = points[dips[dipIndex].start].t;
+      start(Math.max(a, t - .6), Math.min(b, t + .8), "spot", a);
+      if (dips.length > 1) {
+        dipIndex = (dipIndex + 1) % dips.length;
+        hear.textContent = dipLabel();
+      }
+    };
+    host.querySelector("[data-raw]").onclick = event => {
+      event.stopPropagation();
+      practiceTrace(d, host, !raw, dipIndex);
+      host.querySelector("[data-raw]").focus({ preventScroll: true });
+    };
+  }
   bindTrace(host, points, n => 50 - (n - middle) * 100 / extent);
+}
+
+// A 10–20 ms dip at a transition can be a tracker artefact. Only flag
+// isolated drops of at least an octave between two steady 40 ms shoulders.
+// This is a display hint. Never repair a frequency or edit the source frames.
+function briefPitchDips(points) {
+  const dips = [];
+  function steady(i, step) {
+    const n = points[i].n;
+    for (let k = 1; k < 4; k++) {
+      const v = points[i + k * step].n;
+      if (v == null || Math.abs(n - v) > 1) return false;
+    }
+    return true;
+  }
+  for (let i = 4; i + 4 < points.length; i++) {
+    const left = points[i - 1].n, low = points[i].n;
+    if (left == null || low == null || left - low < 12) continue;
+    let end = i + 1;
+    if (points[end].n != null && left - points[end].n >= 12) end++;
+    if (end + 3 >= points.length) break;
+    const right = points[end].n;
+    if (right == null || right - Math.max(low, points[end - 1].n) < 12 ||
+        !steady(i - 1, -1) || !steady(end, 1)) continue;
+    // Don't infer a short event across a missing frame or a time gap.
+    let adjacent = true;
+    for (let j = i - 3; j <= end + 3; j++) {
+      if (Math.abs(points[j].t - points[j - 1].t - .01) > .0001) adjacent = false;
+    }
+    if (adjacent) dips.push({ start: i, end });
+  }
+  return dips;
 }
 
 // One cursor per mounted chart. The main player's clock remains the only
