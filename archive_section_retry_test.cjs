@@ -43,7 +43,9 @@ function fixture(seconds = 4) {
         const receive = this.onmessage;
         this.onmessage = e => {
           if (!failure || !e.data.out) return receive(e);
-          const out = { ...e.data.out, [failure]:failure === 'mode' ? 'dry' : 'take-0' };
+          const out = { ...e.data.out };
+          if (failure === 'frames') out.frames = out.frames.slice(0, 1);
+          else out[failure] = failure === 'mode' ? 'dry' : 'take-0';
           receive({data:{out}});
         };
         return post.call(this,m,...args);
@@ -58,12 +60,17 @@ function fixture(seconds = 4) {
     const original=await el('.result-source').innerText();
     await click('[data-act=resultListen]');
     await el('body.running').waitFor();
+    await page.evaluate(() => window.failure='frames');
+    await click(retry);
+    await el(retry).waitFor();
+    assert.match(await el('.result-top h1').innerText(),/没能分析/);
+    assert.equal(await el('.result-source').innerText(),original);
     await page.evaluate(() => window.failure=null);
     await click(retry);
     await el('.result-actions [data-act=resultLoop]').waitFor();
     assert(!await el('body.running').count());
     assert.equal(await el('.result-source').innerText(),original);
-    assert.deepEqual(await page.evaluate(() => requests),[['take-3',0,64000,'dry'],['take-3',0,64000,'dry']]);
+    assert.deepEqual(await page.evaluate(() => requests),Array(3).fill(['take-3',0,64000,'dry']));
     await page.setViewportSize({width:320,height:640});
     await click('header [data-act=cover]');
     await click('#startImport');
@@ -79,7 +86,7 @@ function fixture(seconds = 4) {
     await el('.digest [data-act=detail]').waitFor();
     assert.doesNotMatch(await el('.digest').innerText(), /没能分析/);
     assert.deepEqual(await page.evaluate(() => requests.slice(-2)),[['take-4',0,80000,'mix'],['take-4',0,80000,'mix']]);
-    console.log('PASS wrong source and mode, retry with the same samples, recovery on the feedback page and studio');
+    console.log('PASS wrong source, frames and mode, retry with the same samples, recovery on the feedback page and studio');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
