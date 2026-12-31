@@ -3287,28 +3287,36 @@ function bindGraph() {
   };
   let scroll = null;
   over.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0 || scroll) return;
     over.setPointerCapture(e.pointerId);
-    scroll = { x: e.clientX, l: offset };
+    scroll = { id: e.pointerId, x: e.clientX, l: offset, dragged: false };
   };
   over.onpointermove = (e) => {
-    if (!scroll) return;
-    if (Math.abs(e.clientX - scroll.x) > 3) {
-      if (playing) pause();
-      offset = scroll.l + ((e.clientX - scroll.x) * track.len) / over.clientWidth;
-      redraw();
-    }
+    if (scroll?.id !== e.pointerId) return;
+    const dx = e.clientX - scroll.x;
+    if (!scroll.dragged && Math.abs(dx) <= 3) return;
+    // A drag stays a drag even at a clamped edge or on returning to the start.
+    scroll.dragged = true;
+    const next = clamp(scroll.l + dx * track.len / over.clientWidth, 0, Math.max(0, track.len - span()));
+    if (next === offset) return;
+    if (playing) pause();
+    offset = next;
+    redraw();
   };
   over.onpointerup = (e) => {
-    if (!scroll) return;
-    if (Math.abs(e.clientX - scroll.x) <= 3) {
-      let t = ((e.clientX - over.getBoundingClientRect().left) / over.clientWidth) * track.len;
+    if (scroll?.id !== e.pointerId) return;
+    const tap = !scroll.dragged && Math.abs(e.clientX - scroll.x) <= 3;
+    scroll = null;
+    if (tap) {
+      const t = ((e.clientX - over.getBoundingClientRect().left) / over.clientWidth) * track.len;
       offset = t - span() / 2;
       redraw();
       seek(t);
     }
-    scroll = null;
   };
-  over.onpointercancel = () => (scroll = null);
+  over.onpointercancel = over.onlostpointercapture = (e) => {
+    if (scroll?.id === e.pointerId) scroll = null;
+  };
 }
 function exportFile() {
   if (!report) {
