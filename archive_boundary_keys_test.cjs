@@ -58,6 +58,41 @@ const { chromium } = require("playwright");
     assert.equal(await start.getAttribute("aria-valuemin"), "0.00");
     await page.locator(".chart").press("ArrowRight");
     assert.equal(await times(), "00:05.00 – 00:10.00");
+    await page.waitForSelector(".digest [data-act=detail]");
+    await page.evaluate(() => {
+      window.regions = [];
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function(data, ...rest) {
+        if (data.recheck) {
+          regions.push([data.first, data.x.length]);
+          // The next key must retire even a partially completed check.
+          this.dispatchEvent(new MessageEvent("message", { data: { p: .47 } }));
+        }
+        return post.call(this, data, ...rest);
+      };
+    });
+    const repeat = (edge, key, undo = false) => edge.evaluate((button, [key, undo]) => {
+      button.focus();
+      regions.length = 0;
+      for (let i = 0; i < 30; i++) {
+        button.dispatchEvent(new KeyboardEvent("keydown", { key, repeat: i > 0, bubbles: true, cancelable: true }));
+      }
+      const result = [regions.length, button.getAttribute("aria-valuenow"),
+        document.querySelector(".analysis-wait [role=progressbar]")?.getAttribute("aria-valuenow")];
+      if (undo) document.querySelector("[data-act=undoSelection]").click();
+      return result;
+    }, [key, undo]);
+    const jobs = () => page.evaluate(() => regions);
+    assert.deepEqual(await repeat(start, "ArrowRight"), [1, "5.30", null]);
+    assert.ok(await active(start));
+    assert.equal(await times(), "00:05.30 – 00:10.00");
+    await page.waitForSelector(".digest [data-act=detail]");
+    assert.deepEqual(await jobs(), [[80160, 79840], [84800, 75200]]);
+    assert.deepEqual(await repeat(end, "ArrowLeft", true), [1, "9.70", null]);
+    await page.waitForSelector(".digest [data-act=detail]");
+    assert.equal(await times(), "00:05.30 – 00:09.71");
+    await page.waitForTimeout(200); // No delayed job from the undone key burst.
+    assert.deepEqual(await jobs(), [[84800, 75040], [84800, 70560]]);
     assert.deepEqual(errors, []);
     console.log("PASS #155");
   } finally {
