@@ -14,6 +14,7 @@ function queue(size, random) {
   const tracks = Array.from({ length: size }, () => ({ len: 8 }));
   const p = {
     tracks, index: 0, page: 'home', Math: Object.assign(Object.create(Math), { random }),
+    rate: 1, temporaryRate: false, slowClip: null,
     dismissPhrases: null, track: tracks[0], redraw() {}, syncScope() {}, stop() {}, isDemo: () => false, span: () => 5, paint() {}, checkSelection() {},
     ic() {}, $: key => key === ".replaySelection" ? null : ({ setAttribute() {} }), start() {}, modal: () => ({ open: false })
   };
@@ -41,6 +42,21 @@ for (const fixed of [0, .37, .54, .999]) {
     last = picks[4];
   }
 }
+const slow = queue(3, () => 0);
+slow.temporaryRate = true;
+slow.rate = .75;
+slow.slowClip = {pcm: slow.track};
+slow.openTrack(0);
+assert.equal(slow.rate, .75);
+assert.equal(slow.slowClip.pcm, slow.track, 'same take keeps the practice preview');
+slow.advance();
+assert.equal(slow.rate, 1);
+assert.equal(slow.temporaryRate, false);
+assert.equal(slow.slowClip, null, 'a new track releases the previous preview');
+slow.rate = .5;
+slow.advance();
+assert.equal(slow.rate, .5, 'explicit player speed survives the queue');
+
 const manual = queue(4, () => 0);
 manual.playTrack(2);
 manual.playTrack(0);
