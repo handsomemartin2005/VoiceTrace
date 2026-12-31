@@ -3798,6 +3798,17 @@ async function startQuickRecording(retry = false, lesson = false) {
         capture.setAttribute("data-ending", "");
         status.textContent = "快到时间了，录完会自动分析。";
       }
+      // A live track can temporarily stop supplying data. Its last samples
+      // are not evidence of a quiet singer (or of a signal still arriving).
+      if (mic.muted) {
+        meter.value = 0;
+        inputState("muted", "麦克风没信号，请检查设备");
+        return;
+      }
+      if (capture.dataset.input === "muted") {
+        lastSound = now;
+        inputState("ready", "输入已恢复，唱一句试试");
+      }
       analyser.getFloatTimeDomainData(samples);
       let peak = 0;
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));

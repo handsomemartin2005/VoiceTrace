@@ -4300,7 +4300,8 @@ dialog .drop.dragging .dropHint {
 .quickCapture:is([data-input=signal], [data-input=processing]) .quickMic { background: var(--mint) }
 .quickCapture:is([data-input=signal], [data-input=processing]) progress { accent-color: var(--mint) }
 .quickCapture[data-input=signal] .micHint { color: var(--mint) }
-.quickCapture[data-input=quiet] .micHint, .quickCapture[data-ending] .micLeft { color: var(--gold) }
+.quickCapture:is([data-input=quiet], [data-input=muted]) .micHint, .quickCapture[data-ending] .micLeft { color: var(--gold) }
+.quickCapture[data-input=muted] .quickMic { background: var(--gold) }
 @media (prefers-reduced-motion: no-preference) {
   body:not(.quiet) .quickCapture[data-input=signal] .quickMic::after {
     content: ""; pointer-events: none; position: absolute; inset: 0;
@@ -20873,6 +20874,17 @@ async function startQuickRecording(retry = false, lesson = false) {
       if (remaining <= 5 && !capture.hasAttribute("data-ending")) {
         capture.setAttribute("data-ending", "");
         status.textContent = "快到时间了，录完会自动分析。";
+      }
+      // A live track can temporarily stop supplying data. Its last samples
+      // are not evidence of a quiet singer (or of a signal still arriving).
+      if (mic.muted) {
+        meter.value = 0;
+        inputState("muted", "麦克风没信号，请检查设备");
+        return;
+      }
+      if (capture.dataset.input === "muted") {
+        lastSound = now;
+        inputState("ready", "输入已恢复，唱一句试试");
       }
       analyser.getFloatTimeDomainData(samples);
       let peak = 0;
