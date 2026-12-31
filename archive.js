@@ -4298,7 +4298,7 @@ function retryChange(match) {
   const delta = retrySpeed(match);
   const tempo = delta ? (delta > 0 ? "这遍唱得更快" : "这遍唱得更慢") : "两遍速度接近";
   const pitch = match.transpose;
-  return tempo + (pitch ? (pitch > 0 ? "，整体唱得更高" : "，整体唱得更低") : "，音高也差不多");
+  return tempo + (pitch ? (pitch > 0 ? "，整体唱得更高" : "，整体唱得更低") : "，整体音高接近");
 }
 function retryDialog(result) {
   const { before, after, match, message } = result;
@@ -4306,20 +4306,24 @@ function retryDialog(result) {
     ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
   pop("对比两遍", `<section class="retry-listen">
     <h3>${esc(message)}</h3>
-    <p>${match ? "只比两遍能对上的音。哪一遍更像你想唱的样子？" :
+    <p>${match ? `两遍对上了 ${match.matchedNotes} 个音。<span class="retry-limit">只跟上一遍比，没法判断哪遍更准。</span>` :
       "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
     <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
     <div class="retry-sequence">
       <span role="status">${match ? "上一次 → 这一次" : "点上面任意一遍回听"}</span>
       <button class="retry-transport" type="button"></button>
     </div>
-    ${match ? `<label>这遍想试什么？
+    ${match ? `<label>这遍想怎么唱？
       <select><option value="0">先听听变化</option><option value="-1">唱慢一点</option>
       <option value="1">唱快一点</option><option value="2">唱高一点</option><option value="-2">唱低一点</option></select></label>
-      <p class="retry-goal" aria-live="polite"></p>
-      <details><summary>查看比较依据</summary>
-        <p>对上了 ${match.matchedNotes} 个音。这次速度约为上次的 ${Math.round(match.rate * 100)}%，整体音高变化 ${match.transpose > 0 ? "+" : ""}${match.transpose} 个半音。</p>
-        <p>速度变化取整后不足 3% 时显示为接近。去掉整体升降后，逐音音高差的绝对值中位数约为 ${match.medianAbsCents} 音分。只以上一遍作对照，无法判断哪一遍更准。</p>
+      <p class="retry-goal" aria-live="polite" aria-atomic="true"></p>
+      <details><summary>查看对比数据</summary>
+        <dl class="retry-values">
+          <div><dt>这遍的速度</dt><dd>${Math.round(match.rate * 100)}%</dd></div>
+          <div><dt>整体升降估计</dt><dd>${match.transpose > 0 ? "+" : ""}${match.transpose} 个半音</dd></div>
+        </dl>
+        <p>上次速度算 100%。变化取整后不到 3% 就显示接近。音高按整半音估算，细小变化可能看不出来。</p>
+        <p>扣除整句升降，把每个音相差的大小从小到大排，中位数约为 <b>${match.medianAbsCents} 音分</b>。即使是 0，个别音也可能有变化。100 音分等于 1 个半音。</p>
       </details>` : ""}
   </section>`);
   const panel = $(".retry-listen");
@@ -4430,13 +4434,24 @@ function retryDialog(result) {
   goal.onchange = () => {
     result.goal = goal.value;
     const target = Number(goal.value);
-    const direction = Math.abs(target) === 2 ? match.transpose : retrySpeed(match);
-    panel.querySelector(".retry-goal").textContent = !target ? "听听两遍的开头和收尾，哪一遍更自然？" :
-      !direction ? "这两遍在这一点上接近，暂时看不出变化。" :
-      direction * target > 0 ? "和你想试的方向一致。再听听唱起来是否自然。" :
-      "这次的变化方向相反。可以只练这一句，再试一次。";
+    const pitch = Math.abs(target) === 2;
+    const direction = pitch ? match.transpose : retrySpeed(match);
+    const title = document.createElement("strong");
+    title.textContent = !target ? "先听开头和结尾" :
+      !direction ? (pitch ? "整体音高接近" : "两遍速度接近") :
+      direction * target > 0 ? "和目标方向一致" : "和目标方向相反";
+    const tip = !target ? "连听两遍，哪一遍听起来更自然？" :
+      pitch ? `挑同一个字，听听哪遍唱得更${target > 0 ? "高" : "低"}。` :
+      `听相邻两个字，哪遍${target > 0 ? "跟得更紧" : "隔得更久"}？`;
+    panel.querySelector(".retry-goal").replaceChildren(title, tip);
   };
   goal.onchange();
+  const details = panel.querySelector("details");
+  details.ontoggle = () => {
+    // In a short dialog the summary can sit at the very bottom of the screen.
+    if (details.open && details.isConnected && modal().open)
+      details.scrollIntoView({ block: "nearest" });
+  };
 }
 
 // Validate only the existing worker contract. A frame can extend less than

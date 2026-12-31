@@ -46,6 +46,21 @@ assert.equal(slower.medianAbsCents,0);
 assert.equal(slower.rate,1/1.2);
 assert.equal(slower.comparedSeconds,4.8);
 
+// A zero median can hide local changes. The whole-semitone estimate is coarse.
+const changed = frames({notes:anchors.map((n,i)=>n+[0,0,-.7,0,-.7,0,.7,0][i])});
+const mixed = compare(zero,changed);
+assert.equal(mixed.matchedNotes,8);
+assert.equal(mixed.transpose,0);
+assert.equal(mixed.medianAbsCents,0);
+const candidate = worker.alignMelody(zero,changed)[0];
+const details = worker.compareMelody(zero,changed,candidate,{mode:'relative'});
+assert.equal(details.rows.filter(r=>Math.abs(r.cents)===70).length,3);
+for(const [shift,whole,residual] of [[.46,0,46],[.52,1,48]]){
+  const near = compare(zero,frames({shift}));
+  assert.equal(near.transpose,whole);
+  assert.equal(near.medianAbsCents,residual);
+}
+
 // No locations or measurements may leak from an earlier successful match.
 function unavailable(a,b,status='insufficient'){
   const out=compare(a,b);
