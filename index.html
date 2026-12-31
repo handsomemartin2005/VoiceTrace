@@ -22771,7 +22771,7 @@ const focusTrail = [];
 function keyboardAction(key, trigger) {
   if (key === page) return;
   const from = page;
-  const scope = ["header", ".tabs", ".albumtop", ".actions", ".lyTop", "footer"]
+  const scope = ["header", ".tabs", ".albumtop", ".actions", ".result-actions", ".result-more", ".lyTop", "footer"]
     .find(s => trigger.closest(s));
   const action = trigger.dataset.act;
   const selector = action && (scope || "") + ' [data-act="' + action + '"]';
