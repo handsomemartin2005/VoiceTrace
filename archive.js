@@ -3693,6 +3693,7 @@ async function startQuickRecording(retry = false, lesson = false) {
   const clock = capture.querySelector("time"), meter = capture.querySelector("progress");
   const info = capture.querySelector(".micInfo"), hint = capture.querySelector(".micHint");
   const left = capture.querySelector(".micLeft");
+  const micIcon = capture.querySelector(".quickMic");
   const inputState = (name, message) => {
     if (capture.dataset.input === name) return;
     capture.dataset.input = name;
@@ -3824,7 +3825,11 @@ async function startQuickRecording(retry = false, lesson = false) {
       analyser.getFloatTimeDomainData(samples);
       let peak = 0;
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-      meter.value = peak;
+      // Display the latest peak on a -60..0 dBFS scale. A quiet but
+      // detectable input would otherwise fill less than one pixel.
+      const level = peak > 0 ? clamp(1 + Math.log10(peak) / 3, 0, 1) : 0;
+      meter.value = level;
+      micIcon.style.setProperty("--mic-level", level.toFixed(2));
       // A level indicator only. Wait through natural gaps between syllables.
       if (peak >= .003) {
         lastSound = now;
