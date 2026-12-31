@@ -17955,7 +17955,9 @@ function words(force = false, time = pos) {
 // The practice view shows the active selection only. Rechecked frame timestamps
 // and review positions already use the recording clock, including after a jump.
 function practiceTrace(d, host) {
-  const frames = d.short ? track.frames : d.frames;
+  // A short tail has no section report. Read its 100 Hz frame window
+  // directly rather than scanning the whole recording to find the last note.
+  const frames = d.short ? track.frames.slice(Math.floor(a * 100), Math.ceil(b * 100)) : d.frames;
   if (!frames) return "";
   const points = [], x = t => (t - a) * 1000 / (b - a);
   let low = Infinity, high = -Infinity;
@@ -17970,14 +17972,14 @@ function practiceTrace(d, host) {
     }
   }
   const middle = (low + high) / 2, extent = Math.max(10, high - low + 2);
-  let path = "", last = null;
-  for (const p of points) {
-    const connect = p.n != null && last != null && Math.abs(last - p.n) < 5;
-    if (p.n != null) {
-      path += (connect ? "L" : "M") + x(p.t).toFixed(1) + " " +
-        (80 - (p.n - middle) * 160 / extent).toFixed(1);
-    }
-    last = p.n;
+  // Sample only the SVG, at its full 1000-unit viewBox density even on
+  // narrow screens. Resizing needs no layout read, redraw or new analysis.
+  const density = Math.max(1, devicePixelRatio || 1);
+  const plotted = traceColumns(points, t => x(t) * density, p => p.n, true);
+  let path = "";
+  for (const p of plotted) {
+    path += (p.move ? "M" : "L") + x(p.t).toFixed(1) + " " +
+      (80 - (p.value - middle) * 160 / extent).toFixed(1);
   }
   const row = d.reviews?.[0];
   const band = row ? `<rect x="${x(row.start)}" width="${x(row.end) - x(row.start)}" height="160" fill="currentColor" opacity=".15"/>` : "";
@@ -19722,6 +19724,14 @@ function overview() {
 // Keep first, last and both extrema per physical pixel, in time order.
 // Decide gaps from adjacent *original* frames, even inside one pixel.
 function tracePoints(dots, pitchMode, pixel) {
+  return traceColumns(dots, pixel, frame => {
+    if (!pitchMode) return frame.db;
+    if (frame.f < 45 || frame.f > 1750 || frame.conf < .35) return null;
+    return midi(frame.f);
+  }, pitchMode);
+}
+
+function traceColumns(dots, pixel, read, pitchMode) {
   const points = [];
   let first, last, low, high, column, previous;
   function flush() {
@@ -19736,8 +19746,8 @@ function tracePoints(dots, pitchMode, pixel) {
     first = null;
   }
   for (const frame of dots) {
-    const value = pitchMode ? midi(frame.f) : frame.db;
-    if (!Number.isFinite(value) || (pitchMode && (frame.f < 45 || frame.f > 1750 || frame.conf < .35))) {
+    const value = read(frame);
+    if (!Number.isFinite(value)) {
       previous = null;
       continue;
     }
