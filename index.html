@@ -19629,7 +19629,7 @@ function restoreSelection(back) {
   const [left, right] = from.pop();
   choose(left, right, false, true, false);
 }
-function choose(l, r, audio = false, center = true, remember = true, wheelEdit = false) {
+function choose(l, r, audio = false, center = true, remember = true, deferCheck = false) {
   if (browseLine !== null) browseTo(null);
   showQueueSelection("");
   if (rounds) audio = false;
@@ -19647,7 +19647,7 @@ function choose(l, r, audio = false, center = true, remember = true, wheelEdit =
   b = right;
   pos = a;
   if (center) offset = (a + b - span()) / 2;
-  checkSelection(wheelEdit);
+  checkSelection(deferCheck);
   readout();
   redraw();
   sync();
@@ -19682,17 +19682,19 @@ const cueNames = new Map([
   ["pitch.vibrato", ["颤音", "颤音"]],
 ]);
 let currentCues = [];
-let wheelCheck;
+let pendingCheck;
 function checkSelection(defer = false) {
-  clearTimeout(wheelCheck);
+  clearTimeout(pendingCheck);
   currentCues = [];
   if (defer && b - a >= 1) {
-    // Invalidate immediately. Copy samples and start a worker only after
-    // the wheel settles. Every non-wheel selection clears this timer too.
+    // Discard the previous range and its progress immediately. Copy the
+    // samples only after the wheel or repeated boundary keys settle.
     const expected = ++version, take = track;
+    if (sectionWait) clearTimeout(sectionWait.timer);
+    sectionWait = null;
     worker?.terminate();
     worker = report = null;
-    wheelCheck = setTimeout(() => {
+    pendingCheck = setTimeout(() => {
       if (version === expected && track === take) checkSelection();
     }, 120);
     return;
@@ -20205,7 +20207,7 @@ function bindGraph() {
       const next = clamp(value, min, max);
       if (Math.abs(next - t) < 1 / 32000) return;
       if (next < geo.lo || next > geo.hi) offset = next - span() / 2;
-      choose(start ? next : a, start ? b : next, false, false);
+      choose(start ? next : a, start ? b : next, false, false, true, e.repeat);
     };
   }
   let chart = $(".chart"),
