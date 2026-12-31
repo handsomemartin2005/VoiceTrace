@@ -4421,11 +4421,11 @@ function retryDialog(result) {
   const match = slide ? null : pair;
   const clip = (n, title, part) => `<button class="btn" data-replay="${n}">
     ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
-  pop("对比两遍", `<section class="retry-listen">
+  pop(pair ? "对比两遍" : "分别回听", `<section class="retry-listen">
     <h3>${esc(message)}</h3>
     <p>${match ? `两遍对上了 ${match.matchedNotes} 个音。<span class="retry-limit">只跟上一遍比，没法判断哪遍更准。</span>` :
       slide ? "声音一直在滑，没法靠它判断快慢。连听两遍，哪遍滑得更顺？" :
-      "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
+      "先听上一次，再听这一次。留意结尾，哪一遍听起来更自然？"}</p>
     <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
     <div class="retry-sequence">
       <span role="status">${pair ? "上一次 → 这一次" : "点上面任意一遍回听"}</span>
@@ -4653,7 +4653,7 @@ function compareRetryClips(before, after, done) {
       if (!out) return finish(failure);
       if (!match) {
         if (out.status === "ambiguous") return finish("有几处旋律相似。试着只唱一次这一句");
-        if (out.status === "insufficient") return finish("没找到足够多能对上的音。试着从同一个字开始唱完整一句");
+        if (out.status === "insufficient") return finish("两遍没能自动对上。选一句有高有低的，从同一处开始哼两遍试试");
         if (!validRetryMatch(out, before, after)) return finish(failure);
         match = out;
         clips = [retrySlice(before.take, out.previousStart, out.previousEnd), retrySlice(after.take, out.start, out.end)];
@@ -4747,10 +4747,10 @@ function showRetry() {
     pair.result = result;
     card.querySelector("strong").textContent = result.message;
     const button = card.querySelector("button");
+    if (!result.match) button.innerHTML = ic("head") + "分别回听";
     button.disabled = false;
     const status = card.querySelector("[role=status]");
     if (result.retryable) {
-      button.innerHTML = ic("head") + "分别回听";
       const again = document.createElement("button");
       again.className = "btn retry-again";
       again.innerHTML = ic("repeat") + "重新对比";
