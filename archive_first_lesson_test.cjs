@@ -82,6 +82,42 @@ function silentClip() {
     assert.deepEqual(await sound(), []);
     assert.deepEqual(await current(), original);
 
+    // A muted lesson should explain the silence before the first play.
+    // Step changes and closing must not silently restore or start audio.
+    const slider = el('footer #vol');
+    const mute = () => slider.evaluate(v => {
+      for (const value of [.37, 0]) {
+        v.value = value;
+        v.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await mute();
+    await open();
+    await button('下一步').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await slider.inputValue(), '0');
+    assert.deepEqual(await sound(), []);
+    const labels = ['听这 5 秒', '听最后一秒', '循环练这句'];
+    for (const [step, width, height] of [[0, 1366, 768], [1, 320, 568], [2, 568, 320]]) {
+      await page.setViewportSize({ width, height });
+      await mute();
+      await open();
+      for (let i = 0; i < step; i++) await button('下一步').click();
+      assert.match(await dialog.getByRole('status').innerText(), /静音/);
+      assert.equal(await button('恢复到 37%').count(), 1);
+      assert.ok(await dialog.evaluate(d => d.scrollHeight <= d.clientHeight && d.scrollWidth <= d.clientWidth));
+      assert.equal(await slider.inputValue(), '0');
+      await page.keyboard.press('Enter');
+      assert.equal(await slider.inputValue(), '0.37');
+      assert.deepEqual(await sound(), []);
+      assert.equal(await button(labels[step]).evaluate(b => b === document.activeElement), true);
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await sound(), [[step === 1 ? 1 : 5, step === 2, true]]);
+      await page.keyboard.press('Escape');
+      assert.deepEqual(await sound(), []);
+      assert.deepEqual(await current(), original);
+    }
+
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     for (const [width, height] of [[320, 568], [390, 844], [844, 390], [568, 320]]) {
       await page.setViewportSize({ width, height });
