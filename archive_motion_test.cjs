@@ -22,18 +22,30 @@ const { chromium } = require("playwright");
       await page.waitForSelector(".specs");
     };
     const control = key => page.locator('[data-act="' + key + '"]').first();
+    // Observe the native transition at ready, even if a busy renderer drops frames.
+    await page.addInitScript(() => {
+      const transition = document.startViewTransition.bind(document);
+      document.startViewTransition = update => {
+        const next = transition(update);
+        window.motionGroups = next.ready.then(() => document.getAnimations()
+          .map(a => a.effect?.pseudoElement).filter(Boolean), () => []);
+        return next;
+      };
+    });
     await open();
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto(pathToFileURL(join(__dirname, "index.html")).href + "#cover");
     const screen = name => page.waitForFunction(key => document.body.dataset.screen === key, name);
-    const movingRecord = async () => {
-      await page.waitForFunction(() => document.getAnimations().some(a =>
-        a.effect.pseudoElement?.includes("view-transition-group(vt-record)")), null, { timeout: 3000 });
+    const moving = async (...names) => {
+      const groups = await page.evaluate(() => window.motionGroups);
+      assert(groups, 'expected a fresh page transition');
+      for (const name of names) assert(groups.includes("::view-transition-group(vt-" + name + ")"), name);
+      await page.evaluate(() => { window.motionGroups = null; });
     };
     const settle = () => page.waitForFunction(() => !document.getAnimations().some(a =>
       a.effect?.pseudoElement?.includes("view-transition") && a.playState === "running"));
     await page.locator("#enterArchive").click();
-    await movingRecord();
+    await moving("record");
     await settle();
     assert.equal(await page.locator("#cover").count(), 0);
     await page.evaluate(() => {
@@ -45,13 +57,24 @@ const { chromium } = require("playwright");
       };
     });
     await control("play").click();
-    for (const name of ["studio", "home"]) {
+    const move = async (name, ...extra) => {
       await control(name).click();
       await screen(name);
-      await movingRecord();
+      await moving("wave", "player", ...extra);
       await settle();
       assert.equal(await page.locator("footer .play").count(), 1);
-    }
+    };
+    // Beginner mode hides album art. Both layouts share the waveform and player.
+    await move("studio");
+    assert.equal(await page.locator(".albumtop .album").isVisible(), false);
+    await move("home");
+    await move("studio");
+    await page.locator('[data-layout="pro"]').click();
+    assert(await page.locator(".albumtop .album").isVisible());
+    await move("home", "record");
+    await move("studio", "record");
+    await page.locator('[data-layout="beginner"]').click();
+    await move("home");
     for (const name of ["studio", "home", "studio"]) {
       await control(name).click();
       await screen(name);

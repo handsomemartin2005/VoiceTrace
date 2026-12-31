@@ -4721,6 +4721,22 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   font-weight: normal;
 }
 .retry-summary small { color: var(--brand); margin-bottom: 3px }
+.retry-summary[data-overlap] small { color: var(--mint) }
+.retry-summary[data-overlap] ~ .result-card .trace-seek::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0 var(--match-right) 0 var(--match-left);
+  border-inline: 1px dashed #81e6cb80;
+  border-bottom: 3px solid var(--mint);
+  background: linear-gradient(#6cdbbf04, #6cdbbf18);
+  border-radius: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-summary[data-overlap] ~ .result-card .trace-seek::before {
+    animation: retry-reveal .22s ease-out;
+  }
+}
 .retry-listen label { margin: 16px 0 8px; border-top: 1px solid var(--hair); padding-top: 14px }
 .retry-listen .btn { flex: 1 1 170px; padding: 12px 8px; text-align: start }
 .retry-listen .btn small { margin-top: 5px }
@@ -4762,6 +4778,7 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
   color: #28190e;
 }
 .retry-transport[hidden] { display: none }
+.retry-transport[data-act=unmuteRetry] { background: var(--mint); color: var(--base) }
 .retry-transport[data-act=stopRetry] {
   color: var(--ink);
   border: 1px solid var(--border);
@@ -4783,6 +4800,7 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 }
 @keyframes retry-reveal { from { opacity: .35 } }
 .retry-summary .btn { border-radius: 11px }
+.retry-summary .retry-again { color: var(--mint); background: #6cdbbf12; border-color: #6cdbbf66 }
 .retry-summary.matched .btn:first-of-type {
   background: #ffac7419; border-color: #ffac7466; color: var(--ink);
 }
@@ -4878,6 +4896,23 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .pick-actions .ic { width: 16px }
 .pick-actions button:first-child { background: var(--brand); color: #271613; font-weight: 650 }
 .pick-actions button:hover { filter: brightness(1.12) }
+.local-result .practice-pick {
+  background: linear-gradient(112deg, #6cdbbf16, #6cdbbf05), var(--bg);
+  border-color: #6cdbbf38;
+}
+.local-result .pick-heading strong { display: inline-flex; align-items: center; gap: 6px }
+.local-result .practice-pick :is(.num, .ic) { color: var(--mint) }
+.local-result .pick-actions button:first-child {
+  background: #6cdbbf14;
+  border: 1px solid #6cdbbf66;
+  color: var(--mint);
+}
+.local-result .pick-actions button.listening { background: var(--mint); color: var(--base) }
+.local-result .pick-actions button.listening .ic { color: inherit }
+@keyframes pick-reveal { from { opacity: .35 } to { opacity: 1 } }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .local-result .practice-pick:has(.pick-actions) { animation: pick-reveal .22s ease-out }
+}
 @media (max-width: 650px) {
   .practice-pick { padding: 10px; margin: 10px 0 12px }
   .pick-actions { width: 100% }
