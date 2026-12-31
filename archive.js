@@ -4319,6 +4319,26 @@ function pickRetryPhrase(before) {
 function retryRange(clip) {
   return tm(clip.first / 16000, 1) + " – " + tm(clip.last / 16000, 1);
 }
+// Guard the wording, not the alignment. One uninterrupted sweep can be
+// segmented into many anchors even though there are no distinct onsets.
+// Require an entire reliable 10 ms grid, at least a half-octave of travel,
+// no 20-cent jumps and motion in the same direction in every 80 ms window.
+function retrySlide({ frames, metrics }, part) {
+  if (!Array.isArray(frames) || frames.length < 100 || metrics?.voicedFrames !== frames.length ||
+      frames.length !== Math.ceil((part.last - part.first) / 160)) return 0;
+  const step = (a, b) => 12 * Math.log2(b?.f / a?.f);
+  const span = step(frames[0], frames.at(-1));
+  if (!(Math.abs(span) >= 6)) return 0;
+  const direction = Math.sign(span);
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    if (f?.t !== (part.first + i * 160) / 16000 || !Number.isFinite(f.f) ||
+        f.f <= 0 || f.octaveUncertain || f.valid === false) return 0;
+    if (i && Math.abs(step(frames[i - 1], f)) > .2) return 0;
+    if (i >= 8 && step(frames[i - 8], f) * direction < .08) return 0;
+  }
+  return direction;
+}
 function retrySpeed(match) {
   // Keep very small timing differences out of the directional cue.
   const delta = Math.round((match.rate - 1) * 100);
@@ -4331,16 +4351,19 @@ function retryChange(match) {
   return tempo + (pitch ? (pitch > 0 ? "，整体唱得更高" : "，整体唱得更低") : "，整体音高接近");
 }
 function retryDialog(result) {
-  const { before, after, match, message } = result;
+  const { before, after, match: pair, message, slide } = result;
+  // A pair can still be replayed even when it cannot support a tempo claim.
+  const match = slide ? null : pair;
   const clip = (n, title, part) => `<button class="btn" data-replay="${n}">
     ${ic("play")}<span>${title}<small>${retryRange(part)}</small></span></button>`;
   pop("对比两遍", `<section class="retry-listen">
     <h3>${esc(message)}</h3>
     <p>${match ? `两遍对上了 ${match.matchedNotes} 个音。<span class="retry-limit">只跟上一遍比，没法判断哪遍更准。</span>` :
+      slide ? "声音一直在滑，没法靠它判断快慢。连听两遍，哪遍滑得更顺？" :
       "先听上次选的片段，再听这次的录音，比较你想改变的地方。"}</p>
     <div class="retry-clips">${clip(0, "听上一次", before)}${clip(1, "听这一次", after)}</div>
     <div class="retry-sequence">
-      <span role="status">${match ? "上一次 → 这一次" : "点上面任意一遍回听"}</span>
+      <span role="status">${pair ? "上一次 → 这一次" : "点上面任意一遍回听"}</span>
       <button class="retry-transport" type="button"></button>
     </div>
     ${match ? `<label>这遍想怎么唱？
@@ -4372,9 +4395,9 @@ function retryDialog(result) {
       status.textContent = "声迹已静音";
       return;
     }
-    const label = busy || !match ? "停止" : "连听两遍";
-    transport.hidden = !match && !busy;
-    transport.dataset.act = busy || !match ? "stopRetry" : "retryBoth";
+    const label = busy || !pair ? "停止" : "连听两遍";
+    transport.hidden = !pair && !busy;
+    transport.dataset.act = busy || !pair ? "stopRetry" : "retryBoth";
     labelAction(transport, label);
     transport.innerHTML = (busy ? '<i aria-hidden="true"></i>' : ic("head")) + label;
   }
@@ -4455,7 +4478,7 @@ function retryDialog(result) {
       return;
     }
     if (button.dataset.act === "stopRetry") return stop();
-    if (button.dataset.act === "retryBoth" && match) return listen(0, true);
+    if (button.dataset.act === "retryBoth" && pair) return listen(0, true);
     if (button.hasAttribute("data-replay")) listen(Number(button.dataset.replay), false);
   };
   if (!match) return;
@@ -4545,10 +4568,11 @@ function compareRetryClips(before, after, done) {
     clearTimeout(timer);
     job?.terminate();
   };
-  const finish = (message, match, clips) => {
+  const slides = [];
+  const finish = (message, match, clips, slide = 0) => {
     if (stopped) return;
     cancel();
-    if (match) done({ before: clips[0], after: clips[1], message, match });
+    if (match) done({ before: clips[0], after: clips[1], message, match, slide });
     else fallback(message, message === failure);
   };
   try {
@@ -4577,7 +4601,12 @@ function compareRetryClips(before, after, done) {
         if (out.metrics.clipped) return finish("录音可能失真。试着离麦克风远一点再唱");
         if (!out.eligibility.referenceRanges.length || out.metrics.voicedPct < 35)
           return finish("连续的歌声太少，先听两遍");
-        if (++checked === clips.length) return finish(retryChange(match), match, clips);
+        slides.push(retrySlide(out, part));
+        if (++checked === clips.length) {
+          const slide = slides[0] === slides[1] ? slides[0] : 0;
+          const message = slide ? (slide > 0 ? "这两段都像在往上滑" : "这两段都像在往下滑") : retryChange(match);
+          return finish(message, match, clips, slide);
+        }
       }
       const clip = clips[checked], x = clip.take.x.slice(clip.first, clip.last);
       try {
