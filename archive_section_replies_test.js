@@ -7,10 +7,25 @@ const good = select(() => 440);
 const issue = { kind:'drift', start:1.25, end:1.8, title:'别段的提示', evidence:'旧依据' };
 const wrong = { ...good, guidance:{ issues:[issue] } };
 const send = (job, out) => job.onmessage({data:{out}});
+const corrupt = change => {
+  const frames = good.frames.map(frame => ({...frame}));
+  change(frames);
+  return { frames };
+};
 for (const defect of [
   { source:'take-12' }, { mode:'mix' }, { start:.1 }, { end:4.9999375 },
   { eligibility:null }, { eligibility:{referenceRanges:{}} }, { frames:null },
   { metrics:{} }, { guidance:null }, { highs:[null] }, { limitations:null },
+  corrupt(f => { f.length = 1; }),
+  corrupt(f => { delete f[12]; }),
+  corrupt(f => { f[5].t = f[4].t; }),
+  corrupt(f => { f[4].t += 1 / 16000; }),
+  corrupt(f => { f[8].db = NaN; }),
+  corrupt(f => { f[3].f = -10; }),
+  { metrics:{...good.metrics, sampleCount:79999} },
+  { metrics:{...good.metrics, frameCount:499} },
+  { metrics:{...good.metrics, voicedPct:101} },
+  { metrics:{...good.metrics, voicedPct:-1} },
   { guidance:{issues:[null]} }, { guidance:{issues:[{...issue,start:-1}]} },
 ]) {
   let accepted = 0;
@@ -19,7 +34,7 @@ for (const defect of [
   job.onmessage({ data:{ p:.5 } });
   assert.equal(ui.report,null);
   send(job, { ...wrong, ...defect });
-  assert.equal(accepted,0,JSON.stringify(defect));
+  assert.equal(accepted,0,Object.keys(defect).join(', '));
   assert.equal(ui.report.title,'未能分析');
   assert.doesNotMatch(exported(),/别段的提示|旧依据/);
   const failure = ui.report;
@@ -59,4 +74,11 @@ assert.equal(accepted,1);
 ui.track.mode = 'mix';
 assert.equal(select(() => 220).mode,'mix');
 assert.notEqual(ui.report.title,'未能分析');
-console.log('PASS selection source, samples, mode, malformed input, retirement, duplicate replies and recovery');
+for (const samples of [16000, 16001, 16159, 16160, 79999, 80000, 80001]) {
+  ui.a = 3 / 16000;
+  const silent = select(() => 0, samples + 3);
+  assert.equal(silent.frames.length, Math.ceil(samples / 160));
+  assert.equal(silent.metrics.sampleCount, samples);
+  assert(ui.report.unavailable && !ui.report.failed, 'valid silence at a nonzero sample origin');
+}
+console.log('PASS selection source, sample alignment, mode, invalid frames, silence, retirement and recovery.');

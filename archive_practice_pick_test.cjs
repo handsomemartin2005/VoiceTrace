@@ -89,6 +89,7 @@ function fixture(duration, blocks = []) {
     assert.deepEqual(await requests(), [[80000, 80000], [160000, 80000]], 'skip silence and a sub-second tail');
     const undo = picker.getByRole('button', {name: '回到开头'});
     await undo.waitFor();
+    assert.match(await picker.innerText(), /已跳过开头/);
     for (const [width, height] of [[1366,768], [844,390], [390,844], [320,568]]) {
       await page.setViewportSize({width, height});
       await picker.scrollIntoViewIfNeeded();
@@ -106,7 +107,9 @@ function fixture(duration, blocks = []) {
     assert.equal(await times(), '00:00.00 – 00:05.00');
     assert.equal(await undo.count(), 0);
     assert.deepEqual(await clips(), []);
+    assert.equal(await listen.innerText(), '试听推荐');
     await listen.tap();
+    assert.match(await picker.innerText(), /正在练这段/);
     assert.equal(await times(), '00:10.00 – 00:15.00');
     assert.deepEqual(await clips(), [[10, 5]]);
     assert.equal(await listen.innerText(), '暂停试听');
@@ -131,10 +134,37 @@ function fixture(duration, blocks = []) {
     const [from, duration] = (await clips()).at(-1);
     assert(from >= 10 && from + duration <= 15 && duration < 5, 'review the event, not the paused whole selection');
 
-    await open(fixture(10, ['steady', 'hard']));
-    await listen.waitFor();
-    assert.equal(await times(), '00:00.00 – 00:05.00', 'never replace an audible opening');
-    assert.equal(await undo.count(), 0);
+    // Release a real recommendation while the user is aiming at a control.
+    const positions = () => page.evaluate(() =>
+      ['.result-trace', '[data-act=resultListen]', '.result-retry', '.result-more [data-act=studio]']
+        .map(s => document.querySelector(s).getBoundingClientRect().top));
+    const animation = () => picker.evaluate(p => getComputedStyle(p).animationName);
+    for (const [width, height] of [[1366,768], [390,844]]) {
+      await page.setViewportSize({width, height});
+      await open(fixture(10, ['steady', 'hard']), 'dry', 'hold');
+      await page.waitForFunction(() => !!window.release);
+      await page.evaluate(() => document.fonts.ready);
+      await el('.result-evidence button').waitFor();
+      const target = el('.result-actions [data-act=resultListen]');
+      await target.focus();
+      const before = await positions();
+      const box = await target.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.evaluate(() => window.release());
+      await listen.waitFor();
+      assert.deepEqual(await positions(), before, 'stable practice targets at ' + width);
+      assert(await target.evaluate(b => b.matches(':hover:focus')));
+      assert.equal(await times(), '00:00.00 – 00:05.00', 'never replace an audible opening');
+      assert.equal(await undo.count(), 0);
+      assert.deepEqual(await clips(), []);
+      assert.equal(await animation(), 'none');
+    }
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    assert.equal(await animation(), 'pick-reveal');
+    await page.evaluate(() => document.body.classList.add('quiet'));
+    assert.equal(await animation(), 'none');
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1366, height: 768});
 
     // A normal five-second first phrase need not be presented or processed
     // twice just because the take also has a few seconds of silence.
