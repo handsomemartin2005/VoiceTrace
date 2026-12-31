@@ -36,8 +36,13 @@ async function run(browser) {
       return n;
     };
   });
+  // The default route now opens the record directly. Also cover the optional introduction.
   await p.goto(url);
-  await p.click("#enterArchive");
+  await p.waitForSelector('.specs');
+  assert.equal(await p.locator('#cover').count(), 0);
+  await p.goto(url + '#cover');
+  await p.click('#enterArchive');
+  await p.waitForSelector('#cover', { state: 'detached' });
   await p.waitForSelector('.specs');
   const el = s => p.locator(s);
   const press = k => el('[data-act="' + k + '"]:visible').first().click();
@@ -91,11 +96,26 @@ async function run(browser) {
   assert.ok((await text()).includes(feedback)); assert.equal(await el('#raw').count(), 0);
   assert.equal(await el('#lessonPick option').count(), 1, 'No repeat submission');
   await close();
-  await press('save'); await press('save'); // Re-add the same time range as a new bookmark.
+  const missing = el('#lessonPanel button:disabled').filter({ hasText: '收藏已移除' });
+  const submitted = el('#lessonPanel').getByRole('button', { name: '听第 1 遍' });
+  await press('save');
   await open();
-  assert.equal(await el('#lessonPick option').count(), 1);
-  assert.equal(await el('#lessonPanel button:disabled').filter({ hasText: '收藏已移除' }).count(), 1);
+  assert.equal(await missing.count(), 1, 'A deleted submission cannot be replayed');
+  assert.equal(await submitted.count(), 0);
   await close();
+  // Saving the same selection immediately restores the removed bookmark.
+  await press('save');
+  await open();
+  assert.equal(await missing.count(), 0);
+  assert.equal(await el('#lessonPick option').count(), 1, 'Restoring does not allow a duplicate submission');
+  assert.ok(await submitted.isEnabled());
+  const plays = (await status()).starts.length;
+  await submitted.press('Enter');
+  assert.equal((await status()).starts.length, plays + 1);
+  assert.deepEqual((await status()).starts.at(-1), [80000, 16000, 1]);
+  await close();
+  assert.equal((await status()).count, 0);
+  await press('save'); // Leave the first submission unavailable for the second take.
   await press('import');
   const file = wav(); await p.setInputFiles('#choose', file);
   await p.getByRole('heading', { name: file.name }).waitFor();
@@ -105,7 +125,7 @@ async function run(browser) {
   const current = await before();
   await open();
   assert.ok(await fits());
-  assert.equal(await el('#lessonPanel button:disabled').filter({ hasText: '收藏已移除' }).count(), 2);
+  assert.equal(await missing.count(), 2);
   assert.equal(await el('#lessonPick option').count(), 2);
   await p.selectOption('#lessonPick', '0'); await enter('#lessonSend');
   await el('#lessonPanel').getByRole('button', { name: '听第 2 遍' }).press('Space');
@@ -124,12 +144,16 @@ async function run(browser) {
   assert.match(await text(), /已结束/); assert.equal(await el('#lessonSend').count(), 0);
   await close(); assert.deepEqual(await before(), current);
   assert.equal((await status()).max, 1);
-  await p.reload(); await p.click('#enterArchive'); await p.waitForSelector('.specs'); await open();
+  await p.goto(url);
+  await p.reload();
+  await p.waitForSelector('.specs');
+  assert.equal(await p.locator('#cover').count(), 0);
+  await open();
   assert.doesNotMatch(await text(), /另一份合成要求/);
   assert.deepEqual(errors, []);
   console.log('PASS same-page lesson, two takes, repeat guard, missing marks, feedback, narrow keyboard, cleanup.');
 }
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--mute-audio'] });
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, chromiumSandbox: process.platform === 'win32', args: ['--mute-audio'] });
   try { await run(browser); } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

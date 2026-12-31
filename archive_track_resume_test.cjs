@@ -70,9 +70,23 @@ const { chromium } = require('playwright');
     await el('[data-mark="0"]').click();
     assert.equal((await snapshot()).range, marked.range);
     await act('queue');
+    // The next snapshot can take seconds to calculate and read the canvas.
+    // Observe the source at the instant it starts, before the playhead advances.
+    await page.evaluate(() => {
+      window.queueStarts = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        const result = start.apply(this, args);
+        if (this.context instanceof AudioContext)
+          queueStarts.push([args[1] ?? 0, args[2], this.buffer.duration]);
+        return result;
+      };
+    });
     await el('[data-queue="1"]').click();
     assert.equal((await snapshot()).range, '00:00.00 – 00:05.00');
-    assert(Number(await el('#progress').inputValue()) < 5);
+    await page.waitForFunction(() => document.body.classList.contains('running') &&
+      +document.querySelector('#progress').value > 0);
+    assert.deepEqual(await page.evaluate(() => window.queueStarts), [[0, 40, 40]]);
     await el('#progress').evaluate(n => {
       n.value = n.max - .3;
       n.dispatchEvent(new Event('input'));
