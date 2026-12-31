@@ -37,12 +37,16 @@ function fixture(seconds = 4) {
     await page.addInitScript(() => {
       const send = Worker.prototype.postMessage, play = AudioBufferSourceNode.prototype.start;
       window.checked = [];
+      window.clips = [];
       Worker.prototype.postMessage = function(m, ...args) {
         if (m.recheck && m.ctx?.source === 'take-3') checked.push([m.first, m.x.length]);
         return send.call(this, m, ...args);
       };
       AudioBufferSourceNode.prototype.start = function(when, offset, duration) {
-        if (duration) window.clipPlayed = [offset,duration];
+        if (duration) {
+          window.clipPlayed = [offset,duration];
+          if (this.context instanceof AudioContext) clips.push(window.clipPlayed);
+        }
         return play.apply(this,arguments);
       };
     });
@@ -94,6 +98,60 @@ function fixture(seconds = 4) {
     await digest.waitFor();
     assert.equal(await times(),'00:00.00 – 00:05.00');
     assert(await el('.result-nav').evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+    const listen = el('.result-actions [data-act=resultListen]');
+    const loop = el('.result-actions [data-act=resultLoop]');
+    const plays = () => page.evaluate(() => clips);
+    const checkLast = async (a, b) => {
+      const [start, length] = (await plays()).at(-1);
+      assert(Math.abs(start - a) < 1/16000 && Math.abs(start + length - b) < 1/16000,
+        JSON.stringify([start, length, a, b]));
+    };
+    assert.deepEqual(await plays(), [], 'navigating while idle does not start playback');
+    for (const [samples, repeat] of [[83200,false], [80160,true], [95840,false]]) {
+      await load(samples);
+      await el('.practice-pick [data-pick]').waitFor({state:'attached'});
+      await (repeat ? loop : listen).click();
+      if (repeat) await page.keyboard.press('ArrowRight');
+      else await next.click();
+      await checkLast(4, samples/16000);
+      assert.match(await listen.innerText(), /暂停/);
+      assert.equal((await plays()).length, 2);
+      if (samples === 83200) {
+        await listen.click();
+        assert.match(await listen.innerText(), /继续/);
+        await listen.click();
+        const resumed = (await plays()).at(-1);
+        assert(resumed[0] >= 4 && Math.abs(resumed[0] + resumed[1] - 5.2) < 1/16000);
+      }
+      const beforeEnd = (await plays()).length;
+      await page.waitForFunction(() => !document.querySelector('.result-actions [data-act=resultListen]').hasAttribute('data-playing'));
+      assert.equal((await plays()).length, beforeEnd, 'a short ending must not repeat');
+      await prev.click();
+      assert.equal((await plays()).length, beforeEnd);
+    }
+    await page.setViewportSize({width:1366,height:768});
+    for (const repeat of [false,true]) {
+      await load(192000);
+      await (repeat ? loop : listen).click();
+      await next.click();
+      await checkLast(5, 10);
+      await digest.waitFor();
+      const control = repeat ? loop : listen;
+      assert.match(await control.innerText(), /暂停/);
+      if (!repeat) {
+        await page.waitForFunction(() => !document.querySelector('.result-actions [data-act=resultListen]').hasAttribute('data-playing'));
+        assert.equal((await plays()).length, 2, 'listening once stays once after navigation');
+      } else {
+        await page.waitForFunction(() => clips.length >= 3);
+        await checkLast(5, 10);
+        await control.click();
+        assert.match(await control.innerText(), /继续/);
+        const pausedAt = (await plays()).length;
+        await prev.click();
+        assert.equal((await plays()).length, pausedAt, 'switching while paused stays silent');
+      }
+    }
+    await page.setViewportSize({width:320,height:568});
     await load(166400);
     await next.click();
     await digest.waitFor();

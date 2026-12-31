@@ -65,6 +65,71 @@ async function exercise(browser, mobile) {
   await activate(at('[data-view=pitch]'));
   await at('[data-act=fit]').click();
   const before = await range();
+  if (!mobile) {
+    const wave = at('.over');
+    const rect = await wave.boundingBox();
+    const mid = rect.x + rect.width / 2, row = rect.y + rect.height / 2;
+    const move = (delta, steps = 1) => page.mouse.move(mid + delta, row, { steps });
+    const position = async () => Number(await at('#progress').inputValue());
+    await page.evaluate(() => {
+      window.repaints = { chart: 0, over: 0 };
+      const w = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+      for (const key of ['chart', 'over']) {
+        const canvas = document.querySelector('.' + key + ' canvas');
+        Object.defineProperty(canvas, 'width', { ...w, set(v) {
+          repaints[key]++;
+          w.set.call(this, v);
+        } });
+      }
+    });
+    const counts = () => page.evaluate(() => ({ ...repaints }));
+    await at('.ruler [data-act=studioOnce]').click();
+    await at('body.running').waitFor();
+    await move(0);
+    await page.mouse.down();
+    const full = await counts();
+    await move(120, 24);
+    await move(0);
+    await page.mouse.up();
+    assert.deepEqual(await counts(), full, 'a full-width viewport cannot be panned');
+    assert.equal(await at('body.running').count(), 1);
+    assert(await position() < 5, 'dragging back to the start is not a tap');
+
+    // With a zoomed viewport, dragging farther out at the edge is also a no-op.
+    await wave.click({ position: { x: 4, y: rect.height / 2 } });
+    await at('.zoom [data-act=more]').click();
+    await move(0);
+    await page.mouse.down();
+    const edge = await counts();
+    await move(-100, 5);
+    assert.deepEqual(await counts(), edge);
+    assert.equal(await at('body.running').count(), 1);
+    await move(120);
+    assert((await counts()).chart > edge.chart);
+    assert.equal(await at('body.running').count(), 0);
+    const stopped = await position();
+    await move(0);
+    await page.mouse.up();
+    assert.equal(await position(), stopped);
+
+    // A cancelled gesture cannot be mistaken for a click on release.
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      await wave.evaluate(el => el.addEventListener('pointerdown', e => {
+        window.gestureId = e.pointerId;
+      }, { once: true }));
+      await page.mouse.down();
+      await wave.evaluate((el, name) => el.dispatchEvent(
+        new PointerEvent(name, { pointerId: gestureId })), type);
+      await page.mouse.up();
+      assert.equal(await position(), stopped);
+    }
+    await page.mouse.click(mid, row, { button: 'right' });
+    assert.equal(await position(), stopped);
+    await page.mouse.click(mid, row);
+    assert(Math.abs(await position() - 6) < .03);
+    assert.equal(await range(), before);
+    await at('[data-act=fit]').click();
+  }
   const box = await at('.chart').boundingBox();
   const x = box.x + box.width * .3, y = box.y + box.height / 2;
   const end = box.x + box.width * .65;
