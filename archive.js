@@ -1368,9 +1368,14 @@ function syncPracticeButtons() {
   // Keep a pause control reachable for keyboard/queue playback, without
   // expanding the full player when an inline control already handles it.
   if (playing && $(".local-result:not(.show-tools)") &&
-      !(control && $(".result-actions [data-act=" + control + "]")) &&
-      !(control && $(".practice-pick [data-pick]")))
-    showResultTools(true);
+      !(control && $(".result-actions [data-act=" + control + "]"))) {
+    // A suggestion for another phrase cannot pause the current selection.
+    const pick = practicePicks.get(track);
+    const onPick = pick && pick.start === a && pick.end === b &&
+      (action === "once" || (action === "range" && loop)) &&
+      $(".practice-pick:not([hidden]) [data-pick]");
+    if (!onPick) showResultTools(true);
+  }
   const listen = $(".local-result [data-act=resultListen]");
   if (!listen) return;
   function toggle(button, active, label, icon) {
@@ -2597,7 +2602,14 @@ function jump(step) {
     const target = part + step;
     if (target < 0 || target >= count) return;
     const { first, last } = range(target);
-    choose(first / 16000, last / 16000, playing);
+    // Keep the current listening intent, not the saved loop preference.
+    // A short tail is always heard once with the promised lead-in.
+    const resume = playing && !rounds, repeat = action === "range" && loop;
+    choose(first / 16000, last / 16000);
+    if (resume) {
+      if (last - first < 16000) start(Math.max(0, a - 1), b, "spot", a);
+      else start(a, b, repeat ? "range" : "once", a);
+    }
     return;
   }
   // Seeking moves the highlighted line independently of the analysis selection.
