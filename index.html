@@ -7342,7 +7342,8 @@ function extract(samples, sr, mode = 'mix', progress = () => {}) {
   }
   const maxLag=Math.ceil(sr/minHz), minLag=Math.floor(sr/maxHz);
   const cm=new Float64Array(maxLag+2), rawDifference=new Float64Array(maxLag+2);
-  function yin(dst) {
+  const periods=[],threshold=.14,minConfidence=.54;
+  function yin(dst,index) {
     const L=544, start=176;
     let cumulative=0;
     cm[0]=1;
@@ -7359,15 +7360,69 @@ function extract(samples, sr, mode = 'mix', progress = () => {}) {
     for(let lag=minLag;lag<=maxLag;lag++) {
       if(cm[lag]>cm[lag-1]||cm[lag]>=cm[lag+1])continue;
       if(k<0||cm[lag]<cm[k])k=lag;
-      if(cm[lag]<0.14)break;
+      if(cm[lag]<threshold)break;
     }
     if(k<0)return;
     // Interpolate on raw differences to avoid the high-F0 bias of CMNDF.
     const d=rawDifference, curvature=d[k-1]-2*d[k]+d[k+1];
     const delta=clamp(0.5*(d[k-1]-d[k+1])/Math.max(1e-16,curvature),-.5,.5);
     const freq=sr/(k+delta), confidence=clamp(1-cm[k]);
-    if(confidence<0.54 || freq<minHz*.994 ||freq>maxHz*1.01)return;
+    if(confidence<minConfidence || freq<minHz*.994 ||freq>maxHz*1.01)return;
     dst.f=freq;dst.conf=confidence;dst.h12=h12(freq);dst.h3Peak=h3Peak(freq);harmonicShape(dst,freq);
+    // Only revisit YIN's global fallback in noisy, still-tonal frames.
+    // Skip the extra peak search when H1 is supported and the whole search
+    // range fits in the eight partials already measured by harmonicShape.
+    if(cm[k]>=threshold&&dst.flat>.035&&dst.flat<.16&&
+       (dst.h12< -12||dst.upperDb>10||freq*8<maxHz))checkPeriod(index,dst,cm[k]);
+  }
+  function checkPeriod(index,dst,level){
+    // Noise can make a multiple of the true period slightly more periodic
+    // than the first cycle. Require a distinct, resolved harmonic series.
+    const [best,next]=salience();
+    if(!best||best.f>maxHz||best.conf<.78||best.score<1.6||best.score-(next?.score||0)<.12||
+       Math.abs(best.h12)>16||best.h3Peak< -20||!best.upperCount)return;
+    const f=best.f,ref=Math.max(powerAt(f),powerAt(2*f));
+    if(!(ref>0))return;
+    // Count odd partials of a possible lower octave even on frames that
+    // won't be changed. A weak fundamental can otherwise look like noise.
+    const half=(powerAt(.5*f)+powerAt(1.5*f)+powerAt(2.5*f))/ref;
+    const probe={f,half};
+    periods[index]=probe;
+    const m=Math.round(f/dst.f);
+    if(half>.011||m<2||Math.abs(1200*Math.log2(f/(dst.f*m)))>40)return;
+    // A matching YIN trough must independently clear the original floor.
+    const center=Math.round(sr/f);
+    let lag=center;
+    if(center>minLag&&cm[center-1]<cm[lag])lag=center-1;
+    if(cm[center+1]<cm[lag])lag=center+1;
+    if(1-cm[lag]<minConfidence||cm[lag]>level+.06||cm[lag]>cm[lag-1]||cm[lag]>cm[lag+1])return;
+    // Veto a competing series at the old spacing between H1, H2 and H3.
+    let rest=0;
+    for(let h=1;h<3*m;h++)if(h%m){
+      const power=powerAt(f*h/m)/ref;
+      if(power>.012)return;
+      rest+=power;
+    }
+    if(rest>.003*3*(m-1))return;
+    probe.fix={f,conf:Math.min(dst.conf,best.conf,1-cm[lag]),h12:best.h12,
+      h3Peak:best.h3Peak,upperDb:best.upperDb,upperCount:best.upperCount};
+  }
+  function applyPeriods(gate){
+    // A local vote can veto the frame's own proposal, never supply a pitch.
+    // Keep both established corrections and unresolved octave evidence.
+    periods.forEach(({f,fix},i)=>{
+      const dst=frames[i];
+      if(!fix||dst.db<gate||dst.correctedFrom||dst.octaveUncertain)return;
+      let support=0,energy=0,n=0;
+      for(let j=Math.max(0,i-5);j<=i+5&&j<count;j++){
+        const other=periods[j];
+        if(!other||frames[j].db<gate||Math.abs(1200*Math.log2(other.f/f))>=55)continue;
+        if(other.fix&&!frames[j].octaveUncertain)support++;
+        energy+=other.half;
+        n++;
+      }
+      if(support>=4&&energy<.007*n)Object.assign(dst,{correctedFrom:dst.f},fix);
+    });
   }
   // Taper low-frequency partials to reduce bass dominance.
   function salience() {
@@ -7629,7 +7684,7 @@ function extract(samples, sr, mode = 'mix', progress = () => {}) {
     const dst={t:i/100,f:0,db:-120,conf:0,h12:0,bright:0,flat:0,hnr:0,centroid:0,
       h3Peak:0,clusterDb:-100,amDepth:0,amHz:0};
     const ok=spectrum(i*hop,dst);
-    if(dry){ if(ok)yin(dst); }
+    if(dry){ if(ok)yin(dst,i); }
     else states.push(ok?salience():[]);
     frames.push(dst);peak=Math.max(peak,dst.db);
     if((i&127)===0) progress(i/count*.89);
@@ -7640,6 +7695,7 @@ function extract(samples, sr, mode = 'mix', progress = () => {}) {
   guardDominantSecond();
   progress(.93);
   const gate=Math.max(-82,peak-(dry?59:49));
+  if(dry)applyPeriods(gate);
   let p90=-80;
   if(!dry){
     const levels=frames.filter(v=>v.db>gate).map(v=>v.db).sort((a,b)=>a-b);
