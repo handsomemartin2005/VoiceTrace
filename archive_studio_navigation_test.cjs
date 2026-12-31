@@ -182,13 +182,22 @@ async function exercise(browser, mobile) {
     const box = await at('.chart').boundingBox();
     const swipe = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     const x = box.x + box.width * .5, y = box.y + box.height * .8;
+    // Register before the swipe. A positive scrollY alone can be the
+    // first frame of a fling, when a tap only stops the scroll.
+    const scroll = await page.evaluateHandle(() => {
+      const state = { ended: false };
+      document.addEventListener('scrollend', () => { state.ended = true; }, { once: true });
+      return state;
+    });
     await swipe('touchStart', [{x, y}]);
     for (let step = 1; step <= 6; step++)
       await swipe('touchMove', [{ x, y: y - step * 15 }]);
     await swipe('touchEnd', []);
-    await page.waitForFunction(() => scrollY > 0);
+    await page.waitForFunction(state => state.ended && scrollY > 0, scroll);
+    await scroll.dispose();
     assert.equal(await range(), selected, 'vertical scrolling keeps the selection');
     await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => scrollY === 0);
   }
   await activate(back);
   assert.equal(await at('.feedback-page .times').innerText(), selected);
