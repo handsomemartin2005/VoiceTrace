@@ -1,5 +1,9 @@
-"""Offline V3 interactions. Run with Python Playwright and Chrome."""
+"""Offline V3 interactions. Run with Python Playwright and Chrome or VT_CHANNEL=msedge."""
+import os
 from pathlib import Path
+import re
+import sys
+
 from playwright.sync_api import expect, sync_playwright
 
 URL = (Path(__file__).resolve().parents[1] / "index.html").as_uri()
@@ -7,10 +11,11 @@ URL = (Path(__file__).resolve().parents[1] / "index.html").as_uri()
 
 def desktop(browser):
     page = browser.new_page(viewport={"width": 1366, "height": 768})
+    page.context.route(re.compile(r"^https?://"), lambda route: route.abort())
     page.set_default_timeout(5000)
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
-    page.goto(URL)
+    page.goto(URL + "#cover")
     el = page.locator
 
     def press(action):
@@ -24,23 +29,30 @@ def desktop(browser):
     el("#enterArchive").press("Enter")
     expect(el("#cover")).to_have_count(0)
     expect(el(".specs")).to_be_visible()
-    press("cover")
+    page.goto(URL + "#cover")
     expect(el("#cover")).to_be_visible()
     el("#enterArchive").click()
     wait_screen("home")
-    for selector, name in [(".s1", "蓝色回声"), (".s2", "林间来信")]:
+    cover = el(".case .labelArt")
+    initial = cover.get_attribute("src")
+    assert initial
+    serial = el(".catalog strong")
+    for selector, number, name in [(".s1", "002", "BLUE ECHO"), (".s2", "003", "FOREST LETTER")]:
         el(selector).hover()
-        peek = el(selector + " .peek")
-        expect(peek).to_have_css("opacity", "1")
-        expect(peek).to_contain_text(name)
+        expect(serial).to_have_text(re.compile(number + "$"))
+        expect(el(".case .discPrint")).to_contain_text(name)
+        expect(cover).not_to_have_attribute("src", initial)
+        expect(el(".identity h1")).to_have_text("暮色航线")
+        expect(el(".current b")).to_have_text("暮色航线")
         page.mouse.move(0, 0)
-        expect(peek).to_have_css("opacity", "0")
-        expect(el("h1")).to_have_text("暮色航线")
+        expect(serial).to_have_text(re.compile("001$"))
+        expect(cover).to_have_attribute("src", initial)
+        expect(el(".identity h1")).to_have_text("暮色航线")
 
     el(".identity").hover()
     page.mouse.wheel(0, 110)
     wait_screen("studio")
-    page.mouse.move(900, 120)
+    el(".albumtop").hover()
     page.wait_for_timeout(650)  # Start a second wheel gesture after inertial scrolling.
     page.mouse.wheel(0, -110)
     wait_screen("home")
@@ -48,10 +60,10 @@ def desktop(browser):
     wait_screen("sing")
     line = el(".lyrics .lead")
     other = el('.lyrics [data-line="4"]')
-    resting = other.evaluate("n => getComputedStyle(n).color")
+    resting = other.evaluate("n => getComputedStyle(n).filter")
     other.hover()
-    expect(other).not_to_have_css("color", resting)
-    assert line.evaluate("n => getComputedStyle(n).color") != other.evaluate("n => getComputedStyle(n).color")
+    expect(other).not_to_have_css("filter", resting)
+    expect(line).to_have_attribute("data-line", "3")
     for dy, target in [(-80, "4"), (80, "3")]:
         box = line.bounding_box()
         x, y = box["x"] + 80, box["y"] + 16
@@ -73,8 +85,9 @@ def desktop(browser):
     expect(el("#rate")).to_have_value("1.25")
     expect(el("body")).to_have_attribute("data-lyric-size", "large")
     press("cover")
-    expect(el(".stamp")).to_have_css("animation-name", "none")
-    el("#enterArchive").click()
+    wait_screen("home")
+    expect(el("body")).to_have_class(re.compile(r"\bquiet\b"))
+    expect(el(".case .labelArt")).to_have_css("animation-name", "none")
 
     # Seek near the end but let the real Web Audio source finish, including at queue end.
     def finish():
@@ -85,20 +98,20 @@ def desktop(browser):
         page.wait_for_function("document.querySelector('#progress').valueAsNumber < 2")
 
     press("queue")
-    expect(el('[aria-current="true"]')).to_contain_text("暮色航线")
+    expect(el('.queueList [aria-current="true"]')).to_contain_text("暮色航线")
     el('[data-queue="0"]').click()
     expect(el("body.running")).to_have_count(1)
     finish()
-    expect(el("h1")).to_have_text("蓝色回声")
+    expect(el(".identity h1")).to_have_text("蓝色回声")
     press("order")
     expect(el(".toast")).to_contain_text("单曲循环")
     finish()
-    expect(el("h1")).to_have_text("蓝色回声")
+    expect(el(".identity h1")).to_have_text("蓝色回声")
     expect(el("body.running")).to_have_count(1)
     press("order")
     expect(el(".toast")).to_contain_text("随机播放")
     finish()
-    expect(el("h1")).not_to_have_text("蓝色回声")
+    expect(el(".identity h1")).not_to_have_text("蓝色回声")
     press("order")
     expect(el(".toast")).to_contain_text("顺序播放")
     press("queue")
@@ -111,6 +124,9 @@ def desktop(browser):
 
 def touch(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page.context.route(re.compile(r"^https?://"), lambda route: route.abort())
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
     page.goto(URL + "#sing")
     session = page.context.new_cdp_session(page)
     line = page.locator(".lyrics .lead")
@@ -125,18 +141,24 @@ def touch(browser):
             })
         session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
+    expect(line).to_have_attribute("data-line", "3")
     swipe(0, -84)
     expect(line).to_have_attribute("data-line", "4")
     swipe(0, 84)
     expect(line).to_have_attribute("data-line", "3")
     swipe(-86, 0)
     expect(page.locator(".library")).to_be_visible()
+    assert not errors, errors
     page.close()
 
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome", args=["--mute-audio"])
+        browser = pw.chromium.launch(
+            channel=os.environ.get("VT_CHANNEL") or "chrome",
+            chromium_sandbox=sys.platform == "win32",
+            args=["--mute-audio", "--disable-background-networking"],
+        )
         try:
             desktop(browser)
             touch(browser)
