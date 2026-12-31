@@ -570,7 +570,8 @@ function melodyNotes(frames){
    live.end=v.t+dt;
  }
  close();
- if(notes.length<5||count*dt<1.6)return null;
+ // Subtracting frame timestamps can round an exact 1.6 s just below the gate.
+ if(notes.length<5||count*dt<1.6-1e-9)return null;
  return {notes,start:frames[0].t,end:last+dt,count,dt};
 }
 

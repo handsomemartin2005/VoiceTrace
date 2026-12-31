@@ -115,6 +115,10 @@ function silentWav(seconds) {
       await practice.click();
     } else await repeat.click();
     assert.equal(await repeat.innerText(), '继续循环');
+    const colors = () => el('.ruler .listen').evaluateAll(buttons =>
+      buttons.map(n => getComputedStyle(n).backgroundColor));
+    const [other, primary] = await colors();
+    assert.notEqual(other, primary);
     const spot = el('.digest [data-act=spot]');
     if (await spot.evaluate(n => n.classList.contains('same-clip'))) {
       assert.equal(await spot.isVisible(), false, 'the ruler already plays this range');
@@ -125,10 +129,52 @@ function silentWav(seconds) {
     await el('[data-layout=beginner]').click();
     assert(await spot.isVisible(), 'an active preview remains reachable after switching back');
     assert.equal(await spot.innerText(), '暂停回听');
+    assert.equal(await once.innerText(), '从头听这段');
+    assert.notEqual((await colors())[0], primary);
+    const [from, length] = (await clips()).at(-1);
+    await page.waitForFunction(from => +document.querySelector('#progress').value > from + .12, from);
     await spot.click();
     assert.equal(await spot.innerText(), '继续回听');
+    const count = (await clips()).length;
+    const scope = el('#playScope');
+    for (const [width, height] of [[1366,768],[390,844],[320,568]]) {
+      await page.setViewportSize({width, height});
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.equal(await once.getAttribute('aria-label'), '从头听这段');
+      assert.equal(await once.getAttribute('title'), '从头听这段');
+      assert.match(await scope.innerText(), /播放键继续/);
+      if (width <= 390) assert(await el('footer .play').evaluate((n, color) => {
+        const box = n.getBoundingClientRect();
+        return box.width >= 44 && box.height >= 44 && getComputedStyle(n).backgroundColor === color &&
+          n.contains(document.elementFromPoint(box.x + 22, box.y + 22)) &&
+          box.bottom <= document.querySelector('#playScope').getBoundingClientRect().top;
+      }, primary), 'the footer can resume the current preview without scrolling');
+      for (const item of [once, scope]) {
+        assert(await item.evaluate(n => {
+          const b = n.getBoundingClientRect();
+          return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight &&
+            n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1;
+        }));
+      }
+      assert.equal((await clips()).length, count);
+    }
+    await page.setViewportSize({width:1366, height:768});
+    await el('[data-layout=pro]').click();
+    assert.equal(await once.innerText(), '听一遍');
+    assert.match(await scope.innerText(), /整曲模式/);
+    await el('[data-layout=beginner]').click();
+    assert.equal(await once.innerText(), '从头听这段');
+    assert.equal((await clips()).length, count);
+    await el('footer .play').press('Enter');
+    const [resume, remaining] = (await clips()).at(-1);
+    assert(resume > from && Math.abs(resume + remaining - from - length) < .001);
+    assert.match(await scope.innerText(), /听到.*停/);
+    await spot.click();
     await once.click();
+    assert.deepEqual((await clips()).at(-1), [15, 5], 'restart uses the full selection');
+    assert.equal(await once.innerText(), '暂停试听');
     assert.equal(await spot.innerText(), label);
+    assert.equal((await colors())[0], primary);
     await once.click();
     await el('header [data-act=import]').click();
     await page.setInputFiles('#choose', silentWav(10.4));
