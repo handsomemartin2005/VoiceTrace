@@ -4661,6 +4661,42 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .page-route [data-act=pageDown] .ic { rotate: 90deg }
 .lyTop b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 /* A retry is tied to its own recording, separate from the current phrase. */
+#popup:has(.retry-picker) { border-radius: 18px; max-height: 96dvh }
+#popup:has(.retry-picker) [data-act=close] { min-width: 44px; min-height: 44px }
+.retry-window {
+  padding: 14px 14px 6px;
+  border: 1px solid #81e6cb36;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #81e6cb12, #81e6cb03), #141a24;
+}
+.retry-window .spread { flex-wrap: wrap; gap: 4px }
+.retry-window .num { color: var(--mint); font-size: 15px }
+.retry-wave { position: relative; height: 62px; margin: 12px 0 0; color: #90a6b8 }
+.retry-wave svg { width: 100%; height: 100% }
+.retry-wave i {
+  position: absolute; inset-block: 0; min-width: 2px;
+  border-inline: 2px solid var(--mint);
+  background: #6cdbbf30;
+  box-shadow: 0 0 14px #6cdbbf19;
+  pointer-events: none;
+}
+.retry-window input[type=range] { width: 100%; height: 44px; --bar: var(--mint) }
+.retry-window input[type=range]::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7px }
+.retry-window input[type=range]:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
+.retry-window button { min-height: 44px; padding-inline: 6px }
+.retry-picker [role=status] { margin-block: 14px; color: var(--mid); line-height: 1.5 }
+.retry-choices { display: flex; gap: 8px; flex-wrap: wrap }
+.retry-choices .btn { flex: 1 1 110px; padding: 8px; min-height: 46px; border-radius: 11px }
+@media (max-width: 520px) {
+  #popup:has(.retry-picker) { padding: 12px }
+  .retry-window { padding: 10px 10px 4px }
+  .retry-window button { gap: 3px; padding-inline: 2px; font-size: 14px }
+  .retry-choices .btn { padding-inline: 4px; gap: 4px; font-size: 14px }
+  .retry-picker p, .retry-picker [role=status] { margin: 8px 0; font-size: 14px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .retry-window { animation: retry-reveal .22s ease-out }
+}
 .retry-summary, .retry-clips, .retry-listen label {
   display: flex;
   align-items: center;
