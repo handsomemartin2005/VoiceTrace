@@ -3125,6 +3125,7 @@ function exportFile() {
 let fileToken = 0,
   importWorker,
   discardCapture,
+  discardImportRetry,
   quickTakes = 0;
 const maxImportMinutes = 6;
 const maxImportMiB = 256;
@@ -3377,6 +3378,8 @@ function showExamples() {
 
 function retireImport() {
   fileToken++;
+  discardImportRetry?.();
+  discardImportRetry = null;
   const target = $("#importTarget");
   if (target) target.disabled = false;
   const selector = $("#kind"), progress = $("#importProgress");
@@ -3644,7 +3647,102 @@ $("#choose").onchange = (e) => {
   e.target.value = "";
   return importAudio(file);
 };
-async function importAudio(file, exampleId = null, fromMic = false, before = null) {
+// Match extract() at 16 kHz, including the final partial 160-sample hop.
+// A silent frame (zero pitch) is valid. Missing or misplaced frames are not.
+function validImportFrames(frames, samples) {
+  if (!Array.isArray(frames) || frames.length !== Math.ceil(samples / 160)) return false;
+  for (let i = 0; i < frames.length; i++) {
+    const frame = frames[i];
+    if (frame?.t !== i / 100 || !Number.isFinite(frame.f) || frame.f < 0 || !Number.isFinite(frame.db)) return false;
+  }
+  return true;
+}
+// Keep only this dialog's retry. A new file or choice retires it just like
+// cancellation. Retrying an already decoded take never starts the microphone.
+function offerImportRetry(upload, fromMic, analyze) {
+  const token = fileToken, retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "btn solid";
+  const pick = modal().querySelector(".drop [data-act=pick]");
+  retry.id = "retryImport";
+  retry.textContent = "重新分析";
+  if (fromMic) {
+    $(".quickCapture").removeAttribute("data-input");
+    $(".quickCapture progress").hidden = true;
+    $(".micLeft").textContent = "";
+    upload.textContent = "分析没完成。录音还在，不用再唱。";
+    $(".quickCapture .quickActions").prepend(retry);
+  } else {
+    upload.textContent = "分析没完成，不用重新选文件。";
+    pick?.classList.remove("solid");
+    upload.after(retry);
+  }
+  const current = () => token === fileToken && modal().open && $("#upload") === upload;
+  const changed = e => {
+    if (!current() || (e.target !== $("#kind") && e.target.type !== "radio")) return;
+    retireImport();
+    upload.textContent = "已更改选项，请重新选择文件。";
+  };
+  if (!fromMic) modal().addEventListener("change", changed);
+  discardImportRetry = () => {
+    if (!fromMic) modal().removeEventListener("change", changed);
+    pick?.classList.add("solid");
+    retry.onclick = null;
+    retry.remove();
+  };
+  retry.onclick = e => {
+    e.stopPropagation();
+    if (current()) analyze();
+  };
+  retry.focus();
+}
+// A slow decoder or Worker may still finish. Offer a choice without
+// interrupting the job, moving focus, or starting a second import on a timer.
+function watchImport(upload, fromMic, current, restart) {
+  let timer, button, message;
+  const pick = modal().querySelector(".drop [data-act=pick]");
+  const cancel = () => modal().querySelector(fromMic ? ".quickActions [data-act=close]" : "#cancelImport");
+  function clear() {
+    clearTimeout(timer);
+    timer = null;
+    if (!button) return;
+    if (current() && document.activeElement === button) cancel()?.focus();
+    button.onclick = null;
+    button.remove();
+    button = null;
+    pick?.classList.add("solid");
+    upload.textContent = message;
+  }
+  discardImportRetry = clear;
+  return (reading = false, percent = null) => {
+    clear();
+    const id = timer = setTimeout(() => {
+      if (!current() || timer !== id) return;
+      message = upload.textContent;
+      upload.textContent = fromMic ? "录音还在。可以继续等，或再试一次。"
+        : (percent == null ? "" : percent + "%　") + "进度没变，可以继续等。";
+      button = document.createElement("button");
+      button.id = "retryPendingImport";
+      button.type = "button";
+      button.className = "btn solid";
+      button.textContent = reading ? "重新读取" : "重新分析";
+      button.onclick = e => {
+        e.stopPropagation();
+        if (!current() || timer !== id) return;
+        cancel()?.focus();
+        restart();
+      };
+      if (fromMic) $(".quickCapture .quickActions").prepend(button);
+      else {
+        pick?.classList.remove("solid");
+        button.style.marginInlineEnd = "12px";
+        upload.after(button);
+      }
+    }, 8000);
+  };
+}
+
+async function importAudio(file, exampleId = null, fromMic = false, before = null, samples = null) {
   const upload = $("#upload");
   if (!file || !modal().open || !upload) return;
   retireImport();
@@ -3674,40 +3772,69 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
     }
     if (file.size > maxImportMiB * 1024 * 1024) throw Error(`请选择不超过 ${maxImportMiB} MiB 的音频。`);
     pause();
-    if (!fromMic) upload.textContent = "正在读取录音…";
-    const ctx = engine(), bytes = await file.arrayBuffer();
-    if (!current()) return;
-    const buf = await ctx.decodeAudioData(bytes);
-    if (!current()) return;
-    if (fromMic && buf.duration < 1)
-      return fail("录到的声音不足 1 秒。请至少唱满 1 秒，再点「结束并分析」。");
-    if (!Number.isFinite(buf.duration) || buf.duration < 0.1 || buf.duration > maxImportMinutes * 60)
-      throw Error(`请选择 0.1 秒至 ${maxImportMinutes} 分钟的音频。`);
-    const off = new OfflineAudioContext(1, Math.round(buf.duration * 16000), 16000),
-      node = off.createBufferSource();
-    node.buffer = buf;
-    node.connect(off.destination);
-    node.start();
-    let x = (await off.startRendering()).getChannelData(0);
-    if (!current()) return;
+    let x = samples;
+    const restart = () => importAudio(file, exampleId, fromMic, before, x);
+    const arm = watchImport(upload, fromMic, current, restart);
+    if (!x) {
+      if (!fromMic) upload.textContent = "正在读取录音…";
+      arm(true);
+      const ctx = engine(), bytes = await file.arrayBuffer();
+      if (!current()) return;
+      arm(true);
+      const buf = await ctx.decodeAudioData(bytes);
+      if (!current()) return;
+      arm(true);
+      if (fromMic && buf.duration < 1)
+        return fail("录到的声音不足 1 秒。请至少唱满 1 秒，再点「结束并分析」。");
+      if (!Number.isFinite(buf.duration) || buf.duration < 0.1 || buf.duration > maxImportMinutes * 60)
+        throw Error(`请选择 0.1 秒至 ${maxImportMinutes} 分钟的音频。`);
+      const off = new OfflineAudioContext(1, Math.round(buf.duration * 16000), 16000),
+        node = off.createBufferSource();
+      node.buffer = buf;
+      node.connect(off.destination);
+      node.start();
+      x = (await off.startRendering()).getChannelData(0);
+      if (!current()) return;
+    }
+    arm();
     upload.textContent = fromMic ? "正在分析，马上就能回听。" : "正在分析声音…";
     const progress = fromMic && $(".quickCapture progress");
     const percent = fromMic && $(".micLeft");
-    const worker = (importWorker = makeWorker());
-    worker.onerror = worker.onmessageerror = () => fail("无法启动本地引擎，请用最新版 Chrome 或 Edge 打开。");
+    if (fromMic) {
+      $(".quickCapture").dataset.input = "processing";
+      progress.hidden = false;
+      progress.value = 0;
+      percent.textContent = "";
+    }
+    if (samples) modal().querySelector(fromMic ? ".quickActions [data-act=close]" : "#cancelImport")?.focus();
+    const recover = () => {
+      if (!current()) return;
+      retireImport();
+      offerImportRetry(upload, fromMic, restart);
+    };
+    let worker, last = -1;
+    try { worker = importWorker = makeWorker(); }
+    catch { return recover(); }
+    worker.onerror = worker.onmessageerror = recover;
     worker.onmessage = ({ data }) => {
       if (!current()) return;
-      if (data.error) return fail("无法分析，请使用另一段录音。");
-      if (data.p != null) {
+      if (!data || data.error) return recover();
+      if (data.p != null && data.out == null) {
+        if (!Number.isFinite(data.p) || data.p < 0 || data.p > 1) return recover();
+        if (data.p <= last) return;
+        last = data.p;
+        const value = data.p === 1 ? 100 : Math.min(99, Math.round(data.p * 100));
+        arm(false, value);
         if (fromMic) {
           progress.value = data.p;
-          percent.textContent = Math.round(data.p * 100) + "%";
+          percent.textContent = value + "%";
         } else {
           if (bar) bar.value = data.p;
-          upload.textContent = "正在分析音轨　" + Math.round(data.p * 100) + "%";
+          upload.textContent = "正在分析音轨　" + value + "%";
         }
         return;
       }
+      if (!validImportFrames(data.out?.frames, x.length)) return recover();
       let t = {
         name: fromMic ? "清唱录音 " + ++quickTakes : file.name,
         kind: 3,
@@ -3729,7 +3856,8 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       else if (!fromMic || page !== "feedback") page = "home";
       openTrack(tracks.length - 1);
     };
-    worker.postMessage({ x, mode: kind });
+    try { worker.postMessage({ x, mode: kind }); }
+    catch { recover(); }
   } catch (e) {
     if (fromMic) return fail("没能读取这次录音。请重新录一遍，或导入已有录音。");
     fail(e.message?.includes("请") ? e.message : "无法打开音频，试试 WAV 或 MP3。");
