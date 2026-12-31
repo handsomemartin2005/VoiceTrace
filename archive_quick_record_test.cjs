@@ -91,6 +91,29 @@ const { chromium } = require("playwright");
     await idle();
     await popup.waitFor({ state: "hidden" });
 
+    // Backgrounding an unfinished session still cancels capture.
+    await begin();
+    await finish.waitFor();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await idle();
+    await popup.waitFor({ state: "hidden" });
+
+    // Navigating away, even during stop(), still discards the pending take.
+    await begin();
+    await popup.getByText("00:01", { exact: true }).waitFor();
+    await finish.evaluate(button => {
+      button.click();
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    await idle();
+    await popup.waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".identity h1").innerText(), original);
+
     await page.setViewportSize({width: 1366, height: 768});
     await begin();
     await finish.waitFor();
@@ -112,7 +135,18 @@ const { chromium } = require("playwright");
     await begin();
     await finish.waitFor();
     await popup.getByText("00:01", { exact: true }).waitFor();
-    await finish.click();
+    // Hide in the same task, before native dataavailable and stop can run.
+    const pending = await finish.evaluate(button => {
+      button.click();
+      const released = testMic.tracks.every(t => t.readyState === "ended");
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const open = document.querySelector("#popup").open;
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+      return { released, open };
+    });
+    assert.deepEqual(pending, { released: true, open: true });
     await idle();
     await popup.waitFor({state: "hidden"});
     assert.equal(await page.locator("body").getAttribute("data-screen"), "feedback");
