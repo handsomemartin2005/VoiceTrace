@@ -49,6 +49,14 @@ const { chromium } = require('playwright');
     const finished = () => page.waitForFunction(() => testMic.tracks.every(t => t.readyState === 'ended'));
     const finish = el('#quickFinish');
     const cancel = async () => {
+      if (await el('.quickCapture').isVisible()) {
+        assert(await popup.evaluate(d => [...d.querySelectorAll('button:not([hidden])')].every(b => {
+          const box = b.getBoundingClientRect();
+          return box.width >= 44 && box.height >= 44;
+        })));
+        if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('quiet')))
+          assert.equal(await glow(), 'none');
+      }
       await popup.getByRole('button', { name: '取消', exact: true }).click();
       await finished();
     };
@@ -58,6 +66,8 @@ const { chromium } = require('playwright');
       assert.match(await popup.innerText(), /收到声音/);
     };
     const hasAnimation = name => page.evaluate(n => testMic.animations.includes(n), name);
+    const level = () => el('.quickCapture progress').evaluate(n => n.value);
+    const glow = () => el('.quickMic').evaluate(n => getComputedStyle(n, '::before').transform);
 
     await open();
     await popup.getByText(/地址栏/).waitFor();
@@ -67,6 +77,23 @@ const { chromium } = require('playwright');
     await finish.waitFor();
     await el('.quickCapture[data-input=quiet]').waitFor();
     assert.match(await popup.innerText(), /靠近麦克风/);
+    assert.equal(await level(), 0);
+    await page.evaluate(() => { testMic.volume.gain.value = .004; });
+    await el('.quickCapture[data-input=signal]').waitFor();
+    await page.waitForTimeout(360);
+    const soft = await level();
+    assert(soft > .17 && soft < .24, 'a quiet peak must fill more than one pixel');
+    const dim = await glow();
+    assert.notEqual(dim, 'none');
+    await hearing();
+    await page.waitForTimeout(400);
+    const loud = await level();
+    assert(loud > .71 && loud < .81 && loud > soft);
+    assert.notEqual(await glow(), dim);
+    await page.evaluate(() => { testMic.volume.gain.value = 0; });
+    await page.waitForTimeout(420);
+    assert.equal(await level(), 0);
+    assert.equal(await el('.quickCapture').getAttribute('data-input'), 'signal', 'allow a short pause');
     await hearing();
     await page.waitForFunction(() => testMic.animations.includes('vt-input-ring'));
     await page.evaluate(() => {
@@ -76,6 +103,29 @@ const { chromium } = require('playwright');
     });
     await page.waitForTimeout(600);
     assert.equal(await page.evaluate(() => testMic.updates), 0, 'no live message on every tick');
+    const interrupt = muted => page.evaluate(value => {
+      const track = testMic.tracks.at(-1);
+      Object.defineProperty(track, 'muted', {configurable: true, value});
+      track.dispatchEvent(new Event(value ? 'mute' : 'unmute'));
+    }, muted);
+    // The track can be unavailable even with residual samples in the analyser.
+    await interrupt(true);
+    await page.waitForTimeout(420);
+    assert.match(await el('.micHint').innerText(), /麦克风.*信号/);
+    assert.equal(await el('.quickCapture progress').evaluate(m => m.value), 0);
+    assert.equal(await page.evaluate(() => testMic.updates), 1);
+    await page.evaluate(() => { testMic.volume.gain.value = 0; testMic.elapsed = 3200; });
+    await page.waitForTimeout(420);
+    assert.doesNotMatch(await popup.innerText(), /靠近|已收到/);
+    assert.equal(await page.evaluate(() => testMic.updates), 1);
+    assert(await finish.evaluate(n => n.getBoundingClientRect().bottom <= innerHeight));
+    await interrupt(false);
+    await el('.quickCapture[data-input=ready]').waitFor();
+    assert.match(await popup.innerText(), /恢复/);
+    assert.doesNotMatch(await popup.innerText(), /靠近|已收到/);
+    await page.evaluate(() => { testMic.elapsed = 6100; });
+    await el('.quickCapture[data-input=quiet]').waitFor();
+    await hearing();
     assert(await popup.evaluate(p => p.scrollWidth <= p.clientWidth + 1));
     assert(await finish.evaluate(n => n.getBoundingClientRect().bottom <= innerHeight));
     await cancel();
@@ -100,6 +150,9 @@ const { chromium } = require('playwright');
     await hearing();
     await page.waitForTimeout(300);
     assert(!await hasAnimation('vt-input-ring'));
+    await interrupt(true);
+    await el('.quickCapture[data-input=muted]').waitFor();
+    assert.equal(await el('.quickMic').evaluate(n => n.getAnimations({subtree:true}).length), 0);
     await cancel();
 
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -121,10 +174,12 @@ const { chromium } = require('playwright');
     await finish.waitFor();
     await hearing();
     await page.waitForTimeout(1800);
-    await page.evaluate(() => { testMic.elapsed = 14500; });
+    await interrupt(true);
+    await el('.quickCapture[data-input=muted]').waitFor();
+    await page.evaluate(() => { testMic.elapsed += 14500; });
     await el('.quickCapture[data-ending]').waitFor();
     assert.match(await popup.innerText(), /还剩 [1-5] 秒/);
-    await page.evaluate(() => { testMic.elapsed = 21000; });
+    await page.evaluate(() => { testMic.elapsed += 6500; });
     await finished();
     await popup.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => testMic.animations.includes('vt-trace-in'));

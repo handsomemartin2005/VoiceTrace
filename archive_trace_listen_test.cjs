@@ -70,6 +70,29 @@ function fixture(seconds = 4) {
       }), 'hint follows the local UI type and fits between both times');
     };
     await checkScale();
+    await page.evaluate(() => document.fonts.ready);
+    const checkClock = () => slider.evaluate(s => {
+      const t = s.querySelector('time'), lines = document.createRange();
+      lines.selectNodeContents(t);
+      const plot = s.getBoundingClientRect(), box = t.getBoundingClientRect();
+      return lines.getClientRects().length === 1 && box.left >= plot.left && box.right <= plot.right;
+    });
+    for (const width of [1366,390,320]) {
+      await page.setViewportSize({width,height:690});
+      await slider.scrollIntoViewIfNeeded();
+      for (const key of ['Home','End']) {
+        await slider.press(key);
+        assert(await checkClock(), 'single line clock at ' + key + ' on ' + width);
+      }
+      await slider.press('Escape');
+      const box = await slider.boundingBox();
+      await page.mouse.move(box.x + box.width - 1, box.y + 14);
+      assert(await checkClock(), 'pointer at right edge');
+      await page.mouse.move(2,2);
+    }
+    assert.equal((await current()).length,0, 'positioning does not play audio');
+    assert.equal(await jobs(),before);
+    await page.setViewportSize({width:1366,height:768});
     const motion = selector => el('.result-plot ' + selector).evaluate(n => getComputedStyle(n).animationName);
     assert.equal(await motion('svg path'), 'none');
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -100,6 +123,33 @@ function fixture(seconds = 4) {
     assert.equal((await current()).length,2);
     assert.equal(await jobs(),before);
     assert.equal(await location.innerText(),'00:05.00 – 00:10.00');
+    // Hovering a later point must not pin the cursor when playing from
+    // elsewhere. The active keyboard preview still wins until dismissed.
+    for (const key of ['Enter', 'Space']) {
+      await click('.result-top h1');
+      await page.mouse.move(...point(.85));
+      assert.equal(await el('.trace-seek.preview').count(), 1);
+      assert.match(await el('.trace-seek time').innerText(), /00:09/);
+      await page.keyboard.press(key);
+      await el('body.running').waitFor();
+      await page.waitForFunction(() => +document.querySelector('#progress').value > 5.15);
+      const snapshot = await slider.evaluate(s => ({
+        time: +document.querySelector('#progress').value,
+        cursor: 5 + parseFloat(s.parentElement.querySelector('i').style.left) / 20,
+        label: s.querySelector('time').textContent,
+        preview: s.classList.contains('preview'),
+      }));
+      assert.equal(snapshot.preview, false);
+      assert(Math.abs(snapshot.time - snapshot.cursor) < .011);
+      assert(Math.abs(Number(snapshot.label.split(':')[1]) - snapshot.cursor) < .011);
+      await slider.press('End');
+      assert.equal(await el('.trace-seek.preview').count(), 1);
+      await page.keyboard.press('Escape');
+      assert.equal(await el('.trace-seek.preview').count(), 0);
+      await page.keyboard.press('Space');
+      assert(!await el('body.running').count());
+    }
+    assert.equal(await jobs(), before);
     for (const width of [390,320]) {
       await page.setViewportSize({width,height:690});
       await slider.scrollIntoViewIfNeeded();
@@ -109,6 +159,7 @@ function fixture(seconds = 4) {
       await el('body.running').waitFor();
       const [t,d] = (await current()).at(-1);
       assert(Math.abs(t-6.4)<.045 && Math.abs(t+d-10)<.0001);
+      assert(await checkClock(), 'single line during touch playback');
       assert(await el('.result-plot').evaluate(plot => {
         const t=plot.querySelector('time').getBoundingClientRect();
         return t.width > 0 && t.x>=0 && t.right<=innerWidth && document.body.scrollWidth<=innerWidth+1;
