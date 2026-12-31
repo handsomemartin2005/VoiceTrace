@@ -15,6 +15,8 @@ const { chromium } = require("playwright");
     page.on("pageerror", e => errors.push(e.message));
     await page.route(/^https?:/, route => route.abort());
     const open = async (empty = false) => {
+      // A hash-only navigation would keep the previous Worker wrapper and selection.
+      await page.goto("about:blank");
       await page.goto(pathToFileURL(join(__dirname, "index.html")).href + "#archive");
       await page.waitForSelector(".specs");
       await page.evaluate(none => {
@@ -23,7 +25,9 @@ const { chromium } = require("playwright");
             super.onmessage = event => {
               const out = event.data.out;
               if (out?.guidance && none) {
-                out.eligibility = { referenceRanges: [], reason: "没有足够的连续人声" };
+                out.eligibility = { ...out.eligibility, referenceRanges: [], reason: "没有足够的连续人声" };
+                out.guidance.issues = [];
+                out.highs = [];
               } else if (out?.guidance) {
                 out.guidance.issues = [
                   { kind: "transition", title: "音色突然变亮或变暗", start: 20, end: 20.4,
@@ -93,6 +97,7 @@ const { chromium } = require("playwright");
     await open(true);
     assert.equal(await rows.count(), 0);
     assert.match(await panel.innerText(), /没有足够的连续人声/);
+    assert.doesNotMatch(await panel.innerText(), /未能分析|没能分析/);
     assert.deepEqual(errors, []);
     console.log("PASS #225");
   } finally {
