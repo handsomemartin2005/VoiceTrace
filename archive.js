@@ -1302,23 +1302,25 @@ function practiceSummary(d) {
     return;
   }
   const newRecording = d.unavailable || d.clipped;
-  const recordFirst = whole && newRecording;
-  const chooseAgain = recordFirst || d.unavailable || !d.spot;
+  const replaceWhole = whole && newRecording;
+  const chooseAgain = replaceWhole || d.unavailable || !d.spot;
   const listen = bt("resultListen", practiceListenLabel(d), "play", chooseAgain ? "btn" : "btn solid", true);
   let next;
   if (d.failed) next = bt("reanalyze", "重新分析", "repeat", "btn solid", true);
   else if (d.short) {
-    next = track.len < 1 ? bt("import", "换一段录音", "plus", "btn", true)
+    next = track.len < 1 ? bt("practiceImport", "换一段录音", "plus", "btn", true)
       : bt("resultExpand", "扩大选段", "expand", "btn", true);
-  } else if (recordFirst) {
-    next = bt("quickRecord", "重新录音", "mic", "btn solid result-retry", true);
+  } else if (replaceWhole) {
+    next = track.fromFile ? bt("practiceImport", "换一段录音", "plus", "btn solid", true)
+      : bt("quickRecord", "重新录音", "mic", "btn solid result-retry", true);
   } else if (chooseAgain) {
     next = hasNextPhrase ? bt("next", "换下一段", "right", "btn solid", true)
       : bt("studio", "重新选段", "cut", "btn solid", true);
   } else next = bt("resultLoop", "循环练这句", "repeat", "btn", true);
   controls.innerHTML = (chooseAgain ? next + listen : listen + next) + bt("resultSpeed", "慢放 0.75×", "sequence", "labelBtn", true);
   if (newRecording) {
-    if (!recordFirst) controls.insertAdjacentHTML("beforeend", bt("quickRecord", "重新录音", "mic", "labelBtn result-retry", true));
+    if (!replaceWhole || track.fromFile)
+      controls.insertAdjacentHTML("beforeend", bt("quickRecord", track.fromFile ? "录一段清唱" : "重新录音", "mic", "labelBtn result-retry", true));
   } else if (typeof startQuickRecording === "function") {
     const long = Math.round(b * 16000) - Math.round(a * 16000) > retryLimit * 16000;
     const label = d.short ? "重新录一段" : long ? "选一句再唱" : "再唱一次";
@@ -2056,9 +2058,12 @@ function practiceView(d) {
   // the original report and its evidence available in the detail dialog.
   if (d.clipped) return { ...d, noIssue: false, issue: "这段录得太响，声音可能失真",
     why: "有些声音超过了录音能保留的范围，听起来可能发硬。",
-    how: "把麦克风拿远一点，或调低录音音量，再录同一句听听。" };
+    how: track.fromFile ? "先听听这段文件。如果声音破了，换一段更清楚的录音。" :
+      "把麦克风拿远一点，或调低录音音量，再录同一句听听。" };
   if (d.unavailable) return { ...d, issue: "没听到足够连续的人声",
-    how: a === 0 && b === track.len ? "确认麦克风收到声音，再连续唱一句，至少 1 秒。" : "在有歌声的地方拖选一句，至少留一秒连续的声音。" };
+    how: a !== 0 || b !== track.len ? "在有歌声的地方拖选一句，至少留一秒连续的声音。" :
+      track.fromFile ? "先听听文件里有没有歌声。可以换一段人声清楚、连续唱满 1 秒的录音。" :
+      "确认麦克风收到声音，再连续唱一句，至少 1 秒。" };
   if (track.mode === "mix") return { ...d, noIssue: false,
     issue: "这段有伴奏，先听听人声",
     why: "曲线也可能跟着乐器走，单看这条线不能判断你唱得准不准。",
@@ -4062,6 +4067,8 @@ async function importAudio(file, exampleId = null, fromMic = false, before = nul
       if (!validImportFrames(data.out?.frames, x.length)) return recover();
       let t = {
         name: fromMic ? "清唱录音 " + ++quickTakes : file.name,
+        // A local file can have the same name as an in-page recording.
+        fromFile: !fromMic,
         kind: 3,
         mode: kind,
         len: x.length / 16000,
@@ -5970,6 +5977,9 @@ function act(key) {
       break;
     case "import":
       startImport(page === "feedback");
+      break;
+    case "practiceImport":
+      startImport(true);
       break;
     case "quickRecord":
       startQuickRecording(false);
