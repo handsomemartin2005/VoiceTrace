@@ -55,17 +55,27 @@ async function installMocks(page) {
           pairs.push(data.previous[0]?.t);
           if (useCase === "real") return super.postMessage(data, ...args);
           const from = data.previous[0].t, lead = useCase.startsWith("intro") ? 5.4 : .1;
+          const previousStart = from + .1, previousEnd = Math.min(from + 2.1, data.previous.at(-1).t + .01);
           const reply = () => this.onmessage({ data: { out: {
-            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart: from + .1, previousEnd: from + 2.1,
-            matchedNotes: 8, transpose: 2, rate: 1.25, medianAbsCents: 12
+            status: "ok", start: lead, end: lead === .1 ? 1.7 : 7, previousStart, previousEnd,
+            matchedNotes: 8, transpose: 2, rate: useCase === "badMatch" ? 0 : 1.25,
+            medianAbsCents: 12, coverage: 1,
+            // A follow-up retry may select only 1.6 s from the preceding take.
+            comparedSeconds: Math.min(1.4, (previousEnd - previousStart) / 1.25)
           } } });
           if (useCase === "late" || useCase === "introHold") window.releaseRetry = reply;
           else queueMicrotask(reply);
         } else if (data.ctx?.source?.startsWith("retry-")) {
+          const { first, x } = data, start = first/16000, end = (first+x.length)/16000;
+          const frameCount = Math.ceil(x.length/160), voicedFrames = Math.round(frameCount*.9);
+          const frames = Array.from({length:frameCount}, (_, i) =>
+            ({t:(first+160*i)/16000, f:i<voicedFrames ? 220 : 0, db:-20, conf:.95}));
+          if (useCase === "badClip" && data.ctx.source === "retry-1") frames.pop();
           queueMicrotask(() => this.onmessage({data:{out:{
-            source:data.ctx.source, mode:data.mode, start:data.first/16000,
-            end:(data.first+data.x.length)/16000,
-            eligibility:{referenceRanges:[{}]}, metrics:{voicedPct:90, clipped:useCase==="clipped"}
+            source:data.ctx.source, mode:data.mode, start, end, frames, sampleRate:16000,
+            eligibility:{target:{start,end}, referenceRanges:[{start,end}]},
+            metrics:{sampleCount:x.length, frameCount, voicedFrames,
+              voicedPct:Math.round(100*voicedFrames/frameCount), clipped:useCase==="clipped"}
           }}}));
         } else super.postMessage(data, ...args);
       }
@@ -149,15 +159,41 @@ async function orderedReplay(page) {
   assert.equal(await panel.locator('.is-playing').count(), 0);
   await page.keyboard.press('Escape');
   await page.locator('[data-act=resultMore]').click();
-  await page.locator('footer [data-act=mute]').click();
-  await page.locator('.retry-summary button').first().click();
-  await reset();
-  await both.click();
-  assert.match(await panel.innerText(), /音量已关闭/);
-  assert.equal(await count(), 0);
-  await page.keyboard.press('Escape');
+  const volume = page.locator('#vol');
+  await volume.evaluate(el => { el.value = '.37'; el.dispatchEvent(new Event('input', {bubbles:true})); });
   await page.locator('footer [data-act=mute]').click();
   await page.locator('[data-act=resultMore]').click();
+  await page.locator('.retry-summary button').first().click();
+  await reset();
+  await page.setViewportSize({width:320, height:568});
+  assert.match(await panel.innerText(), /声迹已静音/);
+  const restore = panel.getByRole('button', {name:'恢复到 37%', exact:true});
+  assert(await restore.evaluate(b => {
+    const d = b.closest('dialog'), box = b.getBoundingClientRect();
+    return box.height >= 44 && box.bottom <= innerHeight && d.scrollWidth <= d.clientWidth + 1;
+  }));
+  assert.equal(await both.count(), 0);
+  await panel.locator('select').selectOption('1');
+  await panel.locator('[data-replay="1"]').click();
+  assert(await restore.evaluate(b => document.activeElement === b));
+  assert.equal(await volume.inputValue(), '0');
+  assert.equal(await count(), 0);
+  await page.keyboard.press('Escape');
+  assert.equal(await volume.inputValue(), '0', 'cancel keeps mute');
+  await page.locator('.retry-summary button').first().click();
+  await restore.press('Enter');
+  assert.equal(await volume.inputValue(), '0.37');
+  assert.equal(await panel.locator('select').inputValue(), '1');
+  assert(await both.evaluate(b => b === document.activeElement));
+  assert.equal(await count(), 0, 'restoring never plays a recording');
+  // Use the restored focus, without Playwright focusing the button for us.
+  await page.keyboard.press('Enter');
+  await panel.locator('[data-replay="0"].is-playing').waitFor();
+  await stop.waitFor();
+  await stop.click();
+  assert.equal(await count(), 1);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1366, height:768});
   await page.locator('.retry-summary button').first().click();
 }
 
@@ -198,13 +234,28 @@ async function exercise(page) {
   await retry('match', '#popup [data-act=quickRecord]');
   assert.deepEqual(await page.evaluate(() => pairs), [5]);
   assert.match(await summary(), /更快.*更高/);
+  assert.match(await summary(), /这段里的.*00:00\.10.*00:01\.70/);
+  await at('.trace-seek').waitFor();
+  const compareBand = () => at('.trace-seek').evaluate(node => {
+    const band = getComputedStyle(node, '::before');
+    if (band.content === 'none') return null;
+    const width = node.getBoundingClientRect().width;
+    return [parseFloat(band.left) / width, 1 - parseFloat(band.right) / width, band.pointerEvents];
+  });
   assert.doesNotMatch(await summary(), /半音|音分/);
   for (const width of [320,390,1366]) {
     await page.setViewportSize({width, height:768});
     assert(await at('.retry-summary').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const [left, right, pointer] = await compareBand();
+    const duration = await at('.trace-seek').evaluate(el => Number(el.getAttribute('aria-valuemax')) + .01);
+    assert(Math.abs(left - .1 / duration) < .001 && Math.abs(right - 1.7 / duration) < .001);
+    assert.equal(pointer, 'none');
   }
   await click('.retry-locate');
   assert.match(await at('.result-source').innerText(), /00:00\.10 – 00:01\.70/);
+  await at('.trace-seek').waitFor();
+  assert.match(await summary(), /正在看对上的这句/);
+  assert.equal(await compareBand(), null, 'exact selection needs no highlight');
   assert.deepEqual(await page.evaluate(() => pairs), [5]);
   await click('.retry-summary button');
   const dialog = at('.retry-listen');
@@ -268,7 +319,15 @@ async function exercise(page) {
   assert.equal(await page.locator('.retry-summary').count(), 0);
   await retry('match');
   assert.match(await summary(), /伴奏/);
+  await click('[data-act=resultMore]');
+  await at('#vol').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', {bubbles:true})); });
+  await click('[data-act=resultMore]');
   await click('.retry-summary button');
+  const previousCount = await page.evaluate(() => clips.length);
+  await dialog.getByRole('button', {name: '恢复到 37%'}).press('Enter');
+  assert.equal(await at('#vol').inputValue(), '0.37');
+  assert.equal(await page.evaluate(() => clips.length), previousCount);
+  assert(await dialog.locator('[data-replay="0"]').evaluate(b => b === document.activeElement));
   assert.equal(await dialog.locator('[data-act=retryBoth]').count(),0);
   assert.equal(await dialog.locator('[data-replay]').count(),2);
   assert.equal(await dialog.locator('select, details, .retry-goal').count(),0);
@@ -300,6 +359,40 @@ async function exercise(page) {
   assert.equal(await clock(), intro, 'earlier interaction takes priority over a delayed match');
   await click('.retry-locate');
   assert.equal(await clock(), match);
+
+  // Fail first during alignment, then during the second clip's independent
+  // recheck. Keep both original recordings and ignore the retired worker.
+  await home();
+  await take('dry');
+  await click('.result-nav [data-act=next]');
+  await retry('badMatch');
+  await page.setViewportSize({width:320, height:568});
+  const again = at('.retry-again'), source = await clock();
+  const baseline = await page.evaluate(() => [testMic.calls, clips.length]);
+  assert.match(await summary(), /没能完成对比.*分别回听/s);
+  assert.doesNotMatch(await summary(), /更快|更慢|更高|更低|接近/);
+  assert(await again.evaluate(b => b.getBoundingClientRect().height >= 44 &&
+    b.parentElement.scrollWidth <= b.parentElement.clientWidth + 1));
+  await click('.retry-summary button');
+  assert.equal(await dialog.locator('[data-replay]').count(), 2);
+  assert.equal(await dialog.locator('[data-act=retryBoth]').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { useCase = 'badClip'; });
+  await again.press('Enter');
+  await again.waitFor();
+  assert.match(await summary(), /没能完成对比/);
+  await page.evaluate(() => { useCase = 'late'; });
+  await again.press('Enter');
+  await page.waitForFunction(() => !!window.releaseRetry);
+  assert.equal(await again.count(), 0);
+  assert(await at('.retry-summary button').isDisabled());
+  await page.evaluate(() => releaseRetry());
+  await at('.retry-summary.matched').waitFor();
+  assert.match(await summary(), /更快.*更高/);
+  assert.equal(await clock(), source);
+  assert.deepEqual(await page.evaluate(() => pairs.slice(-3)), [5,5,5]);
+  assert.deepEqual(await page.evaluate(() => [testMic.calls, clips.length]), baseline);
+  assert(await at('.retry-summary button').evaluate(b => b === document.activeElement));
 }
 
 (async () => {
