@@ -67,6 +67,31 @@ function unavailable(a,b,status='insufficient'){
   assert.equal(out.status,status);
   assert.deepEqual(Object.keys(out),['status']);
 }
+// Exactly 1.6 s of usable frames must not depend on the absolute song clock.
+// Check both arguments, and remove just one usable frame as a negative control.
+for(const fps of [25,50,100]){
+  const lead=fps/5, source=frames({lead,step:lead});
+  const at=origin=>source.map((v,i)=>({...v,t:(i+origin*fps)/fps}));
+  const reference=at(0);
+  for(const origin of [0,1,2,5,10,21,60,150,336,599,1199]){
+    const moved=at(origin);
+    for(const [a,b,startA,startB] of [[moved,reference,origin,0],[reference,moved,0,origin]]){
+      const out=compare(a,b);
+      assert.equal(out.status,'ok',fps+' fps, origins '+startA+' and '+startB);
+      assert.equal(out.matchedNotes,8);
+      assert.equal(out.rate,1);
+      assert.equal(out.transpose,0);
+      assert.equal(out.comparedSeconds,1.6);
+      assert.ok(Math.abs(out.previousStart-startA-.2)<1e-6);
+      assert.ok(Math.abs(out.start-startB-.2)<1e-6);
+    }
+    assert.deepEqual(moved,at(origin));
+    assert.deepEqual(reference,at(0));
+    moved[lead].conf=0;
+    unavailable(moved,reference);
+    unavailable(reference,moved);
+  }
+}
 for(const delta of [0,4]){
   unavailable(zero,frames({notes:anchors.concat(anchors.map(v=>v+delta))}),'ambiguous');
 }
