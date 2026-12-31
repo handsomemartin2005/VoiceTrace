@@ -13,7 +13,7 @@ function fixture(seconds = 4) {
   wav.write('data', 36); wav.writeUInt32LE(frames * 2, 40);
   for (let i = 0; i < frames; i++) {
     const t = i / 16000;
-    wav.writeInt16LE(Math.round(7400 * Math.sin(2 * Math.PI * (220 + 12 * t) * t)), 44 + i * 2);
+    wav.writeInt16LE(Math.round(7400 * Math.sin(2 * Math.PI * (t < 5 ? 440 : 220) * t)), 44 + i * 2);
   }
   return { name: '合成练习' + '.wav', mimeType: 'audio/wav', buffer: wav };
 }
@@ -37,7 +37,10 @@ function fixture(seconds = 4) {
       window.heard = [];
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function(when, first, length) {
-        if (length) heard.push({ first, length, speed:this.playbackRate.value });
+        if (length && this.context instanceof AudioContext) {
+          window.lastBuffer = this.buffer;
+          heard.push({ first, length, speed:this.playbackRate.value });
+        }
         return start.apply(this,arguments);
       };
     });
@@ -57,16 +60,37 @@ function fixture(seconds = 4) {
       await click('[data-act=resultLoop]');
       return last();
     };
+    // Render the player's actual buffer, offset and rate offline. The graph alone
+    // cannot reveal whether a singer hears a transposed note.
+    const checkPitch = async expected => {
+      const playback = await hear();
+      const measured = await page.evaluate(async ({first, length, speed}) => {
+        const ac = new OfflineAudioContext(1, Math.round(length / speed * 16000), 16000);
+        const node = ac.createBufferSource();
+        node.buffer = window.lastBuffer;
+        node.playbackRate.value = speed;
+        node.connect(ac.destination);
+        node.start(0, first, length);
+        const y = (await ac.startRendering()).getChannelData(0), crossings = [];
+        for (let i = 16000; i < y.length - 16000; i++)
+          if (y[i - 1] < 0 && y[i] >= 0) crossings.push(i);
+        return (crossings.length - 1) * 16000 / (crossings.at(-1) - crossings[0]);
+      }, playback);
+      assert(Math.abs(measured / expected - 1) < .01, measured + ' Hz');
+      assert.equal(playback.first, 0);
+      assert(Math.abs(playback.length / playback.speed - 5 / .75) <= 1 / 16000);
+      console.log('slow playback', expected, 'Hz ->', measured.toFixed(2), 'Hz');
+    };
     await page.goto(url+'#cover');
     await take();
     await speed.focus();
     await page.keyboard.press('Enter');
     assert.equal(await count(),0);
     assert.equal(await el('#rate').inputValue(),'0.75');
-    assert.deepEqual(await hear(),{ first:0,length:5,speed:.75 });
+    await checkPitch(440);
     await click('.result-nav [data-act=next]');
     await el('.result-evidence button').waitFor();
-    assert.deepEqual(await hear(),{ first:5,length:5,speed:.75 });
+    await checkPitch(220);
     await back();
     await click('#startImport');
     await page.keyboard.press('Escape');
@@ -77,7 +101,7 @@ function fixture(seconds = 4) {
     assert(await label.isHidden());
     await page.setViewportSize({width:320,height:670});
     await speed.click();
-    assert.match(await label.innerText(),/0.75.*低/);
+    assert.match(await label.innerText(),/0.75.*保持.*音高/);
     assert.match(await label.innerText(),/录音/);
     assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
     await click('header [data-act=settings]');

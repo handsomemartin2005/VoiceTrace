@@ -66,8 +66,13 @@ async function exercise(p) {
   assert.equal(await p.locator('#rate').inputValue(), '0.75');
   assert(await result.locator('.result-rate').isVisible());
   await press('resultLoop');
+  await p.locator('body.running').waitFor();
   assert(!await p.locator('.toast').isVisible(), 'loop hint must not obscure the pitch trace');
-  assert.deepEqual(await p.evaluate(() => window.played), [5, 5, .75]);
+  const [first, length, speed] = await p.evaluate(() => window.played);
+  assert.equal(first, 0, 'the stretched buffer contains just the selected five seconds');
+  assert.equal(speed, 1);
+  assert(Math.abs(length * .75 - 5) <= 1 / 16000);
+  assert.equal(await result.locator('.times').innerText(), '00:05.00 – 00:10.00');
   await result.getByRole('button', {name:'暂停循环'}).click();
   assert.equal(await p.locator('body.running').count(), 0);
   assert(!await p.locator('footer').isVisible());

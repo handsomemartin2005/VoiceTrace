@@ -22,7 +22,14 @@ const zone = {
     remove() { zone.highlighted = false }
   }
 };
+const timers = new Set();
 const box = {
+  setTimeout(fn, delay) {
+    assert.equal(delay, 8000);
+    timers.add(fn);
+    return fn;
+  },
+  clearTimeout(fn) { timers.delete(fn); },
   document: {addEventListener(type, fn) { listeners[type] = fn }},
   modal: () => popup,
   pop() { popup.open = true; closeButton = {}; upload = {dataset: {}, setAttribute() {}, insertAdjacentHTML() {}} },
@@ -36,7 +43,7 @@ const box = {
     async startRendering() { return { getChannelData: () => this.samples } }
   },
   makeWorker() {
-    const job = { postMessage() {}, terminate() { this.stopped = true } };
+    const job = { postMessage({x}) { this.samples = x.length }, terminate() { this.stopped = true } };
     workers.push(job);
     return job;
   }
@@ -44,7 +51,8 @@ const box = {
 vm.runInNewContext(source.slice(start, end), box);
 const choose = (name, decode = async () => ({duration: 1.2}), size = 4096) =>
   picker.onchange({target: {files: [{name, size, arrayBuffer: async () => ({decode})}]}});
-const done = w => w.onmessage({data: {out: {frames: []}}});
+const silent = n => Array.from({length: Math.ceil(n / 160)}, (_, i) => ({t: i / 100, f: 0, db: -120}));
+const done = w => w.onmessage({data: {out: {frames: silent(w.samples)}}});
 const close = esc => {
   if (esc) popup.oncancel?.();
   else closeButton.onclick?.();
@@ -52,6 +60,20 @@ const close = esc => {
 };
 
 (async () => {
+  // The last frame may be shorter than a hop. Silent frames are still frames.
+  const n = 1601, frames = silent(n);
+  assert(box.validImportFrames(frames, n));
+  assert(box.validImportFrames(silent(1600), 1600));
+  for (const invalid of [null, {}, [], [null], frames.slice(0, -1), [...frames, frames.at(-1)]])
+    assert(!box.validImportFrames(invalid, n));
+  const sparse = frames.slice();
+  delete sparse[3];
+  assert(!box.validImportFrames(sparse, n));
+  for (const patch of [{t: .05}, {t: NaN}, {f: -1}, {f: Infinity}, {f: '220'}, {db: NaN}, {db: null}]) {
+    const copy = frames.slice();
+    copy[3] = {...copy[3], ...patch};
+    assert(!box.validImportFrames(copy, n));
+  }
   const drag = (type, target, transfer, relatedTarget = null) => {
     let blocked = false;
     const result = listeners[type]({type, target, relatedTarget, dataTransfer: transfer,
@@ -83,10 +105,33 @@ const close = esc => {
   assert(!zone.highlighted);
   const dropped = workers.at(-1);
   assert(dropped && !dropped.stopped);
+  // Only real progress can renew a wait. Retired callbacks must be inert.
+  const waiting = () => {
+    assert.equal(timers.size, 1);
+    return [...timers][0];
+  };
+  const firstWait = waiting();
+  dropped.onmessage({data:{p:0}});
+  const nextWait = waiting();
+  assert.notEqual(firstWait, nextWait);
+  firstWait();
+  for (const p of [.47, .73, 1]) {
+    const previous = waiting();
+    dropped.onmessage({data:{p}});
+    const current = waiting();
+    assert.notEqual(previous, current);
+    dropped.onmessage({data:{p}});
+    dropped.onmessage({data:{p:0}});
+    assert.equal(current, waiting());
+  }
+  const lastWait = waiting();
   await choose('A.wav', async () => ({duration: 6.5}));
   assert(dropped.stopped);
+  lastWait();
+  assert.notEqual(lastWait, waiting());
   done(dropped);
   done(workers.at(-1));
+  assert.equal(timers.size, 0);
   queued.shift()();
   assert.equal(box.page, 'home', 'library import keeps the archive visible');
   const a = selected;
@@ -98,6 +143,7 @@ const close = esc => {
     const old = workers.at(-1);
     old.onmessage({data: {p: 1}});
     close(esc);
+    assert.equal(timers.size, 0);
     done(old);
     assert(selected === a);
     assert.equal(tracks.length, 1);
@@ -131,6 +177,7 @@ const close = esc => {
   assert(!first.stopped);
   await choose('bad.wav', async () => { throw Error('decode') });
   assert(first.stopped);
+  assert.equal(timers.size, 0);
   assert.match(upload.textContent, /无法打开/);
   upload.dataset.destination = 'feedback';
   await choose('retry.wav');
