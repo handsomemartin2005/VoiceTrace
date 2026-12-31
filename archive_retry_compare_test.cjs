@@ -198,13 +198,28 @@ async function exercise(page) {
   await retry('match', '#popup [data-act=quickRecord]');
   assert.deepEqual(await page.evaluate(() => pairs), [5]);
   assert.match(await summary(), /更快.*更高/);
+  assert.match(await summary(), /这段里的.*00:00\.10.*00:01\.70/);
+  await at('.trace-seek').waitFor();
+  const compareBand = () => at('.trace-seek').evaluate(node => {
+    const band = getComputedStyle(node, '::before');
+    if (band.content === 'none') return null;
+    const width = node.getBoundingClientRect().width;
+    return [parseFloat(band.left) / width, 1 - parseFloat(band.right) / width, band.pointerEvents];
+  });
   assert.doesNotMatch(await summary(), /半音|音分/);
   for (const width of [320,390,1366]) {
     await page.setViewportSize({width, height:768});
     assert(await at('.retry-summary').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const [left, right, pointer] = await compareBand();
+    const duration = await at('.trace-seek').evaluate(el => Number(el.getAttribute('aria-valuemax')) + .01);
+    assert(Math.abs(left - .1 / duration) < .001 && Math.abs(right - 1.7 / duration) < .001);
+    assert.equal(pointer, 'none');
   }
   await click('.retry-locate');
   assert.match(await at('.result-source').innerText(), /00:00\.10 – 00:01\.70/);
+  await at('.trace-seek').waitFor();
+  assert.match(await summary(), /正在看对上的这句/);
+  assert.equal(await compareBand(), null, 'exact selection needs no highlight');
   assert.deepEqual(await page.evaluate(() => pairs), [5]);
   await click('.retry-summary button');
   const dialog = at('.retry-listen');
