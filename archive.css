@@ -4842,6 +4842,23 @@ body:not(:has(#cover[open])) footer { view-transition-name: vt-player }
 .pick-actions .ic { width: 16px }
 .pick-actions button:first-child { background: var(--brand); color: #271613; font-weight: 650 }
 .pick-actions button:hover { filter: brightness(1.12) }
+.local-result .practice-pick {
+  background: linear-gradient(112deg, #6cdbbf16, #6cdbbf05), var(--bg);
+  border-color: #6cdbbf38;
+}
+.local-result .pick-heading strong { display: inline-flex; align-items: center; gap: 6px }
+.local-result .practice-pick :is(.num, .ic) { color: var(--mint) }
+.local-result .pick-actions button:first-child {
+  background: #6cdbbf14;
+  border: 1px solid #6cdbbf66;
+  color: var(--mint);
+}
+.local-result .pick-actions button.listening { background: var(--mint); color: var(--base) }
+.local-result .pick-actions button.listening .ic { color: inherit }
+@keyframes pick-reveal { from { opacity: .35 } to { opacity: 1 } }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.quiet) .local-result .practice-pick:has(.pick-actions) { animation: pick-reveal .22s ease-out }
+}
 @media (max-width: 650px) {
   .practice-pick { padding: 10px; margin: 10px 0 12px }
   .pick-actions { width: 100% }
