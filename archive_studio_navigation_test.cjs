@@ -30,7 +30,27 @@ async function exercise(browser, mobile) {
   const sing = at('.albumtop').getByRole('button', { name: '跟着唱' });
   const back = at('.albumtop').getByRole('button', { name: '回到练习' });
   const tools = at('.tools');
+  const checkGuide = async () => {
+    const hint = await at('#chartGuide').innerText();
+    const name = await at('.chart').getAttribute('aria-label');
+    if (mobile) {
+      assert.doesNotMatch(hint + name, /滚轮|上滚|下滚/);
+      assert.match(hint, /下图.*选.*起.*止/);
+      assert.match(name, /拖动起点或终点/);
+    } else {
+      assert.match(hint, /滚轮调长短/);
+      assert.match(name, /下滚扩选，上滚缩短/);
+    }
+    assert(await at('#chartGuide').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [...el.children].every(child => {
+        const rect = child.getBoundingClientRect();
+        return rect.left >= Math.max(0, box.left) - 1 && rect.right <= Math.min(innerWidth, box.right) + 1;
+      });
+    }), 'both chart hints fit the toolbar');
+  };
   await at('.chart').waitFor();
+  await checkGuide();
   assert.match(await tools.innerText(), /点唱名/);
   assert.match(await at('.chart').getAttribute('aria-label'), /唱名/);
   await at('header [data-act=import]').click();
@@ -38,9 +58,13 @@ async function exercise(browser, mobile) {
   await at('#popup').waitFor({ state: 'hidden' });
   await at('.result-more [data-act=studio]:visible, header [data-act=studio]:visible').last().click();
   await back.waitFor();
+  // Large touch screens and narrow mouse windows still need their own controls.
+  await page.setViewportSize({ width: mobile ? 1024 : 390, height: 844 });
+  await checkGuide();
   await at('[data-layout=pro]').click();
   for (const width of mobile ? [320, 390] : [1024, 1366]) {
     await page.setViewportSize({ width, height: mobile ? 844 : 768 });
+    await checkGuide();
     assert(await at('.albumtop .meta').evaluate(n => n.scrollWidth <= n.clientWidth + 1),
       'track duration must remain readable at ' + width);
     for (const label of [back.locator('span'), sing.locator('span'), at('#actual'), at('#chartGuide')]) {
@@ -65,6 +89,71 @@ async function exercise(browser, mobile) {
   await activate(at('[data-view=pitch]'));
   await at('[data-act=fit]').click();
   const before = await range();
+  if (!mobile) {
+    const wave = at('.over');
+    const rect = await wave.boundingBox();
+    const mid = rect.x + rect.width / 2, row = rect.y + rect.height / 2;
+    const move = (delta, steps = 1) => page.mouse.move(mid + delta, row, { steps });
+    const position = async () => Number(await at('#progress').inputValue());
+    await page.evaluate(() => {
+      window.repaints = { chart: 0, over: 0 };
+      const w = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+      for (const key of ['chart', 'over']) {
+        const canvas = document.querySelector('.' + key + ' canvas');
+        Object.defineProperty(canvas, 'width', { ...w, set(v) {
+          repaints[key]++;
+          w.set.call(this, v);
+        } });
+      }
+    });
+    const counts = () => page.evaluate(() => ({ ...repaints }));
+    await at('.ruler [data-act=studioOnce]').click();
+    await at('body.running').waitFor();
+    await move(0);
+    await page.mouse.down();
+    const full = await counts();
+    await move(120, 24);
+    await move(0);
+    await page.mouse.up();
+    assert.deepEqual(await counts(), full, 'a full-width viewport cannot be panned');
+    assert.equal(await at('body.running').count(), 1);
+    assert(await position() < 5, 'dragging back to the start is not a tap');
+
+    // With a zoomed viewport, dragging farther out at the edge is also a no-op.
+    await wave.click({ position: { x: 4, y: rect.height / 2 } });
+    await at('.zoom [data-act=more]').click();
+    await move(0);
+    await page.mouse.down();
+    const edge = await counts();
+    await move(-100, 5);
+    assert.deepEqual(await counts(), edge);
+    assert.equal(await at('body.running').count(), 1);
+    await move(120);
+    assert((await counts()).chart > edge.chart);
+    assert.equal(await at('body.running').count(), 0);
+    const stopped = await position();
+    await move(0);
+    await page.mouse.up();
+    assert.equal(await position(), stopped);
+
+    // A cancelled gesture cannot be mistaken for a click on release.
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      await wave.evaluate(el => el.addEventListener('pointerdown', e => {
+        window.gestureId = e.pointerId;
+      }, { once: true }));
+      await page.mouse.down();
+      await wave.evaluate((el, name) => el.dispatchEvent(
+        new PointerEvent(name, { pointerId: gestureId })), type);
+      await page.mouse.up();
+      assert.equal(await position(), stopped);
+    }
+    await page.mouse.click(mid, row, { button: 'right' });
+    assert.equal(await position(), stopped);
+    await page.mouse.click(mid, row);
+    assert(Math.abs(await position() - 6) < .03);
+    assert.equal(await range(), before);
+    await at('[data-act=fit]').click();
+  }
   const box = await at('.chart').boundingBox();
   const x = box.x + box.width * .3, y = box.y + box.height / 2;
   const end = box.x + box.width * .65;
