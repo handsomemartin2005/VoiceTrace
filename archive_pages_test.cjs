@@ -17,11 +17,25 @@ async function desktop(page) {
   const initial = await page.locator('#interval').innerText();
   await wheel('.identity', 110, 'studio');
   await page.getByRole('button', { name: '专业', exact: true }).click();
+  const times = page.locator('.ruler .times');
+  assert.equal(await times.innerText(), initial);
   await wheel('.chart', 110, 'studio');
+  const adjusted = await times.innerText();
+  assert.notEqual(adjusted, initial);
+  const [start, end] = await page.locator('[data-boundary]').evaluateAll(nodes =>
+    nodes.map(n => Number(n.getAttribute('aria-valuenow'))));
+  assert(start < 15 && end > 20, 'the chart expands the selection instead of turning the page');
   await wheel('.albumtop', 110, 'feedback');
   await page.locator('.feedback-page [data-act=detail]').click();
   await wheel('#popup', 110, 'feedback');
   await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.feedback-page .times').innerText(), adjusted);
+  await wheel('.feedback-page h1', -110, 'studio');
+  assert.equal(await times.innerText(), adjusted);
+  // Undo only the wheel edit. Browsing lyrics deliberately selects whole lines.
+  await page.locator('[data-act=undoSelection]').click();
+  assert.equal(await times.innerText(), initial);
+  await wheel('.albumtop', 110, 'feedback');
   assert.equal(await page.locator('.feedback-page .times').innerText(), initial);
   await wheel('.feedback-page h1', 110, 'sing');
   await wheel('.lyrics .lead', 110, 'sing');
@@ -30,6 +44,7 @@ async function desktop(page) {
   await wheel('.lyTop', 110, 'sing');
   await wheel('.lyTop', -110, 'feedback');
   await wheel('.feedback-page h1', -110, 'studio');
+  assert.equal(await times.innerText(), initial);
   await wheel('.albumtop', -110, 'home');
   assert.equal(await page.locator('#interval').innerText(), initial);
 }

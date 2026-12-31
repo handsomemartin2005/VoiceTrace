@@ -29,6 +29,12 @@ const { chromium } = require('playwright');
         mic.sources.delete(this);
         return stop.apply(this, args);
       };
+      const record = MediaRecorder.prototype.start;
+      MediaRecorder.prototype.start = function (...args) {
+        mic.startedAt = null;
+        this.addEventListener('start', () => { mic.startedAt = mic.ctx.currentTime; }, {once: true});
+        return record.apply(this, args);
+      };
       Object.defineProperty(navigator, 'mediaDevices', {value: {
         async getUserMedia() {
           mic.calls++;
@@ -76,7 +82,9 @@ const { chromium } = require('playwright');
       await page.evaluate(() => { mic.deny = false; });
       await hit('#popup [data-act=quickRecord]');
       await el('#quickFinish').waitFor();
-      await page.waitForTimeout(1800);
+      // Wall time includes any stall in the virtual microphone's audio graph.
+      await page.waitForFunction(() => Number.isFinite(mic.startedAt) &&
+        mic.ctx.currentTime - mic.startedAt >= 1.5 && !document.querySelector('#quickFinish')?.disabled);
       await hit('#quickFinish');
       await el('.local-result .result-evidence button').waitFor();
       assert.match(await el('.result-source').innerText(), /清唱录音/);

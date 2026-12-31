@@ -32,8 +32,10 @@ const { chromium } = require('playwright');
       const start = AudioBufferSourceNode.prototype.start;
       window.played = [];
       AudioBufferSourceNode.prototype.start = function (...args) {
-        if (this.context instanceof AudioContext)
+        if (this.context instanceof AudioContext) {
+          window.lastPcm = this.buffer;
           played.push({start:args[1], duration:args[2], speed:this.playbackRate.value});
+        }
         return start.apply(this, args);
       };
     });
@@ -49,6 +51,7 @@ const { chromium } = require('playwright');
         const last = () => page.evaluate(() => played.at(-1));
         await button.click();
         const first = await last();
+        await page.evaluate(() => { window.originalPcm = window.lastPcm; });
         await page.waitForFunction(x => +document.querySelector('#progress').value > x + .2, first.start);
         await button.click();
         const paused = await el('#progress').evaluate(e => +e.value);
@@ -56,10 +59,19 @@ const { chromium } = require('playwright');
         assert.equal(await el('[data-act=resultMore]').getAttribute('aria-expanded'), 'false');
         await hit('[data-act=resultSpeed]');
         await button.press('Enter');
+        await page.locator('body.running').waitFor();
         const resume = await last();
-        assert(Math.abs(resume.start - paused) < .015);
-        assert(Math.abs(first.start + first.duration - resume.start - resume.duration) < .002);
-        assert.equal(resume.speed, .75);
+        assert.equal(resume.start, 0, 'only the remaining audio is rendered');
+        assert.equal(resume.speed, 1);
+        const resumedAt = first.start + first.duration - resume.duration * .75;
+        assert(Math.abs(resumedAt - paused) < .015);
+        assert(await page.evaluate(at => {
+          const original = window.originalPcm.getChannelData(0);
+          const resumed = window.lastPcm.getChannelData(0);
+          const i = Math.round(at * 16000);
+          return resumed.subarray(0, 128).every((v, j) => v === original[i + j]);
+        }, resumedAt), 'resume starts at the same original samples and ends at the original boundary');
+        await page.waitForFunction(t => +document.querySelector('#progress').value > t + .1, paused);
         await button.click();
         await hit('[data-act=resultSpeed]');
       }
