@@ -3693,7 +3693,8 @@ async function startQuickRecording(retry = false, lesson = false) {
   };
   modal().querySelectorAll("[data-act=close]").forEach(button => button.onclick = retireImport);
   window.addEventListener("pagehide", cancel, options);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, options);
+  // Once accepted, input is stopped. Keep the queued dataavailable and stop events.
+  document.addEventListener("visibilitychange", () => { if (document.hidden && !accepted) cancel(); }, options);
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
     return fail("此页面无法录音。请用本机服务打开，或导入已有录音。");
   try {
