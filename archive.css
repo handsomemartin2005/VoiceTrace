@@ -5614,10 +5614,31 @@ body:has(.local-result:not(.show-tools)) main { padding-bottom: 0 }
   font-size: 15px;
   font-weight: 600;
 }
-.editor[data-studio-mode=beginner] .ruler [data-act=studioOnce] {
+.editor[data-studio-mode=beginner] .ruler:not(:has([data-act=studioLoop].listening)) [data-act=studioOnce]:not(.from-start),
+.editor[data-studio-mode=beginner] .ruler [data-act=studioLoop].listening {
   background: var(--brand);
   color: var(--base);
   border-color: var(--brand);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editor:not(.quiet)[data-studio-mode=beginner] .ruler .listen {
+    transition: transform .14s ease-out;
+  }
+  .editor:not(.quiet)[data-studio-mode=beginner] .ruler .listen:active { transform: scale(.97) }
+}
+/* On a short phone the analysis card can start below the fixed player.
+   Make the original transport the visible way to continue the same preview. */
+@media (max-width: 650px) {
+  .editor[data-studio-mode=beginner] footer .transport .play {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+  .editor[data-studio-mode=beginner]:has(.ruler .from-start) footer .play {
+    color: var(--base);
+    background: var(--brand);
+  }
+  .editor[data-studio-mode=beginner]:has(.ruler .from-start) #playScope { color: var(--gold) }
 }
 /* The ruler already plays this exact selection. Keep an ongoing preview reachable. */
 .editor[data-studio-mode=beginner] .digest .same-clip:not(.listening) { display: none }
